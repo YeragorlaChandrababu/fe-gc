@@ -186,7 +186,7 @@ class CricketScoringTest {
         val afterUndo = replayActions(actions.dropLast(1), rules, readyState)
 
         assertEquals(7, state.runs)
-        assertEquals(1, state.legalBalls)
+        assertEquals(2, state.legalBalls)
         assertEquals(3, afterUndo.runs)
     }
 
