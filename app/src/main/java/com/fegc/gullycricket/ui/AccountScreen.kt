@@ -1,0 +1,208 @@
+package com.fegc.gullycricket.ui
+
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val credentialManager = androidx.compose.runtime.remember(context) {
+        CredentialManager.create(context)
+    }
+    val coroutineScope = rememberCoroutineScope()
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var creatingAccount by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Account") },
+                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                "Signing in is optional. Local scoring remains available offline.",
+                style = MaterialTheme.typography.bodyLarge
+            )
+            if (state.account != null) {
+                Text("Signed in as ${state.account?.email ?: "Firebase user"}")
+                Button(
+                    onClick = viewModel::syncMatches,
+                    enabled = !state.isBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (state.isBusy) "Syncing…" else "Sync match data")
+                }
+                state.syncSummary?.let { Text(it) }
+                Button(
+                    onClick = viewModel::signOut,
+                    enabled = !state.isBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Sign out")
+                }
+            } else {
+                Button(
+                    onClick = {
+                        val activity = context.findActivity()
+                        val clientIdResource = context.resources.getIdentifier(
+                            "default_web_client_id",
+                            "string",
+                            context.packageName
+                        )
+                        when {
+                            activity == null -> viewModel.showError(
+                                "Google sign-in is unavailable in this screen."
+                            )
+                            clientIdResource == 0 -> viewModel.showError(
+                                "Enable Google sign-in in Firebase and add its web OAuth client."
+                            )
+                            else -> {
+                                val option = GetGoogleIdOption.Builder()
+                                    .setFilterByAuthorizedAccounts(false)
+                                    .setServerClientId(context.getString(clientIdResource))
+                                    .setAutoSelectEnabled(false)
+                                    .build()
+                                val request = GetCredentialRequest.Builder()
+                                    .addCredentialOption(option)
+                                    .build()
+                                coroutineScope.launch {
+                                    try {
+                                        val response = credentialManager.getCredential(
+                                            activity,
+                                            request
+                                        )
+                                        val credential = response.credential
+                                        if (
+                                            credential !is CustomCredential ||
+                                            credential.type !=
+                                            GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                                        ) {
+                                            viewModel.showError(
+                                                "Google sign-in returned an unsupported credential."
+                                            )
+                                        } else {
+                                            val googleCredential =
+                                                GoogleIdTokenCredential.createFrom(credential.data)
+                                            viewModel.signInWithGoogle(googleCredential.idToken)
+                                        }
+                                    } catch (_: GetCredentialCancellationException) {
+                                    } catch (error: Exception) {
+                                        viewModel.showError(
+                                            error.message ?: "Could not start Google sign-in."
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    enabled = !state.isBusy,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Continue with Google")
+                }
+                OutlinedTextField(
+                    value = email,
+                    onValueChange = { email = it },
+                    label = { Text("Email") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    singleLine = true,
+                    enabled = !state.isBusy,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                    enabled = !state.isBusy,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        if (creatingAccount) viewModel.register(email, password)
+                        else viewModel.signIn(email, password)
+                    },
+                    enabled = !state.isBusy && email.isNotBlank() && password.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        when {
+                            state.isBusy -> "Please wait…"
+                            creatingAccount -> "Create account"
+                            else -> "Sign in"
+                        }
+                    )
+                }
+                TextButton(
+                    onClick = { creatingAccount = !creatingAccount },
+                    enabled = !state.isBusy
+                ) {
+                    Text(
+                        if (creatingAccount) "Already have an account? Sign in"
+                        else "New here? Create an account"
+                    )
+                }
+            }
+
+            state.error?.let { message ->
+                TextButton(onClick = viewModel::clearError) {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}

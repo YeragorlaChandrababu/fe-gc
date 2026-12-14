@@ -1,0 +1,212 @@
+package com.fegc.gullycricket.domain.scoring
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CricketScoringTest {
+    private val rules = InningsRules(oversLimit = 2, wicketLimit = 10)
+    private val readyState = InningsState(
+        striker = "A",
+        nonStriker = "B",
+        bowler = "X"
+    )
+
+    @Test
+    fun wideAddsAnExtraWithoutAdvancingTheOver() {
+        val state = applyAction(
+            readyState,
+            InningsAction.Ball(Delivery(extraType = ExtraType.WIDE)),
+            rules
+        )
+
+        assertEquals(1, state.runs)
+        assertEquals(0, state.legalBalls)
+        assertEquals(1, state.extras[ExtraType.WIDE])
+        assertEquals(1, state.bowlers.getValue("X").runsConceded)
+        assertEquals("A", state.striker)
+        assertEquals(0, state.batters.getValue("A").balls)
+    }
+
+    @Test
+    fun noBallAddsPenaltyAndBatRunsAndSetsFreeHit() {
+        val state = applyAction(
+            readyState,
+            InningsAction.Ball(
+                Delivery(runsOffBat = 4, extraType = ExtraType.NO_BALL)
+            ),
+            rules
+        )
+
+        assertEquals(5, state.runs)
+        assertEquals(0, state.legalBalls)
+        assertEquals(5, state.bowlers.getValue("X").runsConceded)
+        assertEquals(4, state.batters.getValue("A").runs)
+        assertEquals(1, state.batters.getValue("A").balls)
+        assertEquals("A", state.striker)
+        assertTrue(state.freeHit)
+    }
+
+    @Test
+    fun byeRotatesStrikeAndRetiredHurtDoesNotCountAsAWicket() {
+        var state = applyAction(
+            readyState,
+            InningsAction.Ball(
+                Delivery(extraType = ExtraType.BYE, extraRuns = 1)
+            ),
+            rules
+        )
+        assertEquals("B", state.striker)
+
+        state = applyAction(
+            state,
+            InningsAction.Ball(
+                Delivery(
+                    dismissal = DismissalType.RETIRED_HURT,
+                    dismissedBatter = "B"
+                )
+            ),
+            rules
+        )
+
+        assertEquals(0, state.wickets)
+        assertFalse(state.batters.getValue("B").isOut)
+        assertNull(state.striker)
+    }
+
+    @Test
+    fun freeHitAllowsRunOutButRejectsOtherDismissals() {
+        val freeHitState = applyAction(
+            readyState,
+            InningsAction.Ball(Delivery(extraType = ExtraType.NO_BALL)),
+            rules
+        )
+
+        assertThrows(IllegalArgumentException::class.java) {
+            applyAction(
+                freeHitState,
+                InningsAction.Ball(
+                    Delivery(dismissal = DismissalType.BOWLED, dismissedBatter = "A")
+                ),
+                rules
+            )
+        }
+
+        val runOut = applyAction(
+            freeHitState,
+            InningsAction.Ball(
+                Delivery(
+                    dismissal = DismissalType.RUN_OUT,
+                    dismissedBatter = "A"
+                )
+            ),
+            rules
+        )
+        assertEquals(1, runOut.wickets)
+        assertNull(runOut.striker)
+        assertFalse(runOut.freeHit)
+    }
+
+    @Test
+    fun oddRunsRotateStrikeAndStrikeRotatesAgainAtOverEnd() {
+        var state = readyState
+        repeat(5) {
+            state = applyAction(
+                state,
+                InningsAction.Ball(Delivery()),
+                rules
+            )
+        }
+
+        val afterOver = applyAction(
+            state,
+            InningsAction.Ball(Delivery(runsOffBat = 1)),
+            rules
+        )
+
+        assertEquals(6, afterOver.legalBalls)
+        assertEquals("A", afterOver.striker)
+        assertEquals("B", afterOver.nonStriker)
+        assertEquals("1.0", afterOver.overs)
+    }
+
+    @Test
+    fun maidenUsesBowlerConcededRunsNotByes() {
+        var state = readyState
+        repeat(5) {
+            state = applyAction(state, InningsAction.Ball(Delivery()), rules)
+        }
+        state = applyAction(
+            state,
+            InningsAction.Ball(Delivery(extraType = ExtraType.BYE, extraRuns = 1)),
+            rules
+        )
+
+        assertEquals(0, state.bowlers.getValue("X").runsConceded)
+        assertEquals(1, state.bowlers.getValue("X").maidens)
+        assertEquals(1, state.runs)
+    }
+
+    @Test
+    fun newOverRequiresBowlerSelectionAndCanEnforceConsecutiveRule() {
+        val oneOver = InningsRules(
+            oversLimit = 2,
+            wicketLimit = 10,
+            preventConsecutiveBowler = true
+        )
+        var state = readyState
+        repeat(6) {
+            state = applyAction(state, InningsAction.Ball(Delivery()), oneOver)
+        }
+
+        assertThrows(IllegalArgumentException::class.java) {
+            applyAction(state, InningsAction.Ball(Delivery()), oneOver)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            applyAction(state, InningsAction.BowlerSelected("X"), oneOver)
+        }
+
+        state = applyAction(state, InningsAction.BowlerSelected("Y"), oneOver)
+        state = applyAction(state, InningsAction.Ball(Delivery()), oneOver)
+        assertEquals(7, state.legalBalls)
+    }
+
+    @Test
+    fun replayingActionsReconstructsTheInnings() {
+        val actions = listOf(
+            InningsAction.Ball(Delivery(runsOffBat = 2)),
+            InningsAction.Ball(Delivery(extraType = ExtraType.WIDE)),
+            InningsAction.Ball(Delivery(runsOffBat = 4))
+        )
+
+        val state = replayActions(actions, rules, readyState)
+        val afterUndo = replayActions(actions.dropLast(1), rules, readyState)
+
+        assertEquals(7, state.runs)
+        assertEquals(1, state.legalBalls)
+        assertEquals(3, afterUndo.runs)
+    }
+
+    @Test
+    fun chaseInningsCompletesImmediatelyWhenTargetIsReached() {
+        val chaseRules = InningsRules(
+            oversLimit = 5,
+            wicketLimit = 10,
+            target = 3
+        )
+        val state = replayActions(
+            listOf(
+                InningsAction.Ball(Delivery(runsOffBat = 2)),
+                InningsAction.Ball(Delivery(runsOffBat = 1))
+            ),
+            chaseRules,
+            readyState
+        )
+
+        assertEquals(3, state.runs)
+        assertTrue(state.completed)
+    }
+}

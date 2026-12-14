@@ -1,0 +1,341 @@
+package com.fegc.gullycricket.data.local
+
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Relation
+import androidx.room.RoomDatabase
+import androidx.room.Junction
+import kotlinx.coroutines.flow.Flow
+
+@Entity(
+    tableName = "matches",
+    foreignKeys = [
+        ForeignKey(
+            entity = TeamEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["homeTeamId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = TeamEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["awayTeamId"],
+            onDelete = ForeignKey.SET_NULL
+        ),
+        ForeignKey(
+            entity = TournamentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["tournamentId"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [
+        androidx.room.Index("homeTeamId"),
+        androidx.room.Index("awayTeamId"),
+        androidx.room.Index("tournamentId")
+    ]
+)
+data class MatchEntity(
+    @PrimaryKey val id: String,
+    val homeTeam: String,
+    val awayTeam: String,
+    val homeTeamId: String?,
+    val awayTeamId: String?,
+    val tournamentId: String?,
+    val oversLimit: Int,
+    val wicketLimit: Int,
+    val venue: String,
+    val ballType: String,
+    val tossWinner: String,
+    val tossDecision: String,
+    val currentInningsNumber: Int,
+    val createdAt: Long
+)
+
+@Entity(
+    tableName = "innings",
+    primaryKeys = ["matchId", "number"],
+    indices = [androidx.room.Index("matchId")]
+)
+data class InningsEntity(
+    val matchId: String,
+    val number: Int,
+    val battingTeam: String,
+    val striker: String,
+    val nonStriker: String,
+    val openingBowler: String,
+    val target: Int?
+)
+
+@Entity(
+    tableName = "teams",
+    indices = [androidx.room.Index(value = ["name"], unique = true)]
+)
+data class TeamEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val location: String,
+    val colorHex: String,
+    val captainId: String?,
+    val viceCaptainId: String?,
+    val createdAt: Long
+)
+
+@Entity(
+    tableName = "players",
+    foreignKeys = [
+        ForeignKey(
+            entity = TeamEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["teamId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        androidx.room.Index("teamId"),
+        androidx.room.Index(value = ["teamId", "jerseyNumber"], unique = true)
+    ]
+)
+data class PlayerEntity(
+    @PrimaryKey val id: String,
+    val teamId: String,
+    val name: String,
+    val nickname: String,
+    val jerseyNumber: Int?,
+    val battingStyle: String,
+    val bowlingStyle: String,
+    val role: String
+)
+
+@Entity(
+    tableName = "match_actions",
+    primaryKeys = ["matchId", "inningsNumber", "sequence"],
+    indices = [androidx.room.Index("matchId")]
+)
+data class MatchActionEntity(
+    val matchId: String,
+    val inningsNumber: Int,
+    val sequence: Int,
+    val actionType: String,
+    val runsOffBat: Int = 0,
+    val extraType: String? = null,
+    val extraRuns: Int = 0,
+    val dismissal: String? = null,
+    val dismissedBatter: String? = null,
+    val batterName: String? = null,
+    val batterEnd: String? = null,
+    val bowlerName: String? = null
+)
+
+data class MatchWithData(
+    @Embedded val match: MatchEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "matchId"
+    )
+    val innings: List<InningsEntity>,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "matchId"
+    )
+    val actions: List<MatchActionEntity>
+)
+
+data class TeamWithPlayers(
+    @Embedded val team: TeamEntity,
+    @Relation(parentColumn = "id", entityColumn = "teamId")
+    val players: List<PlayerEntity>
+)
+
+@Entity(
+    tableName = "tournaments",
+    indices = [androidx.room.Index(value = ["name"], unique = true)]
+)
+data class TournamentEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val createdAt: Long
+)
+
+@Entity(
+    tableName = "tournament_teams",
+    primaryKeys = ["tournamentId", "teamId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = TournamentEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["tournamentId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = TeamEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["teamId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [androidx.room.Index("teamId")]
+)
+data class TournamentTeamEntity(
+    val tournamentId: String,
+    val teamId: String
+)
+
+data class TournamentWithTeams(
+    @Embedded val tournament: TournamentEntity,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "id",
+        associateBy = Junction(
+            value = TournamentTeamEntity::class,
+            parentColumn = "tournamentId",
+            entityColumn = "teamId"
+        )
+    )
+    val teams: List<TeamEntity>
+)
+
+@Dao
+interface MatchDao {
+    @androidx.room.Transaction
+    @Query("SELECT * FROM matches ORDER BY createdAt DESC")
+    suspend fun getAllMatchesWithData(): List<MatchWithData>
+
+    @androidx.room.Transaction
+    @Query("SELECT * FROM matches ORDER BY createdAt DESC")
+    fun observeMatchesWithData(): Flow<List<MatchWithData>>
+
+    @androidx.room.Transaction
+    @Query("SELECT * FROM matches WHERE id = :matchId")
+    fun observeMatchWithData(matchId: String): Flow<MatchWithData?>
+
+    @Query("SELECT * FROM matches WHERE id = :matchId")
+    suspend fun getMatch(matchId: String): MatchEntity?
+
+    @Query("SELECT * FROM innings WHERE matchId = :matchId ORDER BY number")
+    suspend fun getInnings(matchId: String): List<InningsEntity>
+
+    @Query("SELECT * FROM match_actions WHERE matchId = :matchId AND inningsNumber = :inningsNumber ORDER BY sequence")
+    suspend fun getActions(matchId: String, inningsNumber: Int): List<MatchActionEntity>
+
+    @Insert
+    suspend fun insertMatch(match: MatchEntity)
+
+    @Insert
+    suspend fun insertInnings(innings: InningsEntity)
+
+    @Insert
+    suspend fun insertAction(action: MatchActionEntity)
+
+    @Query("DELETE FROM match_actions WHERE matchId = :matchId")
+    suspend fun deleteActionsForMatch(matchId: String)
+
+    @Query("DELETE FROM innings WHERE matchId = :matchId")
+    suspend fun deleteInningsForMatch(matchId: String)
+
+    @Query("DELETE FROM matches WHERE id = :matchId")
+    suspend fun deleteMatch(matchId: String)
+
+    @Query("DELETE FROM match_actions WHERE matchId = :matchId AND inningsNumber = :inningsNumber AND sequence >= :sequence")
+    suspend fun deleteActionsFrom(matchId: String, inningsNumber: Int, sequence: Int)
+
+    @Query("UPDATE matches SET currentInningsNumber = :inningsNumber WHERE id = :matchId")
+    suspend fun setCurrentInnings(matchId: String, inningsNumber: Int)
+}
+
+@Dao
+interface TeamDao {
+    @androidx.room.Transaction
+    @Query("SELECT * FROM teams ORDER BY name COLLATE NOCASE")
+    fun observeTeams(): Flow<List<TeamWithPlayers>>
+
+    @Query("SELECT * FROM teams WHERE id = :teamId")
+    suspend fun getTeam(teamId: String): TeamEntity?
+
+    @Query("SELECT * FROM teams WHERE name = :name COLLATE NOCASE LIMIT 1")
+    suspend fun findTeamByName(name: String): TeamEntity?
+
+    @Query("SELECT * FROM players WHERE teamId = :teamId AND name = :name COLLATE NOCASE LIMIT 1")
+    suspend fun findPlayerByName(teamId: String, name: String): PlayerEntity?
+
+    @Query("SELECT * FROM players WHERE teamId = :teamId AND id = :playerId")
+    suspend fun getPlayer(teamId: String, playerId: String): PlayerEntity?
+
+    @Query("SELECT * FROM players WHERE id = :playerId")
+    suspend fun getPlayerById(playerId: String): PlayerEntity?
+
+    @Query("SELECT * FROM players WHERE teamId = :teamId AND jerseyNumber = :jerseyNumber LIMIT 1")
+    suspend fun findPlayerByJersey(teamId: String, jerseyNumber: Int): PlayerEntity?
+
+    @Insert
+    suspend fun insertTeam(team: TeamEntity)
+
+    @Insert
+    suspend fun insertPlayer(player: PlayerEntity)
+
+    @Query("DELETE FROM players WHERE id = :playerId")
+    suspend fun deletePlayer(playerId: String): Int
+
+    @Query(
+        "UPDATE teams SET " +
+            "captainId = CASE WHEN captainId = :playerId THEN NULL ELSE captainId END, " +
+            "viceCaptainId = CASE WHEN viceCaptainId = :playerId THEN NULL ELSE viceCaptainId END"
+    )
+    suspend fun clearLeadershipForPlayer(playerId: String)
+
+    @Query("UPDATE teams SET captainId = :playerId WHERE id = :teamId")
+    suspend fun setCaptain(teamId: String, playerId: String): Int
+
+    @Query("UPDATE teams SET viceCaptainId = :playerId WHERE id = :teamId")
+    suspend fun setViceCaptain(teamId: String, playerId: String): Int
+}
+
+@Dao
+interface TournamentDao {
+    @androidx.room.Transaction
+    @Query("SELECT * FROM tournaments ORDER BY createdAt DESC")
+    fun observeTournaments(): Flow<List<TournamentWithTeams>>
+
+    @Query("SELECT * FROM tournaments WHERE name = :name COLLATE NOCASE LIMIT 1")
+    suspend fun findTournamentByName(name: String): TournamentEntity?
+
+    @Query("SELECT * FROM teams WHERE id IN (:teamIds)")
+    suspend fun getTeams(teamIds: List<String>): List<TeamEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM tournament_teams " +
+            "WHERE tournamentId = :tournamentId AND teamId IN (:teamIds)"
+    )
+    suspend fun countParticipatingTeams(tournamentId: String, teamIds: List<String>): Int
+
+    @Insert
+    suspend fun insertTournament(tournament: TournamentEntity)
+
+    @Insert
+    suspend fun insertTournamentTeams(teams: List<TournamentTeamEntity>)
+}
+
+@Database(
+    entities = [
+        MatchEntity::class,
+        InningsEntity::class,
+        MatchActionEntity::class,
+        TeamEntity::class,
+        PlayerEntity::class,
+        TournamentEntity::class,
+        TournamentTeamEntity::class
+    ],
+    version = 1,
+    exportSchema = true
+)
+abstract class CricketDatabase : RoomDatabase() {
+    abstract fun matchDao(): MatchDao
+    abstract fun teamDao(): TeamDao
+    abstract fun tournamentDao(): TournamentDao
+}

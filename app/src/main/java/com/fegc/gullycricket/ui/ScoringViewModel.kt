@@ -1,0 +1,122 @@
+package com.fegc.gullycricket.ui
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.fegc.gullycricket.domain.model.MatchSession
+import com.fegc.gullycricket.domain.model.NewMatch
+import com.fegc.gullycricket.domain.repository.MatchRepository
+import com.fegc.gullycricket.domain.usecase.CreateMatchUseCase
+import com.fegc.gullycricket.domain.usecase.RecordMatchActionUseCase
+import com.fegc.gullycricket.domain.usecase.StartSecondInningsUseCase
+import com.fegc.gullycricket.domain.usecase.UndoLastBallUseCase
+import com.fegc.gullycricket.domain.scoring.InningsAction
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+@OptIn(ExperimentalCoroutinesApi::class)
+class ScoringViewModel @Inject constructor(
+    private val repository: MatchRepository,
+    private val createMatch: CreateMatchUseCase,
+    private val recordAction: RecordMatchActionUseCase,
+    private val startSecondInnings: StartSecondInningsUseCase,
+    private val undoLastBall: UndoLastBallUseCase
+) : ViewModel() {
+    private val _matches = MutableStateFlow<List<MatchSession>>(emptyList())
+    val matches: StateFlow<List<MatchSession>> = _matches
+
+    private val selectedMatchId = MutableStateFlow<String?>(null)
+    val selectedMatch: StateFlow<MatchSession?> = selectedMatchId
+        .flatMapLatest { id -> id?.let(repository::observeMatch) ?: flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error
+
+    init {
+        repository.observeMatches()
+            .onEach { _matches.value = it }
+            .catch { error -> reportError("Could not load matches", error) }
+            .launchIn(viewModelScope)
+    }
+
+    fun selectMatch(matchId: String) {
+        selectedMatchId.value = matchId
+    }
+
+    fun createNewMatch(match: NewMatch, onCreated: (String) -> Unit) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                val matchId = createMatch(match)
+                selectedMatchId.value = matchId
+                onCreated(matchId)
+            } catch (error: Exception) {
+                reportError("Could not create the match", error)
+            }
+        }
+    }
+
+    fun record(matchId: String, action: InningsAction) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                recordAction(matchId, action)
+            } catch (error: Exception) {
+                reportError("Could not record that action", error)
+            }
+        }
+    }
+
+    fun undo(matchId: String) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                undoLastBall(matchId)
+            } catch (error: Exception) {
+                reportError("Could not undo the last ball", error)
+            }
+        }
+    }
+
+    fun startSecondInnings(
+        matchId: String,
+        striker: String,
+        nonStriker: String,
+        openingBowler: String
+    ) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                startSecondInnings(matchId, striker, nonStriker, openingBowler)
+            } catch (error: Exception) {
+                reportError("Could not start the second innings", error)
+            }
+        }
+    }
+
+    fun clearError() {
+        _error.value = null
+    }
+
+    private fun reportError(context: String, error: Throwable) {
+        Log.e(TAG, context, error)
+        _error.value = error.message?.takeIf { it.isNotBlank() } ?: context
+    }
+
+    private companion object {
+        const val TAG = "ScoringViewModel"
+    }
+}

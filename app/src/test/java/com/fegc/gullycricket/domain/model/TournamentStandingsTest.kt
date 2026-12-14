@@ -1,0 +1,83 @@
+package com.fegc.gullycricket.domain.model
+
+import com.fegc.gullycricket.domain.scoring.InningsState
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TournamentStandingsTest {
+    @Test
+    fun standingsAwardTwoForWinsAndOneForTiesAndCalculateNetRunRate() {
+        val tournament = TournamentProfile(
+            id = "cup",
+            name = "Street Cup",
+            teams = listOf(
+                TournamentTeam("a", "Warriors"),
+                TournamentTeam("b", "Titans")
+            )
+        )
+        val matches = listOf(
+            completedMatch(
+                id = "1",
+                firstBatting = "Warriors",
+                firstRuns = 80,
+                secondRuns = 70,
+                result = MatchResult.WonByRuns("Warriors", 10)
+            ),
+            completedMatch(
+                id = "2",
+                firstBatting = "Titans",
+                firstRuns = 80,
+                secondRuns = 80,
+                result = MatchResult.Tied
+            )
+        )
+
+        val standings = calculateTournamentStandings(tournament, matches)
+
+        assertEquals("Warriors", standings[0].team.name)
+        assertEquals(2, standings[0].played)
+        assertEquals(1, standings[0].won)
+        assertEquals(1, standings[0].tied)
+        assertEquals(3, standings[0].points)
+        assertEquals(2.5, standings[0].netRunRate, 0.001)
+        assertEquals(1, standings[1].points)
+        assertEquals(-2.5, standings[1].netRunRate, 0.001)
+    }
+
+    private fun completedMatch(
+        id: String,
+        firstBatting: String,
+        firstRuns: Int,
+        secondRuns: Int,
+        result: MatchResult
+    ): MatchSession {
+        val firstInnings = InningsState(runs = firstRuns, legalBalls = 12)
+        val secondInnings = InningsState(runs = secondRuns, legalBalls = 12)
+        val secondBatting = if (firstBatting == "Warriors") "Titans" else "Warriors"
+        return MatchSession(
+            id = id,
+            homeTeam = "Warriors",
+            awayTeam = "Titans",
+            oversLimit = 2,
+            wicketLimit = 10,
+            venue = "",
+            ballType = BallType.TENNIS,
+            createdAt = id.toLong(),
+            status = MatchStatus.COMPLETED,
+            homeTeamId = "a",
+            awayTeamId = "b",
+            tournamentId = "cup",
+            tossWinner = firstBatting,
+            tossDecision = TossDecision.BAT,
+            battingTeam = secondBatting,
+            currentInningsNumber = 2,
+            firstBattingTeam = firstBatting,
+            secondBattingTeam = secondBatting,
+            innings = secondInnings,
+            firstInnings = firstInnings,
+            secondInnings = secondInnings,
+            target = firstRuns + 1,
+            result = result
+        )
+    }
+}

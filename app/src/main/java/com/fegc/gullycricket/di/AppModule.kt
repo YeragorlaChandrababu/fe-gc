@@ -1,0 +1,76 @@
+package com.fegc.gullycricket.di
+
+import android.content.Context
+import androidx.room.Room
+import com.fegc.gullycricket.data.local.CricketDatabase
+import com.fegc.gullycricket.data.repository.FirebaseAccountRepository
+import com.fegc.gullycricket.data.repository.FirebaseMatchCloudSyncRepository
+import com.fegc.gullycricket.data.repository.RoomMatchRepository
+import com.fegc.gullycricket.data.repository.RoomTeamRepository
+import com.fegc.gullycricket.data.repository.RoomTournamentRepository
+import com.fegc.gullycricket.domain.repository.AccountRepository
+import com.fegc.gullycricket.domain.repository.MatchCloudSyncRepository
+import com.fegc.gullycricket.domain.repository.MatchRepository
+import com.fegc.gullycricket.domain.repository.TeamRepository
+import com.fegc.gullycricket.domain.repository.TournamentRepository
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FirebaseFirestore
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class RepositoryModule {
+    @Binds
+    @Singleton
+    abstract fun bindAccountRepository(
+        repository: FirebaseAccountRepository
+    ): AccountRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMatchCloudSyncRepository(
+        repository: FirebaseMatchCloudSyncRepository
+    ): MatchCloudSyncRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMatchRepository(repository: RoomMatchRepository): MatchRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTeamRepository(repository: RoomTeamRepository): TeamRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindTournamentRepository(
+        repository: RoomTournamentRepository
+    ): TournamentRepository
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object DatabaseModule {
+    @Provides
+    @Singleton
+    fun provideFirebaseAuth(): FirebaseAuth = FirebaseAuth.getInstance()
+
+    @Provides
+    @Singleton
+    fun provideFirebaseFirestore(): FirebaseFirestore = FirebaseFirestore.getInstance()
+
+    @Provides
+    @Singleton
+    fun provideCricketDatabase(
+        @ApplicationContext context: Context
+    ): CricketDatabase = Room.databaseBuilder(
+        context,
+        CricketDatabase::class.java,
+        "gully-cricket.db"
+    ).build()
+}

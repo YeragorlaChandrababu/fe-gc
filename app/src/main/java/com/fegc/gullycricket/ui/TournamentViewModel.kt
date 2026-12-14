@@ -1,0 +1,73 @@
+package com.fegc.gullycricket.ui
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.fegc.gullycricket.domain.model.TournamentProfile
+import com.fegc.gullycricket.domain.model.TournamentTable
+import com.fegc.gullycricket.domain.model.calculateTournamentStandings
+import com.fegc.gullycricket.domain.repository.MatchRepository
+import com.fegc.gullycricket.domain.repository.TournamentRepository
+import com.fegc.gullycricket.domain.usecase.CreateTournamentUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+@OptIn(ExperimentalCoroutinesApi::class)
+class TournamentViewModel @Inject constructor(
+    repository: TournamentRepository,
+    matches: MatchRepository,
+    private val createTournament: CreateTournamentUseCase
+) : ViewModel() {
+    private val _tables = MutableStateFlow<List<TournamentTable>>(emptyList())
+    val tables: StateFlow<List<TournamentTable>> = _tables
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error
+
+    init {
+        combine(repository.observeTournaments(), matches.observeMatches()) { tournaments, matchList ->
+            tournaments.map { tournament ->
+                TournamentTable(
+                    tournament = tournament,
+                    standings = calculateTournamentStandings(tournament, matchList)
+                )
+            }
+        }
+            .onEach { _tables.value = it }
+            .catch { error -> reportError("Could not load tournaments", error) }
+            .launchIn(viewModelScope)
+    }
+
+    fun create(name: String, teamIds: List<String>) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                createTournament(name, teamIds)
+            } catch (error: Exception) {
+                reportError("Could not create tournament", error)
+            }
+        }
+    }
+
+    fun clearError() {
+        _error.value = null
+    }
+
+    private fun reportError(context: String, error: Throwable) {
+        Log.e(TAG, context, error)
+        _error.value = error.message?.takeIf { it.isNotBlank() } ?: context
+    }
+
+    private companion object {
+        const val TAG = "TournamentViewModel"
+    }
+}

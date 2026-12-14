@@ -1,0 +1,108 @@
+package com.fegc.gullycricket.ui
+
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.fegc.gullycricket.domain.model.NewPlayer
+import com.fegc.gullycricket.domain.model.NewTeam
+import com.fegc.gullycricket.domain.model.TeamProfile
+import com.fegc.gullycricket.domain.repository.TeamRepository
+import com.fegc.gullycricket.domain.usecase.AddPlayerUseCase
+import com.fegc.gullycricket.domain.usecase.CreateTeamUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+
+@HiltViewModel
+class TeamViewModel @Inject constructor(
+    private val repository: TeamRepository,
+    private val createTeam: CreateTeamUseCase,
+    private val addPlayer: AddPlayerUseCase
+) : ViewModel() {
+    private val _teams = MutableStateFlow<List<TeamProfile>>(emptyList())
+    val teams: StateFlow<List<TeamProfile>> = _teams
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error
+
+    init {
+        repository.observeTeams()
+            .onEach { _teams.value = it }
+            .catch { error -> reportError("Could not load teams", error) }
+            .launchIn(viewModelScope)
+    }
+
+    fun create(newTeam: NewTeam) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                createTeam(newTeam)
+            } catch (error: Exception) {
+                reportError("Could not create team", error)
+            }
+        }
+    }
+
+    fun add(newPlayer: NewPlayer) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                addPlayer(newPlayer)
+            } catch (error: Exception) {
+                reportError("Could not add player", error)
+            }
+        }
+    }
+
+    fun remove(playerId: String) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                repository.removePlayer(playerId)
+            } catch (error: Exception) {
+                reportError("Could not remove player", error)
+            }
+        }
+    }
+
+    fun setCaptain(teamId: String, playerId: String) {
+        updateLeadership("Could not set captain") {
+            repository.setCaptain(teamId, playerId)
+        }
+    }
+
+    fun setViceCaptain(teamId: String, playerId: String) {
+        updateLeadership("Could not set vice-captain") {
+            repository.setViceCaptain(teamId, playerId)
+        }
+    }
+
+    fun clearError() {
+        _error.value = null
+    }
+
+    private fun reportError(context: String, error: Throwable) {
+        Log.e(TAG, context, error)
+        _error.value = error.message?.takeIf { it.isNotBlank() } ?: context
+    }
+
+    private fun updateLeadership(context: String, action: suspend () -> Unit) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                action()
+            } catch (error: Exception) {
+                reportError(context, error)
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "TeamViewModel"
+    }
+}
