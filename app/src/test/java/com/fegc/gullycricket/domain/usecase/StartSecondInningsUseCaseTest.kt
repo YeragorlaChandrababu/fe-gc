@@ -53,6 +53,10 @@ private class RecordingMatchRepository : MatchRepository {
 
     override suspend fun createMatch(match: NewMatch): String = error("Not used")
 
+    override suspend fun claimUnassignedMatch(matchId: String) {
+        error("Not used")
+    }
+
     override suspend fun recordAction(matchId: String, action: InningsAction) {
         error("Not used")
     }
