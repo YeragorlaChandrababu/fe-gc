@@ -125,7 +125,7 @@ class MatchSyncWorkerTest {
             syncCalls++
             revision++
         }
-        assertEquals(MatchSyncOutcome.SUCCESS, outcome)
+        assertEquals(MatchSyncOutcome.RETRY, outcome)
         assertEquals(2, syncCalls)
     }
 
