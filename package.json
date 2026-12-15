@@ -1,0 +1,13 @@
+{
+  "name": "gully-cricket-firebase-rules",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:rules": "firebase emulators:exec --only firestore --project demo-gully-cricket \"node --test firestore.rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "4.0.1",
+    "firebase": "11.6.0",
+    "firebase-tools": "13.31.2"
+  }
+}
