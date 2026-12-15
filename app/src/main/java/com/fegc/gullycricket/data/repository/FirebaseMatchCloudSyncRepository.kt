@@ -400,9 +400,12 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                     "Remote match data was not available"
                 }
                 val backup = document.id.toBackup(data)
-                require(restoreBackup(backup, replaceExisting = true)) {
-                    "Could not restore remote match ${document.id}"
-                }
+                val restored = restoreBackup(
+                    backup,
+                    replaceExisting = true,
+                    expectedCurrentChecksum = checksum
+                )
+                if (!restored) return MatchSyncResolution.CONFLICT
                 storeSyncedChecksum(userId, document.id, backup.checksum)
             }
             MatchSyncResolution.UNCHANGED ->
@@ -414,9 +417,17 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
 
     private suspend fun restoreBackup(
         backup: MatchBackup,
-        replaceExisting: Boolean
+        replaceExisting: Boolean,
+        expectedCurrentChecksum: String? = null
     ): Boolean = database.withTransaction {
         val existing = matchDao.getMatch(backup.match.id)
+        if (expectedCurrentChecksum != null) {
+            val current = matchDao.getMatchWithData(backup.match.id)
+                ?: return@withTransaction false
+            if (current.cloudChecksum() != expectedCurrentChecksum) {
+                return@withTransaction false
+            }
+        }
         if (existing != null && !replaceExisting) return@withTransaction false
         val restoredMatch = existing?.let {
             backup.match.copy(
