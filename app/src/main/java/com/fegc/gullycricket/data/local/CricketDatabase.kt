@@ -218,6 +218,10 @@ interface MatchDao {
     @Query("SELECT * FROM matches WHERE id = :matchId")
     suspend fun getMatch(matchId: String): MatchEntity?
 
+    @androidx.room.Transaction
+    @Query("SELECT * FROM matches WHERE id = :matchId")
+    suspend fun getMatchWithData(matchId: String): MatchWithData?
+
     @Query("SELECT * FROM innings WHERE matchId = :matchId ORDER BY number")
     suspend fun getInnings(matchId: String): List<InningsEntity>
 
