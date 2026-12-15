@@ -11,6 +11,7 @@ import com.fegc.gullycricket.domain.usecase.AddPlayerUseCase
 import com.fegc.gullycricket.domain.usecase.CreateTeamUseCase
 import com.fegc.gullycricket.domain.usecase.PublishLocalTeamUseCase
 import com.fegc.gullycricket.domain.usecase.InviteTeamMemberUseCase
+import com.fegc.gullycricket.domain.usecase.AcceptTeamInvitationUseCase
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -27,7 +28,8 @@ class TeamViewModel @Inject constructor(
     private val createTeam: CreateTeamUseCase,
     private val addPlayer: AddPlayerUseCase,
     private val publishLocalTeam: PublishLocalTeamUseCase,
-    private val inviteTeamMember: InviteTeamMemberUseCase
+    private val inviteTeamMember: InviteTeamMemberUseCase,
+    private val acceptTeamInvitation: AcceptTeamInvitationUseCase
 ) : ViewModel() {
     private val _teams = MutableStateFlow<List<TeamProfile>>(emptyList())
     val teams: StateFlow<List<TeamProfile>> = _teams
@@ -82,6 +84,17 @@ class TeamViewModel @Inject constructor(
                 reportError("Could not publish ${team.name}", error)
             } finally {
                 _publishingTeamIds.value = _publishingTeamIds.value - team.id
+            }
+        }
+    }
+
+    fun acceptInvitation(teamId: String) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                acceptTeamInvitation(teamId.trim())
+            } catch (error: Exception) {
+                reportError("Could not accept team invitation", error)
             }
         }
     }

@@ -70,6 +70,7 @@ fun TournamentsScreen(
     ) { publicContentViewModel?.clearError() }
     var showCreate by remember { mutableStateOf(false) }
     var invitingTournament by remember { mutableStateOf<TournamentTable?>(null) }
+    var acceptingTournamentInvite by remember { mutableStateOf(false) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -89,6 +90,10 @@ fun TournamentsScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            OutlinedButton(
+                onClick = { acceptingTournamentInvite = true },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            ) { Text("Accept tournament invitation") }
             if (tables.isEmpty()) {
                 Text("Create a tournament with at least two saved teams.")
             } else {
@@ -128,6 +133,17 @@ fun TournamentsScreen(
         }
     }
 
+    if (acceptingTournamentInvite) {
+        AcceptInvitationDialog(
+            title = "Accept tournament invitation",
+            organizationLabel = "Tournament ID",
+            onDismiss = { acceptingTournamentInvite = false },
+            onAccept = { tournamentId ->
+                viewModel.acceptInvitation(tournamentId)
+                acceptingTournamentInvite = false
+            }
+        )
+    }
     invitingTournament?.let { table ->
         InviteMemberDialog(
             title = "Invite to ${table.tournament.name}",

@@ -11,6 +11,7 @@ import com.fegc.gullycricket.domain.repository.TournamentRepository
 import com.fegc.gullycricket.domain.usecase.CreateTournamentUseCase
 import com.fegc.gullycricket.domain.usecase.PublishLocalTournamentUseCase
 import com.fegc.gullycricket.domain.usecase.InviteTournamentMemberUseCase
+import com.fegc.gullycricket.domain.usecase.AcceptTournamentInvitationUseCase
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -30,7 +31,8 @@ class TournamentViewModel @Inject constructor(
     matches: MatchRepository,
     private val createTournament: CreateTournamentUseCase,
     private val publishLocalTournament: PublishLocalTournamentUseCase,
-    private val inviteTournamentMember: InviteTournamentMemberUseCase
+    private val inviteTournamentMember: InviteTournamentMemberUseCase,
+    private val acceptTournamentInvitation: AcceptTournamentInvitationUseCase
 ) : ViewModel() {
     private val _tables = MutableStateFlow<List<TournamentTable>>(emptyList())
     val tables: StateFlow<List<TournamentTable>> = _tables
@@ -83,6 +85,17 @@ class TournamentViewModel @Inject constructor(
                 reportError("Could not publish ${tournament.name}", error)
             } finally {
                 _publishingTournamentIds.value = _publishingTournamentIds.value - tournament.id
+            }
+        }
+    }
+
+    fun acceptInvitation(tournamentId: String) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                acceptTournamentInvitation(tournamentId.trim())
+            } catch (error: Exception) {
+                reportError("Could not accept tournament invitation", error)
             }
         }
     }

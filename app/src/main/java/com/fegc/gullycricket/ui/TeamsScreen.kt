@@ -61,6 +61,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     var showCreateTeam by remember { mutableStateOf(false) }
     var addingPlayerTo by remember { mutableStateOf<TeamProfile?>(null) }
     var invitingTeam by remember { mutableStateOf<TeamProfile?>(null) }
+    var acceptingTeamInvite by remember { mutableStateOf(false) }
     var playerToRemove by remember { mutableStateOf<PlayerProfile?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     val visibleTeams = teams.filter { team ->
@@ -91,6 +92,10 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            OutlinedButton(
+                onClick = { acceptingTeamInvite = true },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            ) { Text("Accept team invitation") }
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
@@ -129,6 +134,17 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
         }
     }
 
+    if (acceptingTeamInvite) {
+        AcceptInvitationDialog(
+            title = "Accept team invitation",
+            organizationLabel = "Team ID",
+            onDismiss = { acceptingTeamInvite = false },
+            onAccept = { teamId ->
+                viewModel.acceptInvitation(teamId)
+                acceptingTeamInvite = false
+            }
+        )
+    }
     invitingTeam?.let { team ->
         InviteMemberDialog(
             title = "Invite to ${team.name}",
