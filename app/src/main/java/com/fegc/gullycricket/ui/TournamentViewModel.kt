@@ -10,6 +10,8 @@ import com.fegc.gullycricket.domain.repository.MatchRepository
 import com.fegc.gullycricket.domain.repository.TournamentRepository
 import com.fegc.gullycricket.domain.usecase.CreateTournamentUseCase
 import com.fegc.gullycricket.domain.usecase.PublishLocalTournamentUseCase
+import com.fegc.gullycricket.domain.usecase.InviteTournamentMemberUseCase
+import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,7 +29,8 @@ class TournamentViewModel @Inject constructor(
     repository: TournamentRepository,
     matches: MatchRepository,
     private val createTournament: CreateTournamentUseCase,
-    private val publishLocalTournament: PublishLocalTournamentUseCase
+    private val publishLocalTournament: PublishLocalTournamentUseCase,
+    private val inviteTournamentMember: InviteTournamentMemberUseCase
 ) : ViewModel() {
     private val _tables = MutableStateFlow<List<TournamentTable>>(emptyList())
     val tables: StateFlow<List<TournamentTable>> = _tables
@@ -80,6 +83,17 @@ class TournamentViewModel @Inject constructor(
                 reportError("Could not publish ${tournament.name}", error)
             } finally {
                 _publishingTournamentIds.value = _publishingTournamentIds.value - tournament.id
+            }
+        }
+    }
+
+    fun invite(tournamentId: String, userId: String, role: TournamentMemberRole) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                inviteTournamentMember(tournamentId, userId, role)
+            } catch (error: Exception) {
+                reportError("Could not invite tournament member", error)
             }
         }
     }

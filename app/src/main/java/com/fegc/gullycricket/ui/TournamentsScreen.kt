@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fegc.gullycricket.domain.model.TeamProfile
+import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import com.fegc.gullycricket.domain.model.TournamentTable
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +69,7 @@ fun TournamentsScreen(
         snackbarHostState
     ) { publicContentViewModel?.clearError() }
     var showCreate by remember { mutableStateOf(false) }
+    var invitingTournament by remember { mutableStateOf<TournamentTable?>(null) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -116,6 +118,7 @@ fun TournamentsScreen(
                                 publicContentViewModel?.updatePublishedTournament(table)
                             },
                             onPublishCloud = { viewModel.publish(table.tournament) },
+                            onInvite = { invitingTournament = table },
                             isCloudPublished = table.tournament.id in publishedTournamentIds,
                             isCloudPublishing = table.tournament.id in publishingTournamentIds
                         )
@@ -125,6 +128,19 @@ fun TournamentsScreen(
         }
     }
 
+    invitingTournament?.let { table ->
+        InviteMemberDialog(
+            title = "Invite to ${table.tournament.name}",
+            roles = TournamentMemberRole.entries
+                .filter { it != TournamentMemberRole.OWNER }
+                .map { it.name },
+            onDismiss = { invitingTournament = null },
+            onInvite = { userId, role ->
+                viewModel.invite(table.tournament.id, userId, TournamentMemberRole.valueOf(role))
+                invitingTournament = null
+            }
+        )
+    }
     if (showCreate) {
         CreateTournamentDialog(
             teams = teams,
@@ -146,6 +162,7 @@ private fun TournamentCard(
     onTogglePublic: () -> Unit,
     onUpdatePublic: () -> Unit,
     onPublishCloud: () -> Unit,
+    onInvite: () -> Unit,
     isCloudPublished: Boolean,
     isCloudPublishing: Boolean
 ) {
@@ -156,6 +173,7 @@ private fun TournamentCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(table.tournament.name, style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = onInvite) { Text("Invite organizer or member") }
             OutlinedButton(
                 onClick = onPublishCloud,
                 enabled = !isCloudPublished && !isCloudPublishing,

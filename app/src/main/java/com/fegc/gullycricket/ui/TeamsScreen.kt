@@ -47,6 +47,7 @@ import com.fegc.gullycricket.domain.model.NewTeam
 import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.model.PlayerRole
 import com.fegc.gullycricket.domain.model.TeamProfile
+import com.fegc.gullycricket.domain.model.TeamMemberRole
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +60,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     ShowAppErrorSnackbar(error, snackbarHostState, viewModel::clearError)
     var showCreateTeam by remember { mutableStateOf(false) }
     var addingPlayerTo by remember { mutableStateOf<TeamProfile?>(null) }
+    var invitingTeam by remember { mutableStateOf<TeamProfile?>(null) }
     var playerToRemove by remember { mutableStateOf<PlayerProfile?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     val visibleTeams = teams.filter { team ->
@@ -117,6 +119,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                             onSetCaptain = viewModel::setCaptain,
                             onSetViceCaptain = viewModel::setViceCaptain,
                             onPublish = viewModel::publish,
+                            onInvite = { invitingTeam = team },
                             isPublished = team.id in publishedTeamIds,
                             isPublishing = team.id in publishingTeamIds
                         )
@@ -126,6 +129,17 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
         }
     }
 
+    invitingTeam?.let { team ->
+        InviteMemberDialog(
+            title = "Invite to ${team.name}",
+            roles = TeamMemberRole.entries.filter { it != TeamMemberRole.OWNER }.map { it.name },
+            onDismiss = { invitingTeam = null },
+            onInvite = { userId, role ->
+                viewModel.invite(team.id, userId, TeamMemberRole.valueOf(role))
+                invitingTeam = null
+            }
+        )
+    }
     if (showCreateTeam) {
         CreateTeamDialog(
             onDismiss = { showCreateTeam = false },
@@ -179,6 +193,7 @@ private fun TeamCard(
     onSetCaptain: (String, String) -> Unit,
     onSetViceCaptain: (String, String) -> Unit,
     onPublish: (TeamProfile) -> Unit,
+    onInvite: () -> Unit,
     isPublished: Boolean,
     isPublishing: Boolean
 ) {
@@ -283,6 +298,9 @@ private fun TeamCard(
                         else -> "Publish team and squad to account"
                     }
                 )
+            }
+            OutlinedButton(onClick = onInvite, modifier = Modifier.fillMaxWidth()) {
+                Text("Invite team member")
             }
         }
     }
