@@ -107,7 +107,7 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
 
         workManager.enqueueUniqueWork(
             oneTimeWorkName(accountId),
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request
         )
     }
@@ -160,14 +160,18 @@ internal suspend fun executeMatchSync(
     return try {
         var previousPending = pendingRevisions()
         var pass = 0
-        do {
+        while (pass < maxPasses) {
             sync()
             pass++
             val currentPending = pendingRevisions()
-            if (currentPending.isEmpty() || currentPending == previousPending) break
+            if (currentPending.isEmpty() || currentPending == previousPending) {
+                return MatchSyncOutcome.SUCCESS
+            }
             previousPending = currentPending
-        } while (pass < maxPasses)
-        MatchSyncOutcome.SUCCESS
+        }
+        // New revisions kept arriving through every bounded pass. Ask WorkManager
+        // to run again instead of reporting this drain as complete.
+        MatchSyncOutcome.RETRY
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
