@@ -159,6 +159,9 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 40
+        && request.resource.data.location is string
+        && request.resource.data.location.size() <= 80
+        && request.resource.data.colorHex.matches("^#[0-9A-Fa-f]{6}$")
         && request.resource.data.updatedAt == request.time
         && request.resource.data.keys().hasOnly([
           "id", "ownerId", "name", "location", "colorHex", "logoUrl", "createdAt", "updatedAt"
@@ -192,6 +195,17 @@ service cloud.firestore {
           && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 40
           && request.resource.data.role in ["BATTER", "BOWLER", "ALL_ROUNDER", "WICKET_KEEPER"]
+          && (!("jerseyNumber" in request.resource.data)
+            || request.resource.data.jerseyNumber == null
+            || (request.resource.data.jerseyNumber is int
+              && request.resource.data.jerseyNumber >= 0
+              && request.resource.data.jerseyNumber <= 999))
+          && request.resource.data.nickname is string
+          && request.resource.data.nickname.size() <= 40
+          && request.resource.data.battingStyle is string
+          && request.resource.data.battingStyle.size() <= 40
+          && request.resource.data.bowlingStyle is string
+          && request.resource.data.bowlingStyle.size() <= 40
           && request.resource.data.updatedAt == request.time
           && request.resource.data.keys().hasOnly([
             "id", "teamId", "name", "nickname", "jerseyNumber",
@@ -233,6 +247,8 @@ service cloud.firestore {
             && request.resource.data.role in ["MANAGER", "CAPTAIN", "PLAYER"]
             && request.resource.data.status in ["INVITED", "ACTIVE", "SUSPENDED"]
             && (resource.data.status != "ACTIVE" || request.resource.data.status != "INVITED")
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.updatedAt == request.time
             && request.resource.data.keys().hasOnly([
               "userId", "role", "status", "createdAt", "updatedAt"
             ])
