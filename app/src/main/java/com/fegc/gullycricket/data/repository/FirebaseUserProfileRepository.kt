@@ -47,8 +47,6 @@ class FirebaseUserProfileRepository @Inject constructor(
     override suspend fun ensureProfile(userId: String) {
         requireCurrentUser(userId)
         val reference = profileDocument(userId)
-        val existing = reference.get().await()
-        if (existing.exists()) return
         val user = requireNotNull(firebaseAuth.currentUser)
         val displayName = validateDisplayName(
             user.displayName?.takeIf(String::isNotBlank)
@@ -62,7 +60,13 @@ class FirebaseUserProfileRepository @Inject constructor(
             user.photoUrl?.toString()?.let { put("photoUrl", it) }
             put("updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
         }
-        reference.set(profile, SetOptions.merge()).await()
+        // Transactionally create only when absent: a second device signing in
+        // must never overwrite a profile that was just customized elsewhere.
+        firestore.runTransaction { transaction ->
+            if (!transaction.get(reference).exists()) {
+                transaction.set(reference, profile, SetOptions.merge())
+            }
+        }.await()
     }
 
     override suspend fun updateDisplayName(userId: String, displayName: String) {
