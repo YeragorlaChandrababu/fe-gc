@@ -491,6 +491,7 @@ describe("team player profiles", () => {
   const team = {
     id: "team-1", ownerId: "owner-a", name: "Harriers",
     location: "", colorHex: "#2E7D32",
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   };
   const player = {
     id: "player-1", teamId: "team-1", name: "Sam",
