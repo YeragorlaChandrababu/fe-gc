@@ -9,12 +9,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.runBlocking
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class CricketDatabaseMigrationTest {
     @Test
-    fun migration_1_to_3_preservesLegacyMatchAndValidatesCompleteRoomSchema() {
+    fun migration_1_to_3_preservesLegacyMatchAndValidatesCompleteRoomSchema() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "migration-v1-v3-room-test.db"
         context.deleteDatabase(databaseName)
