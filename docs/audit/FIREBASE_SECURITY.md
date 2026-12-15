@@ -1,6 +1,6 @@
 # Firebase Security Model
 
-Status: target security design. No Firebase rules or backend code are changed by this documentation-only phase.
+Status: partial client-side Firestore rules are implemented. The rules currently protect account-scoped match backups, public match/tournament documents, and match-sharing records. Role-scoped administration, trusted scoring commands, Storage rules, and Emulator Suite verification remain outstanding.
 
 ## Objectives
 - Authentication proves identity, not authorization.
@@ -32,6 +32,18 @@ A role name alone is insufficient. A Team Manager for Team A must not manage Tea
 - Storage Rules validate uploader, resource path, content type and size.
 - FCM topic membership is not authorization for private data.
 
+## Currently enforced Firestore paths
+
+| Path | Current enforcement |
+|---|---|
+| `users/{uid}/matches/{matchId}` | Only the matching signed-in UID can read, create, update or delete. Writes require schema version 1, matching embedded match ID and a non-empty checksum. |
+| `publicMatches/{matchId}` | Public reads are allowed; writes require the authenticated owner, matching document ID and public state. |
+| `publicTournaments/{tournamentId}` | Public reads are allowed; writes/deletes require the authenticated owner. |
+| `matchShares/{matchId}` | Only the owner can inspect or modify the ACL. Recipient list is capped at 500 and cannot include the owner. |
+| `sharedMatches/{recipientId}/matches/{matchId}` | Only the recipient can read. Owner writes require a matching post-transaction ACL; owner deletes require the recipient to have been removed. |
+
+The Android client now performs share grants and revocations as Firestore transactions so concurrent ACL edits do not silently overwrite each other's recipient lists. These rules are a baseline, not a complete authorization system. In particular, they do not yet implement tournament/team/match roles or trusted scoring operations.
+
 ## Required rule behavior
 1. Deny unauthenticated private reads/writes.
 2. Public reads expose only intentionally public documents.
@@ -54,7 +66,7 @@ Role assignment/revocation requires trusted administrator authorization. Account
 - Use Firebase Emulator Suite for Auth, Firestore and Storage rules.
 - Test every role against each resource scope, including denied operations.
 - Test unauthenticated, suspended, revoked, stale-token and cross-resource requests.
-- Run rules tests in CI before deployment.
+- Add Firebase Emulator Suite tests for every allowed and denied path before deploying rule changes. The current Android CI does not yet execute emulator rules tests.
 - Review rule/index diffs before production.
 - Never deploy permissive allow-all rules.
 - Enable App Check after validating supported clients and rollout behavior.
