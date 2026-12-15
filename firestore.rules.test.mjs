@@ -13,6 +13,9 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  getDocs,
+  collection,
+  serverTimestamp,
 } from "firebase/firestore";
 
 const projectId = "demo-gully-cricket";
@@ -289,5 +292,55 @@ describe("match sharing access control", () => {
         recipientIds: ["owner-a"],
       }),
     );
+  });
+});
+
+
+describe("user profile privacy and ownership", () => {
+  const makeProfile = (uid) => ({
+    uid,
+    displayName: "Alex Morgan",
+    email: "alex@example.com",
+    updatedAt: serverTimestamp(),
+  });
+
+  it("allows a user to create and read their own profile", async () => {
+    const db = userDb("player-a");
+    const reference = doc(db, "userProfiles/player-a");
+    await assertSucceeds(setDoc(reference, makeProfile("player-a")));
+    await assertSucceeds(getDoc(reference));
+  });
+
+  it("prevents another user and anonymous visitors from reading a private profile", async () => {
+    await assertSucceeds(
+      setDoc(doc(userDb("player-a"), "userProfiles/player-a"), makeProfile("player-a")),
+    );
+    await assertFails(getDoc(doc(userDb("player-b"), "userProfiles/player-a")));
+    await assertFails(getDoc(doc(anonymousDb(), "userProfiles/player-a")));
+  });
+
+  it("prevents forged profile ownership and invalid display names", async () => {
+    await assertFails(
+      setDoc(doc(userDb("player-a"), "userProfiles/player-a"), makeProfile("player-b")),
+    );
+    await assertFails(
+      setDoc(doc(userDb("player-a"), "userProfiles/player-a"), {
+        ...makeProfile("player-a"),
+        displayName: "",
+      }),
+    );
+    await assertFails(
+      setDoc(doc(userDb("player-a"), "userProfiles/player-a"), {
+        ...makeProfile("player-a"),
+        unexpectedAdmin: true,
+      }),
+    );
+  });
+
+  it("does not allow profile collection enumeration", async () => {
+    await assertSucceeds(
+      setDoc(doc(userDb("player-a"), "userProfiles/player-a"), makeProfile("player-a")),
+    );
+    await assertFails(getDocs(collection(userDb("player-b"), "userProfiles")));
   });
 });
