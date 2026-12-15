@@ -369,7 +369,7 @@ private fun selectBowler(
 ): InningsState {
     val bowler = name.trim()
     require(bowler.isNotEmpty()) { "Bowler name cannot be empty" }
-    val isFirstOverSetup = state.ballOutcomes.isEmpty()
+    val isFirstOverSetup = state.ballOutcomes.isEmpty() && !state.bowlerSelectedForOver
     val isNewOverSetup = state.legalBalls > 0 &&
         state.legalBalls % rules.ballsPerOver == 0 &&
         !state.bowlerSelectedForOver
