@@ -180,60 +180,65 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         require(recipientId != ownerId) { "A match is already available in your own account" }
         val summary = localMatchSummary(matchId, ownerId)
         val shares = firestore.collection(MATCH_SHARES).document(matchId)
-        val current = shares.get().await()
-        require(!current.exists() || current.getString("ownerId") == ownerId) {
-            "Only the match owner can grant access"
-        }
-        val recipientIds = (current.stringList("recipientIds").orEmpty() + recipientId).distinct()
-        require(recipientIds.size <= MAX_SHARED_USERS) {
-            "A match cannot be shared with more than $MAX_SHARED_USERS users"
-        }
-        val batch = firestore.batch()
-        batch.set(
-            shares,
-            mapOf(
-                "ownerId" to ownerId,
-                "recipientIds" to recipientIds,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        )
-        batch.set(
-            firestore.collection(SHARED_MATCHES)
-                .document(recipientId)
-                .collection(MATCHES)
-                .document(matchId),
-            summary.toCloudDocument(isPublic = false)
-        )
-        batch.commit().await()
-    }
+        val sharedMatch = firestore.collection(SHARED_MATCHES)
+            .document(recipientId)
+            .collection(MATCHES)
+            .document(matchId)
 
+        // Read and update the access list in one transaction so concurrent grants
+        // cannot overwrite one another's recipient IDs.
+        firestore.runTransaction { transaction ->
+            val current = transaction.get(shares)
+            require(!current.exists() || current.getString("ownerId") == ownerId) {
+                "Only the match owner can grant access"
+            }
+            val recipientIds = (current.stringList("recipientIds").orEmpty() + recipientId)
+                .distinct()
+            require(recipientIds.size <= MAX_SHARED_USERS) {
+                "A match cannot be shared with more than $MAX_SHARED_USERS users"
+            }
+            transaction.set(
+                shares,
+                mapOf(
+                    "ownerId" to ownerId,
+                    "recipientIds" to recipientIds,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            transaction.set(sharedMatch, summary.toCloudDocument(isPublic = false))
+        }.await()
+    }
     override suspend fun revokeMatchAccess(matchId: String, userId: String) {
         val ownerId = requireNotNull(firebaseAuth.currentUser?.uid) {
             "Sign in before changing match access"
         }
         val recipientId = userId.trim()
+        require(recipientId.isNotBlank()) { "Enter the user's ID" }
         val shares = firestore.collection(MATCH_SHARES).document(matchId)
-        val current = shares.get().await()
-        require(current.exists() && current.getString("ownerId") == ownerId) {
-            "Only the match owner can change access"
-        }
-        val recipientIds = current.stringList("recipientIds").orEmpty()
-        if (recipientId !in recipientIds) return
-        val batch = firestore.batch()
-        batch.update(
-            shares,
-            mapOf(
-                "recipientIds" to recipientIds - recipientId,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-        )
-        batch.delete(
-            firestore.collection(SHARED_MATCHES)
-                .document(recipientId)
-                .collection(MATCHES)
-                .document(matchId)
-        )
-        batch.commit().await()
+        val sharedMatch = firestore.collection(SHARED_MATCHES)
+            .document(recipientId)
+            .collection(MATCHES)
+            .document(matchId)
+
+        // Keep the canonical ACL and recipient-facing copy consistent. The
+        // transaction also prevents a concurrent grant from being accidentally lost.
+        firestore.runTransaction { transaction ->
+            val current = transaction.get(shares)
+            require(current.exists() && current.getString("ownerId") == ownerId) {
+                "Only the match owner can change access"
+            }
+            val recipientIds = current.stringList("recipientIds").orEmpty()
+            if (recipientId in recipientIds) {
+                transaction.update(
+                    shares,
+                    mapOf(
+                        "recipientIds" to (recipientIds - recipientId),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                transaction.delete(sharedMatch)
+            }
+        }.await()
     }
 
     override suspend fun updateLiveMatch(matchId: String) {
