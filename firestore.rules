@@ -170,16 +170,6 @@ service cloud.firestore {
           && (request.auth.uid == memberId || isTeamManager(teamId));
         allow list: if isTeamManager(teamId);
         allow create: if (
-          isTeamManager(teamId)
-          && request.resource.data.userId == memberId
-          && request.resource.data.role in ["MANAGER", "CAPTAIN", "PLAYER"]
-          && request.resource.data.status == "INVITED"
-          && request.resource.data.createdAt == request.time
-          && request.resource.data.updatedAt == request.time
-          && request.resource.data.keys().hasOnly([
-            "userId", "role", "status", "createdAt", "updatedAt"
-          ])
-        ) || (
           request.auth != null
           && request.auth.uid == memberId
           && memberId == getAfter(/databases/$(database)/documents/teams/$(teamId)).data.ownerId
@@ -191,13 +181,23 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly([
             "userId", "role", "status", "createdAt", "updatedAt"
           ])
+        ) || (
+          isTeamManager(teamId)
+          && request.resource.data.userId == memberId
+          && request.resource.data.role in ["MANAGER", "CAPTAIN", "PLAYER"]
+          && request.resource.data.status == "INVITED"
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.keys().hasOnly([
+            "userId", "role", "status", "createdAt", "updatedAt"
+          ])
         );
         allow update: if (
             isTeamManager(teamId)
             && request.resource.data.userId == memberId
             && request.resource.data.role in ["MANAGER", "CAPTAIN", "PLAYER"]
             && request.resource.data.status in ["INVITED", "ACTIVE", "SUSPENDED"]
-            && resource.data.status != "ACTIVE"
+            && (resource.data.status != "ACTIVE" || request.resource.data.status != "INVITED")
             && request.resource.data.keys().hasOnly([
               "userId", "role", "status", "createdAt", "updatedAt"
             ])
@@ -257,22 +257,22 @@ service cloud.firestore {
           && (request.auth.uid == memberId || isTournamentManager(tournamentId));
         allow list: if isTournamentManager(tournamentId);
         allow create: if (
-          isTournamentManager(tournamentId)
-          && request.resource.data.userId == memberId
-          && request.resource.data.role in ["ORGANIZER", "SCORER", "PLAYER", "SPECTATOR"]
-          && request.resource.data.status == "INVITED"
-          && request.resource.data.createdAt == request.time
-          && request.resource.data.updatedAt == request.time
-          && request.resource.data.keys().hasOnly([
-            "userId", "role", "status", "createdAt", "updatedAt"
-          ])
-        ) || (
           request.auth != null
           && request.auth.uid == memberId
           && memberId == getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerId
           && request.resource.data.userId == memberId
           && request.resource.data.role == "OWNER"
           && request.resource.data.status == "ACTIVE"
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.keys().hasOnly([
+            "userId", "role", "status", "createdAt", "updatedAt"
+          ])
+        ) || (
+          isTournamentManager(tournamentId)
+          && request.resource.data.userId == memberId
+          && request.resource.data.role in ["ORGANIZER", "SCORER", "PLAYER", "SPECTATOR"]
+          && request.resource.data.status == "INVITED"
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time
           && request.resource.data.keys().hasOnly([
