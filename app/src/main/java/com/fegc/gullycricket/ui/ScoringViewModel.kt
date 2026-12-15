@@ -139,6 +139,21 @@ class ScoringViewModel @Inject constructor(
         }
     }
 
+    fun claimMatch(matchId: String) {
+        if (_isBusy.value) return
+        viewModelScope.launch {
+            _isBusy.value = true
+            clearError()
+            try {
+                repository.claimUnassignedMatch(matchId)
+            } catch (error: Exception) {
+                reportError("Could not associate this match with your account", error)
+            } finally {
+                _isBusy.value = false
+            }
+        }
+    }
+
     fun clearError() {
         _error.value = null
     }

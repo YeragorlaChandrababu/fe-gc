@@ -59,5 +59,6 @@ data class MatchSession(
     val firstInnings: InningsState,
     val secondInnings: InningsState?,
     val target: Int?,
-    val result: MatchResult?
+    val result: MatchResult?,
+    val ownerUid: String? = null
 )

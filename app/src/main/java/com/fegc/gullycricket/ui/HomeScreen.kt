@@ -216,7 +216,7 @@ fun HomeScreen(
                     items(visibleMatches, key = MatchSession::id) { match ->
                         MatchCard(
                             match = match,
-                            isSignedIn = publicContent.accountId != null,
+                            currentAccountId = publicContent.accountId,
                             isPublic = publicContent.matches.any {
                                 it.id == match.id && it.ownerId == publicContent.accountId
                             },
@@ -229,6 +229,7 @@ fun HomeScreen(
                             onTogglePublic = {
                                 publicContentViewModel?.toggleMatchVisibility(match.id)
                             },
+                            onClaimMatch = { viewModel.claimMatch(match.id) },
                             onShareWithUser = { userId ->
                                 publicContentViewModel?.shareMatchWithUser(match.id, userId)
                             },
@@ -314,12 +315,13 @@ private fun Long.endOfDay(): Long = Calendar.getInstance().apply {
 @Composable
 private fun MatchCard(
     match: MatchSession,
-    isSignedIn: Boolean,
+    currentAccountId: String?,
     isPublic: Boolean,
     isPublishedByAnotherAccount: Boolean,
     sharingEnabled: Boolean,
     sharedRecipients: List<String>,
     onTogglePublic: () -> Unit,
+    onClaimMatch: () -> Unit,
     onShareWithUser: (String) -> Unit,
     onRevokeAccess: (String) -> Unit,
     onOpenMatch: (String) -> Unit,
@@ -364,6 +366,20 @@ private fun MatchCard(
                 MatchStatus.AWAITING_SECOND_INNINGS -> "First innings complete"
                 MatchStatus.COMPLETED -> "Match complete"
             })
+            when {
+                match.ownerUid == null && currentAccountId == null ->
+                    Text("Local only · sign in to back up this match")
+                match.ownerUid == null -> Row {
+                    Text("Local match · not linked to an account", modifier = Modifier.weight(1f))
+                    TextButton(onClick = onClaimMatch) { Text("Save to account") }
+                }
+                match.ownerUid != currentAccountId ->
+                    Text(
+                        "Linked to another account · excluded from this account's sync",
+                        color = MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+            }
             if (isPublic || sharedRecipients.isNotEmpty()) {
                 Text(
                     "Live score updates enabled",
@@ -402,7 +418,7 @@ private fun MatchCard(
                     ) {
                         DropdownMenuItem(
                             text = { Text("Manage access") },
-                            enabled = sharingEnabled && isSignedIn,
+                            enabled = sharingEnabled && currentAccountId != null,
                             onClick = {
                                 menuExpanded = false
                                 showAccessDialog = true

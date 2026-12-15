@@ -284,7 +284,8 @@ class RoomMatchRepository @Inject constructor(
                 )
             } else {
                 null
-            }
+            },
+            ownerUid = match.ownerUid
         )
     }
 
