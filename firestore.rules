@@ -86,6 +86,29 @@ service cloud.firestore {
         && resource.data.ownerId == request.auth.uid;
     }
 
+    match /userProfiles/{userId} {
+      function ownsProfile() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      allow get: if ownsProfile();
+      allow list: if false;
+      allow create, update: if ownsProfile()
+        && request.resource.data.keys().hasOnly([
+          "uid", "displayName", "email", "photoUrl", "updatedAt"
+        ])
+        && request.resource.data.uid == userId
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 60
+        && request.resource.data.updatedAt == request.time
+        && (!("email" in request.resource.data)
+          || request.resource.data.email is string)
+        && (!("photoUrl" in request.resource.data)
+          || request.resource.data.photoUrl is string);
+      allow delete: if ownsProfile();
+    }
+
     match /users/{userId}/matches/{matchId} {
       function ownsAccount() {
         return request.auth != null && request.auth.uid == userId;

@@ -7,6 +7,7 @@ import com.fegc.gullycricket.data.local.MIGRATION_1_2
 import com.fegc.gullycricket.data.local.MIGRATION_2_3
 import com.fegc.gullycricket.data.repository.FirebaseAccountRepository
 import com.fegc.gullycricket.data.repository.FirebaseMatchCloudSyncRepository
+import com.fegc.gullycricket.data.repository.FirebaseUserProfileRepository
 import com.fegc.gullycricket.data.repository.RoomMatchRepository
 import com.fegc.gullycricket.data.repository.RoomTeamRepository
 import com.fegc.gullycricket.data.repository.RoomTournamentRepository
@@ -17,6 +18,7 @@ import com.fegc.gullycricket.domain.repository.MatchCloudSyncRepository
 import com.fegc.gullycricket.domain.repository.MatchRepository
 import com.fegc.gullycricket.domain.repository.PublicContentRepository
 import com.fegc.gullycricket.domain.repository.TeamRepository
+import com.fegc.gullycricket.domain.repository.UserProfileRepository
 import com.fegc.gullycricket.domain.repository.TournamentRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -36,6 +38,12 @@ abstract class RepositoryModule {
     abstract fun bindAccountRepository(
         repository: FirebaseAccountRepository
     ): AccountRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindUserProfileRepository(
+        repository: FirebaseUserProfileRepository
+    ): UserProfileRepository
 
     @Binds
     @Singleton

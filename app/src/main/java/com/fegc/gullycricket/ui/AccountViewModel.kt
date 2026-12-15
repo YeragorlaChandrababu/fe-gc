@@ -4,7 +4,11 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fegc.gullycricket.domain.model.Account
+import com.fegc.gullycricket.domain.model.UserProfile
 import com.fegc.gullycricket.domain.usecase.ObserveAccountUseCase
+import com.fegc.gullycricket.domain.usecase.EnsureUserProfileUseCase
+import com.fegc.gullycricket.domain.usecase.ObserveUserProfileUseCase
+import com.fegc.gullycricket.domain.usecase.UpdateDisplayNameUseCase
 import com.fegc.gullycricket.domain.usecase.RegisterWithEmailUseCase
 import com.fegc.gullycricket.domain.usecase.SendPasswordResetEmailUseCase
 import com.fegc.gullycricket.domain.usecase.SignInWithGoogleUseCase
@@ -16,6 +20,8 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -23,6 +29,7 @@ import kotlinx.coroutines.launch
 
 data class AccountUiState(
     val account: Account? = null,
+    val profile: UserProfile? = null,
     val isBusy: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
@@ -37,15 +44,27 @@ class AccountViewModel @Inject constructor(
     private val registerWithEmail: RegisterWithEmailUseCase,
     private val sendPasswordResetEmail: SendPasswordResetEmailUseCase,
     private val signOutAccount: SignOutUseCase,
-    private val syncMatchData: SyncMatchesUseCase
+    private val syncMatchData: SyncMatchesUseCase,
+    observeUserProfile: ObserveUserProfileUseCase,
+    private val ensureUserProfile: EnsureUserProfileUseCase,
+    private val updateDisplayName: UpdateDisplayNameUseCase
 ) : ViewModel() {
     private val _state = MutableStateFlow(AccountUiState())
     val state: StateFlow<AccountUiState> = _state
 
     init {
         observeAccount()
-            .onEach { account -> _state.update { it.copy(account = account) } }
-            .catch { error -> reportError("Could not observe account", error) }
+            .flatMapLatest { account ->
+                _state.update { it.copy(account = account, profile = null) }
+                if (account == null) {
+                    flowOf(null)
+                } else {
+                    ensureProfileFor(account.id)
+                    observeUserProfile(account.id)
+                }
+            }
+            .onEach { profile -> _state.update { it.copy(profile = profile) } }
+            .catch { error -> reportError("Could not observe account profile", error) }
             .launchIn(viewModelScope)
     }
 
@@ -79,6 +98,22 @@ class AccountViewModel @Inject constructor(
     fun signInWithGoogle(idToken: String) {
         if (_state.value.isBusy) return
         perform("Could not sign in with Google") { signInWithGoogleUseCase(idToken) }
+    }
+
+    fun saveDisplayName(displayName: String) {
+        val userId = _state.value.account?.id ?: return
+        if (_state.value.isBusy) return
+        perform("Could not update profile") { updateDisplayName(userId, displayName) }
+    }
+
+    private fun ensureProfileFor(userId: String) {
+        viewModelScope.launch {
+            try {
+                ensureUserProfile(userId)
+            } catch (error: Exception) {
+                reportError("Could not create user profile", error)
+            }
+        }
     }
 
     fun showError(message: String) {

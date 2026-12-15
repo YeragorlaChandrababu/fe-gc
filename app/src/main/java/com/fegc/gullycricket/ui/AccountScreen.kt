@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +56,7 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var creatingAccount by remember { mutableStateOf(false) }
+    var displayName by remember { mutableStateOf("") }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -77,7 +79,28 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge
             )
             if (state.account != null) {
+                LaunchedEffect(state.profile?.displayName) {
+                    state.profile?.displayName?.let { displayName = it }
+                }
                 Text("Signed in as ${state.account?.email ?: "Firebase user"}")
+                Text("Player profile", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    value = displayName,
+                    onValueChange = { displayName = it },
+                    label = { Text("Display name") },
+                    singleLine = true,
+                    enabled = !state.isBusy,
+                    supportingText = { Text("This name can be used across your cricket profile.") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = { viewModel.saveDisplayName(displayName) },
+                    enabled = !state.isBusy && displayName.trim().isNotBlank() &&
+                        displayName.trim() != state.profile?.displayName,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Save profile")
+                }
                 Text("Your user ID", style = MaterialTheme.typography.titleSmall)
                 SelectionContainer {
                     Text(state.account?.id.orEmpty())
