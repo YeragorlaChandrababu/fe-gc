@@ -45,7 +45,8 @@ class CricketScoringTest {
         assertEquals(0, state.legalBalls)
         assertEquals(5, state.bowlers.getValue("X").runsConceded)
         assertEquals(4, state.batters.getValue("A").runs)
-        assertEquals(1, state.batters.getValue("A").balls)
+        assertEquals(0, state.batters.getValue("A").balls)
+        assertEquals(0, state.partnershipBalls)
         assertEquals("A", state.striker)
         assertTrue(state.freeHit)
     }
@@ -108,6 +109,43 @@ class CricketScoringTest {
         assertEquals(1, runOut.wickets)
         assertNull(runOut.striker)
         assertFalse(runOut.freeHit)
+    }
+
+    @Test
+    fun wideRejectsDismissalsThatCannotOccurFromAWide() {
+        assertThrows(IllegalArgumentException::class.java) {
+            applyAction(
+                readyState,
+                InningsAction.Ball(
+                    Delivery(extraType = ExtraType.WIDE, dismissal = DismissalType.CAUGHT, dismissedBatter = "A")
+                ),
+                rules
+            )
+        }
+
+        val stumping = applyAction(
+            readyState,
+            InningsAction.Ball(
+                Delivery(extraType = ExtraType.WIDE, dismissal = DismissalType.STUMPED, dismissedBatter = "A")
+            ),
+            rules
+        )
+        assertEquals(1, stumping.wickets)
+    }
+
+    @Test
+    fun bowlerCannotBeChangedDuringAnOverOrSelectedTwiceForTheSameOver() {
+        val afterOneBall = applyAction(readyState, InningsAction.Ball(Delivery()), rules)
+        assertThrows(IllegalArgumentException::class.java) {
+            applyAction(afterOneBall, InningsAction.BowlerSelected("Y"), rules)
+        }
+
+        var endOfOver = readyState
+        repeat(6) { endOfOver = applyAction(endOfOver, InningsAction.Ball(Delivery()), rules) }
+        val selected = applyAction(endOfOver, InningsAction.BowlerSelected("Y"), rules)
+        assertThrows(IllegalArgumentException::class.java) {
+            applyAction(selected, InningsAction.BowlerSelected("Z"), rules)
+        }
     }
 
     @Test
@@ -187,6 +225,13 @@ class CricketScoringTest {
         }
         assertThrows(IllegalArgumentException::class.java) {
             applyAction(state, InningsAction.BowlerSelected("X"), oneOver)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            applyAction(
+                applyAction(state, InningsAction.BowlerSelected("Y"), oneOver),
+                InningsAction.BowlerSelected("Z"),
+                oneOver
+            )
         }
 
         state = applyAction(state, InningsAction.BowlerSelected("Y"), oneOver)
