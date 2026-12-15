@@ -105,7 +105,7 @@ class RoomMatchRepository @Inject constructor(
                     tossDecision = match.tossDecision.name,
                     currentInningsNumber = 1,
                     createdAt = System.currentTimeMillis(),
-                    ownerUid = matchSyncScheduler.currentAccountId()
+                    ownerUid = ownerUid
                 )
             )
             dao.insertInnings(
