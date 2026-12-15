@@ -218,6 +218,7 @@ class RoomMatchRepositoryTest {
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
             runBlocking { repository.claimUnassignedMatch(matchId) }
         }
+        Unit
     }
 
     private suspend fun createMatch(overs: Int = 5): String =
