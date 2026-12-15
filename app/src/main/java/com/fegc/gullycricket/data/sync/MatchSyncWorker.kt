@@ -27,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 
 interface MatchSyncScheduler {
     fun startObservingAuth()
+    fun currentAccountId(): String?
     fun enqueueForCurrentAccount()
 }
 
@@ -64,8 +65,10 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
         firebaseAuth.addAuthStateListener(authStateListener)
     }
 
+    override fun currentAccountId(): String? = firebaseAuth.currentUser?.uid
+
     override fun enqueueForCurrentAccount() {
-        firebaseAuth.currentUser?.uid?.let(::enqueueOneTime)
+        currentAccountId()?.let(::enqueueOneTime)
     }
 
     private fun scheduleForAccount(accountId: String) {
@@ -197,7 +200,7 @@ class MatchSyncWorker(
                 currentAccountId = dependencies.firebaseAuth().currentUser?.uid,
                 pendingRevisions = {
                     dependencies.cricketDatabase().syncOutboxDao()
-                        .getPendingSyncChanges()
+                        .getPendingSyncChanges(expectedAccountId)
                         .associate { it.matchId to it.revision }
                 }
             ) {

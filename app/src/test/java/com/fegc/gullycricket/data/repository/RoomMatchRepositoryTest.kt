@@ -29,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 class RoomMatchRepositoryTest {
     private lateinit var database: CricketDatabase
     private lateinit var repository: MatchRepository
+    private var currentAccountId: String? = "test-account"
 
     @Before
     fun setUp() {
@@ -41,6 +42,7 @@ class RoomMatchRepositoryTest {
             database,
             object : MatchSyncScheduler {
                 override fun startObservingAuth() = Unit
+                override fun currentAccountId(): String? = currentAccountId
                 override fun enqueueForCurrentAccount() = Unit
             }
         )
@@ -121,7 +123,7 @@ class RoomMatchRepositoryTest {
         assertEquals(0, match.innings.runs)
         assertEquals(0, match.innings.legalBalls)
         assertNull(match.innings.batters["Batter A"])
-        assertEquals(1L, database.syncOutboxDao().getPendingSyncChanges().single().revision)
+        assertEquals(1L, database.syncOutboxDao().getPendingSyncChanges("test-account").single().revision)
     }
 
     @Test
@@ -167,21 +169,54 @@ class RoomMatchRepositoryTest {
         val matchId = createMatch()
         val outbox = database.syncOutboxDao()
 
-        val initial = outbox.getPendingSyncChanges().single()
+        val initial = outbox.getPendingSyncChanges("test-account").single()
         assertEquals(1L, initial.revision)
 
         repository.recordAction(
             matchId,
             InningsAction.Ball(Delivery(runsOffBat = 1))
         )
-        val updated = outbox.getPendingSyncChanges().single()
+        val updated = outbox.getPendingSyncChanges("test-account").single()
         assertEquals(2L, updated.revision)
 
         assertEquals(0, outbox.acknowledgeSyncedRevision(matchId, initial.revision))
-        assertEquals(2L, outbox.getPendingSyncChanges().single().revision)
+        assertEquals(2L, outbox.getPendingSyncChanges("test-account").single().revision)
 
         assertEquals(1, outbox.acknowledgeSyncedRevision(matchId, updated.revision))
-        assertFalse(outbox.hasPendingChanges())
+        assertFalse(outbox.hasPendingChanges("test-account"))
+    }
+
+
+    @Test
+    fun offlineMatchRemainsUnassignedUntilExplicitlyClaimed() = runBlocking {
+        currentAccountId = null
+        val matchId = createMatch()
+        assertNull(database.matchDao().getMatch(matchId)?.ownerUid)
+        assertFalse(database.syncOutboxDao().hasPendingChanges("test-account"))
+
+        currentAccountId = "account-b"
+        repository.claimUnassignedMatch(matchId)
+
+        assertEquals("account-b", database.matchDao().getMatch(matchId)?.ownerUid)
+        assertEquals(1L, database.syncOutboxDao()
+            .getPendingSyncChanges("account-b").single().revision)
+        assertFalse(database.syncOutboxDao().hasPendingChanges("account-a"))
+    }
+
+    @Test
+    fun matchOwnedByAccountAIsNotPendingForAccountB() = runBlocking {
+        currentAccountId = "account-a"
+        val matchId = createMatch()
+        repository.recordAction(matchId, InningsAction.Ball(Delivery(runsOffBat = 1)))
+
+        assertEquals("account-a", database.matchDao().getMatch(matchId)?.ownerUid)
+        assertEquals(1, database.syncOutboxDao().getPendingSyncChanges("account-a").size)
+        assertTrue(database.syncOutboxDao().getPendingSyncChanges("account-b").isEmpty())
+
+        currentAccountId = "account-b"
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.claimUnassignedMatch(matchId) }
+        }
     }
 
     private suspend fun createMatch(overs: Int = 5): String =

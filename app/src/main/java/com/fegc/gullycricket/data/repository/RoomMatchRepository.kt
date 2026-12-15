@@ -103,7 +103,8 @@ class RoomMatchRepository @Inject constructor(
                     tossWinner = tossWinner,
                     tossDecision = match.tossDecision.name,
                     currentInningsNumber = 1,
-                    createdAt = System.currentTimeMillis()
+                    createdAt = System.currentTimeMillis(),
+                    ownerUid = matchSyncScheduler.currentAccountId()
                 )
             )
             dao.insertInnings(
@@ -117,10 +118,31 @@ class RoomMatchRepository @Inject constructor(
                     target = null
                 )
             )
-            syncOutboxDao.markPending(id, System.currentTimeMillis())
+            if (matchSyncScheduler.currentAccountId() != null) {
+                syncOutboxDao.markPending(id, System.currentTimeMillis())
+            }
         }
         matchSyncScheduler.enqueueForCurrentAccount()
         return id
+    }
+
+    override suspend fun claimUnassignedMatch(matchId: String) {
+        val accountId = requireNotNull(matchSyncScheduler.currentAccountId()) {
+            "Sign in before associating a local match with your account"
+        }
+        database.withTransaction {
+            val match = requireNotNull(dao.getMatch(matchId)) { "Match was not found" }
+            require(match.ownerUid == null || match.ownerUid == accountId) {
+                "This match is already associated with another account"
+            }
+            if (match.ownerUid == null) {
+                check(dao.claimUnassignedMatch(matchId, accountId) == 1) {
+                    "Match ownership changed before it could be claimed"
+                }
+                syncOutboxDao.markPending(matchId, System.currentTimeMillis())
+            }
+        }
+        matchSyncScheduler.enqueueForCurrentAccount()
     }
 
     override suspend fun recordAction(matchId: String, action: InningsAction) {
@@ -138,7 +160,9 @@ class RoomMatchRepository @Inject constructor(
             applyAction(state, action, rulesFor(match, innings))
             val nextSequence = (actions.lastOrNull()?.sequence ?: -1) + 1
             dao.insertAction(action.toEntity(matchId, innings.number, nextSequence))
-            syncOutboxDao.markPending(matchId, System.currentTimeMillis())
+            if (match.ownerUid != null) {
+                syncOutboxDao.markPending(matchId, System.currentTimeMillis())
+            }
         }
         matchSyncScheduler.enqueueForCurrentAccount()
     }
@@ -150,7 +174,9 @@ class RoomMatchRepository @Inject constructor(
             val lastBallSequence = actions.lastOrNull { it.actionType == ACTION_BALL }?.sequence
                 ?: throw IllegalStateException("There is no ball to undo")
             dao.deleteActionsFrom(matchId, match.currentInningsNumber, lastBallSequence)
-            syncOutboxDao.markPending(matchId, System.currentTimeMillis())
+            if (match.ownerUid != null) {
+                syncOutboxDao.markPending(matchId, System.currentTimeMillis())
+            }
         }
         matchSyncScheduler.enqueueForCurrentAccount()
     }
@@ -190,7 +216,9 @@ class RoomMatchRepository @Inject constructor(
                 )
             )
             dao.setCurrentInnings(matchId, 2)
-            syncOutboxDao.markPending(matchId, System.currentTimeMillis())
+            if (match.ownerUid != null) {
+                syncOutboxDao.markPending(matchId, System.currentTimeMillis())
+            }
         }
         matchSyncScheduler.enqueueForCurrentAccount()
     }

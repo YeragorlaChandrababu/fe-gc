@@ -57,4 +57,40 @@ class CricketDatabaseMigrationTest {
             context.deleteDatabase(databaseName)
         }
     }
+
+    @Test
+    fun migration_2_to_3_preservesMatchesAndLeavesLegacyOwnershipUnassigned() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "migration-v2-v3-test.db"
+        context.deleteDatabase(databaseName)
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(databaseName)
+            .callback(object : SupportSQLiteOpenHelper.Callback(2) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE matches (id TEXT NOT NULL PRIMARY KEY)")
+                    db.execSQL("INSERT INTO matches (id) VALUES ('legacy-match')")
+                }
+                override fun onUpgrade(
+                    db: androidx.sqlite.db.SupportSQLiteDatabase,
+                    oldVersion: Int,
+                    newVersion: Int
+                ) = Unit
+            })
+            .build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+        try {
+            val database = helper.writableDatabase
+            MIGRATION_2_3.migrate(database)
+            database.query("SELECT id, ownerUid FROM matches").use {
+                assertTrue(it.moveToFirst())
+                assertEquals("legacy-match", it.getString(0))
+                assertTrue(it.isNull(1))
+                assertFalse(it.moveToNext())
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
 }

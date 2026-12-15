@@ -66,7 +66,8 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
             .collection("matches")
         val (localMatches, pendingChanges) = database.withTransaction {
             val matches = matchDao.getAllMatchesWithData()
-            val pending = syncOutboxDao.getPendingSyncChanges()
+                .filter { it.match.ownerUid == userId }
+            val pending = syncOutboxDao.getPendingSyncChanges(userId)
                 .associate { it.matchId to it.revision }
             matches to pending
         }
@@ -80,8 +81,8 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         remoteDocuments
             .filterNot { it.id in localIds }
             .forEach { document ->
-                val backup = document.toBackup()
-                if (restoreBackup(backup, replaceExisting = false)) {
+                val backup = document.toBackup(userId)
+                if (restoreBackup(backup, replaceExisting = false, userId = userId)) {
                     storeSyncedChecksum(userId, document.id, backup.checksum)
                     restored++
                 }
@@ -350,6 +351,9 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         val local = requireNotNull(matchDao.getAllMatchesWithData().firstOrNull {
             it.match.id == matchId
         }) { "Match was not found on this device" }
+        require(local.match.ownerUid == ownerId) {
+            "Only the account that owns this match can publish or share it"
+        }
         return MatchBackup(
             match = local.match,
             innings = local.innings,
@@ -417,11 +421,12 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                 val data = requireNotNull(decision.remoteData) {
                     "Remote match data was not available"
                 }
-                val backup = document.id.toBackup(data)
+                val backup = document.id.toBackup(data, userId)
                 val restored = restoreBackup(
                     backup,
                     replaceExisting = true,
-                    expectedCurrentChecksum = checksum
+                    expectedCurrentChecksum = checksum,
+                    userId = userId
                 )
                 if (!restored) return MatchSyncResolution.CONFLICT
                 storeSyncedChecksum(userId, document.id, backup.checksum)
@@ -436,6 +441,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
     private suspend fun restoreBackup(
         backup: MatchBackup,
         replaceExisting: Boolean,
+        userId: String,
         expectedCurrentChecksum: String? = null
     ): Boolean = database.withTransaction {
         val existing = matchDao.getMatch(backup.match.id)
@@ -447,13 +453,15 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
             }
         }
         if (existing != null && !replaceExisting) return@withTransaction false
+        if (existing != null && existing.ownerUid != userId) return@withTransaction false
         val restoredMatch = existing?.let {
             backup.match.copy(
                 homeTeamId = it.homeTeamId,
                 awayTeamId = it.awayTeamId,
-                tournamentId = it.tournamentId
+                tournamentId = it.tournamentId,
+                ownerUid = it.ownerUid
             )
-        } ?: backup.match
+        } ?: backup.match.copy(ownerUid = userId)
         if (existing != null) {
             matchDao.deleteActionsForMatch(backup.match.id)
             matchDao.deleteInningsForMatch(backup.match.id)
@@ -709,10 +717,10 @@ private fun MatchWithData.cloudChecksum(): String {
     }
 }
 
-private fun DocumentSnapshot.toBackup(): MatchBackup =
-    (data ?: error("Cloud match $id has no data")).let { id.toBackup(it) }
+private fun DocumentSnapshot.toBackup(ownerUid: String): MatchBackup =
+    (data ?: error("Cloud match $id has no data")).let { id.toBackup(it, ownerUid) }
 
-private fun String.toBackup(data: Map<String, Any>): MatchBackup {
+private fun String.toBackup(data: Map<String, Any>, ownerUid: String): MatchBackup {
     require(data["schemaVersion"].asInt() == 1) { "Unsupported cloud match format" }
     val matchMap = data["match"].asMap()
     val match = MatchEntity(
@@ -731,7 +739,8 @@ private fun String.toBackup(data: Map<String, Any>): MatchBackup {
         tossWinner = matchMap.requiredString("tossWinner"),
         tossDecision = TossDecision.valueOf(matchMap.requiredString("tossDecision")).name,
         currentInningsNumber = matchMap.requiredInt("currentInningsNumber"),
-        createdAt = matchMap.requiredLong("createdAt")
+        createdAt = matchMap.requiredLong("createdAt"),
+        ownerUid = ownerUid
     )
     require(match.oversLimit in 1..50 && match.wicketLimit in 1..10) {
         "Cloud match has invalid rules"

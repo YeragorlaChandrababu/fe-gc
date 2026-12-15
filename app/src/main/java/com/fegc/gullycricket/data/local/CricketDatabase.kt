@@ -55,7 +55,8 @@ data class MatchEntity(
     val tossWinner: String,
     val tossDecision: String,
     val currentInningsNumber: Int,
-    val createdAt: Long
+    val createdAt: Long,
+    val ownerUid: String? = null
 )
 
 @Entity(
@@ -269,6 +270,9 @@ interface MatchDao {
 
     @Query("UPDATE matches SET currentInningsNumber = :inningsNumber WHERE id = :matchId")
     suspend fun setCurrentInnings(matchId: String, inningsNumber: Int)
+
+    @Query("UPDATE matches SET ownerUid = :ownerUid WHERE id = :matchId AND ownerUid IS NULL")
+    suspend fun claimUnassignedMatch(matchId: String, ownerUid: String): Int
 }
 
 @Dao
@@ -289,14 +293,24 @@ interface SyncOutboxDao {
         }
     }
 
-    @Query("SELECT * FROM sync_outbox ORDER BY updatedAt, matchId")
-    suspend fun getPendingSyncChanges(): List<SyncOutboxEntity>
+    @Query(
+        "SELECT sync_outbox.* FROM sync_outbox " +
+            "INNER JOIN matches ON matches.id = sync_outbox.matchId " +
+            "WHERE matches.ownerUid = :accountId " +
+            "ORDER BY sync_outbox.updatedAt, sync_outbox.matchId"
+    )
+    suspend fun getPendingSyncChanges(accountId: String): List<SyncOutboxEntity>
 
     @Query("DELETE FROM sync_outbox WHERE matchId = :matchId AND revision = :expectedRevision")
     suspend fun acknowledgeSyncedRevision(matchId: String, expectedRevision: Long): Int
 
-    @Query("SELECT EXISTS(SELECT 1 FROM sync_outbox)")
-    suspend fun hasPendingChanges(): Boolean
+    @Query(
+        "SELECT EXISTS(" +
+            "SELECT 1 FROM sync_outbox " +
+            "INNER JOIN matches ON matches.id = sync_outbox.matchId " +
+            "WHERE matches.ownerUid = :accountId)"
+    )
+    suspend fun hasPendingChanges(accountId: String): Boolean
 }
 
 @Dao
@@ -382,7 +396,7 @@ interface TournamentDao {
         TournamentTeamEntity::class,
         SyncOutboxEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class CricketDatabase : RoomDatabase() {

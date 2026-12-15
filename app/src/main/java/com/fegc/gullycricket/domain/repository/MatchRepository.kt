@@ -12,6 +12,8 @@ interface MatchRepository {
 
     suspend fun createMatch(match: NewMatch): String
 
+    suspend fun claimUnassignedMatch(matchId: String)
+
     suspend fun recordAction(matchId: String, action: InningsAction)
 
     suspend fun undoLastAction(matchId: String)
