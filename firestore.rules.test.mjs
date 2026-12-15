@@ -266,6 +266,22 @@ describe("match sharing access control", () => {
     );
   });
 
+  it("lets the owner clean up an orphaned shared copy after its ACL is removed", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const adminDb = context.firestore();
+      await setDoc(
+        doc(adminDb, `sharedMatches/recipient-b/matches/${matchId}`),
+        sharedCopy,
+      );
+    });
+
+    await assertSucceeds(
+      deleteDoc(
+        doc(userDb("owner-a"), `sharedMatches/recipient-b/matches/${matchId}`),
+      ),
+    );
+  });
+
   it("prevents owners from adding themselves to their recipient list", async () => {
     await assertFails(
       setDoc(doc(userDb("owner-a"), `matchShares/${matchId}`), {

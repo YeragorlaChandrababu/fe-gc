@@ -83,9 +83,7 @@ service cloud.firestore {
         && shareRecord().data.ownerId == request.auth.uid
         && recipientId in shareRecord().data.recipientIds;
       allow delete: if request.auth != null
-        && resource.data.ownerId == request.auth.uid
-        && shareRecord().data.ownerId == request.auth.uid
-        && !(recipientId in shareRecord().data.recipientIds);
+        && resource.data.ownerId == request.auth.uid;
     }
 
     match /users/{userId}/matches/{matchId} {
