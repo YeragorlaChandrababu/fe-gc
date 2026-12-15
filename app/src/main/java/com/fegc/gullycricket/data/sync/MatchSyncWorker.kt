@@ -138,28 +138,53 @@ interface MatchSyncWorkerDependencies {
     fun firebaseAuth(): FirebaseAuth
 }
 
+internal enum class MatchSyncOutcome {
+    SUCCESS,
+    FAILURE,
+    RETRY
+}
+
+internal suspend fun executeMatchSync(
+    expectedAccountId: String?,
+    currentAccountId: String?,
+    sync: suspend () -> Unit
+): MatchSyncOutcome {
+    if (expectedAccountId == null) return MatchSyncOutcome.FAILURE
+    if (currentAccountId != expectedAccountId) return MatchSyncOutcome.SUCCESS
+
+    return try {
+        sync()
+        MatchSyncOutcome.SUCCESS
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        MatchSyncOutcome.RETRY
+    }
+}
+
 class MatchSyncWorker(
     appContext: Context,
     workerParams: WorkerParameters
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
         val expectedAccountId = inputData.getString(KEY_ACCOUNT_ID)
-            ?: return Result.failure()
+        if (expectedAccountId == null) return Result.failure()
+
         val dependencies = EntryPointAccessors.fromApplication(
             applicationContext,
             MatchSyncWorkerDependencies::class.java
         )
-        if (dependencies.firebaseAuth().currentUser?.uid != expectedAccountId) {
-            return Result.success()
-        }
-
-        return try {
-            dependencies.syncMatchesUseCase()
-            Result.success()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            Result.retry()
+        return when (
+            executeMatchSync(
+                expectedAccountId = expectedAccountId,
+                currentAccountId = dependencies.firebaseAuth().currentUser?.uid
+            ) {
+                dependencies.syncMatchesUseCase()
+            }
+        ) {
+            MatchSyncOutcome.SUCCESS -> Result.success()
+            MatchSyncOutcome.FAILURE -> Result.failure()
+            MatchSyncOutcome.RETRY -> Result.retry()
         }
     }
 
