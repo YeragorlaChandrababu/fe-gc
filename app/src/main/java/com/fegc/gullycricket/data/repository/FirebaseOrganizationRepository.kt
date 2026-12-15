@@ -11,7 +11,6 @@ import com.fegc.gullycricket.domain.model.OrganizationType
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import com.fegc.gullycricket.domain.model.TeamProfile
 import com.fegc.gullycricket.domain.model.TournamentProfile
-import com.fegc.gullycricket.domain.model.TeamRegistrationStatus
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import com.fegc.gullycricket.domain.repository.OrganizationRepository
 import com.google.firebase.auth.FirebaseAuth
@@ -108,7 +107,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         require(team.name.isNotBlank() && team.name.trim().length <= 40) {
             "Team name must contain 1 to 40 characters"
         }
-        require(team.location.length <= 80) { "Team location is too long" }
+        require(team.location.trim().length <= 80) { "Team location is too long" }
         require(Regex("^#[0-9A-Fa-f]{6}$").matches(team.colorHex)) {
             "Team color is invalid"
         }
@@ -135,8 +134,11 @@ class FirebaseOrganizationRepository @Inject constructor(
             require(player.id.isNotBlank() && player.name.isNotBlank()) {
                 "Every player needs an ID and a name"
             }
-            require(player.name.length <= 40 && player.nickname.length <= 40) {
+            require(player.name.trim().length <= 40 && player.nickname.trim().length <= 40) {
                 "Player names and nicknames must be 40 characters or fewer"
+            }
+            require(player.battingStyle.trim().length <= 40 && player.bowlingStyle.trim().length <= 40) {
+                "Batting and bowling styles must be 40 characters or fewer"
             }
             require(player.jerseyNumber == null || player.jerseyNumber in 0..999) {
                 "Jersey numbers must be between 0 and 999"
@@ -487,5 +489,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         const val MEMBERS = "members"
         const val PLAYERS = "players"
         const val REGISTRATIONS = "registrations"
+        const val MAX_PLAYERS_PER_TEAM = 450
+        const val MAX_TEAMS_PER_TOURNAMENT_BATCH = 8
     }
 }
