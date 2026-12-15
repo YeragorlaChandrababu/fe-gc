@@ -63,10 +63,12 @@ Backend must verify ID token/account status, resolve scorer assignment, confirm 
 Role assignment/revocation requires trusted administrator authorization. Account deletion requires recent reauthentication where required and a documented cleanup/anonymization policy. Historical match/audit integrity must not be blindly cascade-deleted. Phone/email changes follow Firebase verification flows.
 
 ## Testing and deployment
-- Use Firebase Emulator Suite for Auth, Firestore and Storage rules.
+- Firebase Emulator Suite Firestore rules tests are implemented in `firestore.rules.test.mjs` and run through `npm run test:rules`.
+- The automated suite covers account-scoped backups, public match and tournament ownership, match-share grants/revocations, recipient isolation, and the 500-recipient limit.
+- A dedicated GitHub Actions workflow runs these tests when security-rule files change. The first execution result still needs review; adding the workflow does not itself prove the rules pass.
+- Extend the suite as scoped roles, Storage rules, and trusted scoring endpoints are introduced.
 - Test every role against each resource scope, including denied operations.
 - Test unauthenticated, suspended, revoked, stale-token and cross-resource requests.
-- Add Firebase Emulator Suite tests for every allowed and denied path before deploying rule changes. The current Android CI does not yet execute emulator rules tests.
 - Review rule/index diffs before production.
 - Never deploy permissive allow-all rules.
 - Enable App Check after validating supported clients and rollout behavior.
