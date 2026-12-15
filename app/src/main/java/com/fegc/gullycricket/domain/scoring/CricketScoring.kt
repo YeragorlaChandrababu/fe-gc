@@ -113,6 +113,13 @@ data class BowlerStats(
         get() = if (legalBalls == 0) 0.0 else runsConceded * 6.0 / legalBalls
 }
 
+data class BallOutcome(
+    val runs: Int,
+    val label: String,
+    val isWicket: Boolean,
+    val overNumber: Int
+)
+
 data class InningsState(
     val runs: Int = 0,
     val wickets: Int = 0,
@@ -127,13 +134,24 @@ data class InningsState(
     val bowlers: Map<String, BowlerStats> = emptyMap(),
     val currentOverBowlerRuns: Int = 0,
     val lastOverBowler: String? = null,
-    val bowlerSelectedForOver: Boolean = false
+    val bowlerSelectedForOver: Boolean = false,
+    val ballOutcomes: List<BallOutcome> = emptyList(),
+    val partnershipRuns: Int = 0,
+    val partnershipBalls: Int = 0
 ) {
     val overs: String
         get() = "${legalBalls / 6}.${legalBalls % 6}"
 
     val runRate: Double
         get() = if (legalBalls == 0) 0.0 else runs * 6.0 / legalBalls
+
+    val overRuns: List<Int>
+        get() {
+            if (ballOutcomes.isEmpty()) return emptyList()
+            val totals = ballOutcomes.groupBy(BallOutcome::overNumber)
+                .mapValues { (_, balls) -> balls.sumOf(BallOutcome::runs) }
+            return (0..(totals.keys.maxOrNull() ?: 0)).map { totals[it] ?: 0 }
+        }
 }
 
 sealed interface InningsAction {
@@ -265,6 +283,7 @@ private fun applyDelivery(
     val completed = nextWickets >= rules.wicketLimit ||
         legalBalls >= rules.oversLimit * rules.ballsPerOver ||
         rules.target != null && state.runs + delivery.totalRuns >= rules.target
+    val partnershipEnded = delivery.dismissal != null
 
     return state.copy(
         runs = state.runs + delivery.totalRuns,
@@ -283,7 +302,35 @@ private fun applyDelivery(
         bowlers = state.bowlers + (bowlerName to bowlerStats),
         currentOverBowlerRuns = if (overCompleted) 0 else nextBowlerRuns,
         lastOverBowler = if (overCompleted) bowlerName else state.lastOverBowler,
-        bowlerSelectedForOver = if (overCompleted) false else state.bowlerSelectedForOver
+        bowlerSelectedForOver = if (overCompleted) false else state.bowlerSelectedForOver,
+        ballOutcomes = state.ballOutcomes + delivery.toBallOutcome(
+            runs = delivery.totalRuns,
+            overNumber = state.legalBalls / rules.ballsPerOver
+        ),
+        partnershipRuns = if (partnershipEnded) 0 else state.partnershipRuns + delivery.totalRuns,
+        partnershipBalls = if (partnershipEnded) {
+            0
+        } else {
+            state.partnershipBalls + if (delivery.extraType != ExtraType.WIDE) 1 else 0
+        }
+    )
+}
+
+private fun Delivery.toBallOutcome(runs: Int, overNumber: Int): BallOutcome {
+    val label = when {
+        dismissal != null -> "W"
+        extraType == ExtraType.WIDE -> if (extraRuns == 0) "Wd" else "Wd+$extraRuns"
+        extraType == ExtraType.NO_BALL ->
+            if (totalRuns == 1) "Nb" else "Nb+${totalRuns - 1}"
+        extraType == ExtraType.BYE -> if (extraRuns == 1) "B" else "B+$extraRuns"
+        extraType == ExtraType.LEG_BYE -> if (extraRuns == 1) "Lb" else "Lb+$extraRuns"
+        else -> runsOffBat.toString()
+    }
+    return BallOutcome(
+        runs = runs,
+        label = label,
+        isWicket = dismissal != null,
+        overNumber = overNumber
     )
 }
 

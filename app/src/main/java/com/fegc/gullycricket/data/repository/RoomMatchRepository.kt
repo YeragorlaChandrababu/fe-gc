@@ -155,6 +155,9 @@ class RoomMatchRepository @Inject constructor(
         database.withTransaction {
             val match = requireNotNull(dao.getMatch(matchId)) { "Match was not found" }
             require(match.currentInningsNumber == 1) { "The second innings has already started" }
+            require(!striker.trim().equals(nonStriker.trim(), ignoreCase = true)) {
+                "The opening batters must be different"
+            }
             val first = dao.getInnings(matchId).firstOrNull { it.number == 1 }
                 ?: error("The first innings was not found")
             val firstActions = dao.getActions(matchId, 1)

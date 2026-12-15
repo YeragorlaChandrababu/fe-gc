@@ -211,6 +211,51 @@ class CricketScoringTest {
     }
 
     @Test
+    fun ballTimelineTracksExtrasWicketsOverRunsAndPartnership() {
+        val state = replayActions(
+            listOf(
+                InningsAction.Ball(Delivery(runsOffBat = 4)),
+                InningsAction.Ball(Delivery(extraType = ExtraType.WIDE)),
+                InningsAction.Ball(
+                    Delivery(extraType = ExtraType.NO_BALL, extraRuns = 1)
+                ),
+                InningsAction.Ball(
+                    Delivery(
+                        runsOffBat = 1,
+                        dismissal = DismissalType.RUN_OUT,
+                        dismissedBatter = "B"
+                    )
+                )
+            ),
+            rules,
+            readyState
+        )
+
+        assertEquals(listOf("4", "Wd", "Nb+1", "W"), state.ballOutcomes.map { it.label })
+        assertEquals(listOf(8), state.overRuns)
+        assertEquals(0, state.partnershipRuns)
+        assertEquals(0, state.partnershipBalls)
+    }
+
+    @Test
+    fun illegalDeliveryAfterOverBoundaryBelongsToTheNextOver() {
+        var state = readyState
+        repeat(6) {
+            state = applyAction(state, InningsAction.Ball(Delivery()), rules)
+        }
+        state = applyAction(state, InningsAction.BowlerSelected("Y"), rules)
+
+        state = applyAction(
+            state,
+            InningsAction.Ball(Delivery(extraType = ExtraType.WIDE)),
+            rules
+        )
+
+        assertEquals(1, state.ballOutcomes.last().overNumber)
+        assertEquals(listOf(0, 1), state.overRuns)
+    }
+
+    @Test
     fun chaseInningsCompletesImmediatelyWhenTargetIsReached() {
         val chaseRules = InningsRules(
             oversLimit = 5,

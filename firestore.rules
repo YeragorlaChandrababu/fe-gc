@@ -2,6 +2,66 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /publicMatches/{matchId} {
+      allow read: if resource.data.isPublic == true;
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.isPublic == true;
+      allow update: if request.auth != null
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.isPublic == true;
+      allow delete: if request.auth != null
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /publicTournaments/{tournamentId} {
+      allow read: if resource.data.isPublic == true;
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.isPublic == true;
+      allow update: if request.auth != null
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.isPublic == true;
+      allow delete: if request.auth != null
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /matchShares/{matchId} {
+      allow read: if request.auth != null
+        && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.recipientIds is list;
+      allow update: if request.auth != null
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.recipientIds is list;
+      allow delete: if request.auth != null
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /sharedMatches/{recipientId}/matches/{matchId} {
+      function shareRecord() {
+        return getAfter(
+          /databases/$(database)/documents/matchShares/$(matchId)
+        );
+      }
+
+      allow read: if request.auth != null
+        && request.auth.uid == recipientId;
+      allow create, update: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.id == matchId
+        && shareRecord().data.ownerId == request.auth.uid
+        && recipientId in shareRecord().data.recipientIds;
+      allow delete: if request.auth != null
+        && resource.data.ownerId == request.auth.uid
+        && shareRecord().data.ownerId == request.auth.uid
+        && !(recipientId in shareRecord().data.recipientIds);
+    }
+
     match /users/{userId}/matches/{matchId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }

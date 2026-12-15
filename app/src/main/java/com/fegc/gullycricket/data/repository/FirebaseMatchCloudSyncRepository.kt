@@ -10,9 +10,13 @@ import com.fegc.gullycricket.data.local.MatchWithData
 import com.fegc.gullycricket.domain.model.BallType
 import com.fegc.gullycricket.domain.model.MatchSyncResolution
 import com.fegc.gullycricket.domain.model.MatchSyncSummary
+import com.fegc.gullycricket.domain.model.PublicMatch
+import com.fegc.gullycricket.domain.model.PublicTournament
+import com.fegc.gullycricket.domain.model.PublicTournamentStanding
 import com.fegc.gullycricket.domain.model.TossDecision
 import com.fegc.gullycricket.domain.model.resolveMatchSync
 import com.fegc.gullycricket.domain.repository.MatchCloudSyncRepository
+import com.fegc.gullycricket.domain.repository.PublicContentRepository
 import com.fegc.gullycricket.domain.scoring.BattingEnd
 import com.fegc.gullycricket.domain.scoring.Delivery
 import com.fegc.gullycricket.domain.scoring.DismissalType
@@ -39,7 +43,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
     private val firebaseAuth: FirebaseAuth,
     private val firestore: FirebaseFirestore,
     @dagger.hilt.android.qualifiers.ApplicationContext context: Context
-) : MatchCloudSyncRepository {
+) : MatchCloudSyncRepository, PublicContentRepository {
     private val matchDao = database.matchDao()
     private val syncPreferences = context.getSharedPreferences(
         "match-cloud-sync",
@@ -86,6 +90,242 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
             unchanged = unchanged,
             conflicts = conflicts
         )
+    }
+
+    override suspend fun publishMatch(matchId: String) {
+        val userId = requireNotNull(firebaseAuth.currentUser?.uid) {
+            "Sign in before publishing a match"
+        }
+        val summary = localMatchSummary(matchId, userId)
+        firestore.collection(PUBLIC_MATCHES)
+            .document(matchId)
+            .set(summary.toCloudDocument(isPublic = true))
+            .await()
+    }
+
+    override suspend fun makeMatchPrivate(matchId: String) {
+        val userId = requireNotNull(firebaseAuth.currentUser?.uid) {
+            "Sign in before changing match visibility"
+        }
+        val document = firestore.collection(PUBLIC_MATCHES).document(matchId)
+        val current = document.get().await()
+        if (current.exists()) {
+            require(current.getString("ownerId") == userId) {
+                "Only the publisher can make this match private"
+            }
+            document.delete().await()
+        }
+    }
+
+    override suspend fun observePublicMatches(): List<PublicMatch> =
+        firestore.collection(PUBLIC_MATCHES)
+            .whereEqualTo("isPublic", true)
+            .get()
+            .await()
+            .documents
+            .map { it.toPublicMatch() }
+
+    override suspend fun observeSharedMatches(): List<PublicMatch> {
+        val userId = firebaseAuth.currentUser?.uid ?: return emptyList()
+        return firestore.collection(SHARED_MATCHES)
+            .document(userId)
+            .collection(MATCHES)
+            .get()
+            .await()
+            .documents
+            .map(DocumentSnapshot::toPublicMatch)
+    }
+
+    override suspend fun observeSharedMatchRecipients(): Map<String, List<String>> {
+        val userId = firebaseAuth.currentUser?.uid ?: return emptyMap()
+        return firestore.collection(MATCH_SHARES)
+            .whereEqualTo("ownerId", userId)
+            .get()
+            .await()
+            .documents
+            .associate { document ->
+                val recipients = requireNotNull(document.stringList("recipientIds")) {
+                    "Match ${document.id} is missing its access list"
+                }
+                document.id to recipients
+            }
+    }
+
+    override suspend fun shareMatchWithUser(matchId: String, userId: String) {
+        val ownerId = requireNotNull(firebaseAuth.currentUser?.uid) {
+            "Sign in before sharing a match"
+        }
+        val recipientId = userId.trim()
+        require(recipientId.isNotBlank()) { "Enter the other user's ID" }
+        require(recipientId != ownerId) { "A match is already available in your own account" }
+        val summary = localMatchSummary(matchId, ownerId)
+        val shares = firestore.collection(MATCH_SHARES).document(matchId)
+        val current = shares.get().await()
+        require(!current.exists() || current.getString("ownerId") == ownerId) {
+            "Only the match owner can grant access"
+        }
+        val recipientIds = (current.stringList("recipientIds").orEmpty() + recipientId).distinct()
+        require(recipientIds.size <= MAX_SHARED_USERS) {
+            "A match cannot be shared with more than $MAX_SHARED_USERS users"
+        }
+        val batch = firestore.batch()
+        batch.set(
+            shares,
+            mapOf(
+                "ownerId" to ownerId,
+                "recipientIds" to recipientIds,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.set(
+            firestore.collection(SHARED_MATCHES)
+                .document(recipientId)
+                .collection(MATCHES)
+                .document(matchId),
+            summary.toCloudDocument(isPublic = false)
+        )
+        batch.commit().await()
+    }
+
+    override suspend fun revokeMatchAccess(matchId: String, userId: String) {
+        val ownerId = requireNotNull(firebaseAuth.currentUser?.uid) {
+            "Sign in before changing match access"
+        }
+        val recipientId = userId.trim()
+        val shares = firestore.collection(MATCH_SHARES).document(matchId)
+        val current = shares.get().await()
+        require(current.exists() && current.getString("ownerId") == ownerId) {
+            "Only the match owner can change access"
+        }
+        val recipientIds = current.stringList("recipientIds").orEmpty()
+        if (recipientId !in recipientIds) return
+        val batch = firestore.batch()
+        batch.update(
+            shares,
+            mapOf(
+                "recipientIds" to recipientIds - recipientId,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.delete(
+            firestore.collection(SHARED_MATCHES)
+                .document(recipientId)
+                .collection(MATCHES)
+                .document(matchId)
+        )
+        batch.commit().await()
+    }
+
+    override suspend fun updateSharedMatch(matchId: String) {
+        val ownerId = requireNotNull(firebaseAuth.currentUser?.uid) {
+            "Sign in before updating shared scores"
+        }
+        val summary = localMatchSummary(matchId, ownerId)
+        val shares = firestore.collection(MATCH_SHARES).document(matchId).get().await()
+        require(shares.exists() && shares.getString("ownerId") == ownerId) {
+            "Only the match owner can update shared scores"
+        }
+        val recipientIds = shares.stringList("recipientIds").orEmpty().distinct()
+        require(recipientIds.size <= MAX_SHARED_USERS) {
+            "A match cannot be shared with more than $MAX_SHARED_USERS users"
+        }
+        val batch = firestore.batch()
+        recipientIds.forEach { recipientId ->
+            batch.set(
+                firestore.collection(SHARED_MATCHES)
+                    .document(recipientId)
+                    .collection(MATCHES)
+                    .document(matchId),
+                summary.toCloudDocument(isPublic = false)
+            )
+        }
+        batch.commit().await()
+    }
+
+    override suspend fun publishTournament(
+        table: com.fegc.gullycricket.domain.model.TournamentTable
+    ) {
+        val userId = requireNotNull(firebaseAuth.currentUser?.uid) {
+            "Sign in before publishing a tournament"
+        }
+        val document = mapOf(
+            "ownerId" to userId,
+            "isPublic" to true,
+            "name" to table.tournament.name,
+            "standings" to table.standings.map { standing ->
+                mapOf(
+                    "teamName" to standing.team.name,
+                    "played" to standing.played,
+                    "won" to standing.won,
+                    "lost" to standing.lost,
+                    "tied" to standing.tied,
+                    "points" to standing.points,
+                    "netRunRate" to standing.netRunRate
+                )
+            },
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        firestore.collection(PUBLIC_TOURNAMENTS)
+            .document(table.tournament.id)
+            .set(document)
+            .await()
+    }
+
+    override suspend fun makeTournamentPrivate(tournamentId: String) {
+        val userId = requireNotNull(firebaseAuth.currentUser?.uid) {
+            "Sign in before changing tournament visibility"
+        }
+        val document = firestore.collection(PUBLIC_TOURNAMENTS).document(tournamentId)
+        val current = document.get().await()
+        if (current.exists()) {
+            require(current.getString("ownerId") == userId) {
+                "Only the publisher can make this tournament private"
+            }
+            document.delete().await()
+        }
+    }
+
+    override suspend fun observePublicTournaments(): List<PublicTournament> =
+        firestore.collection(PUBLIC_TOURNAMENTS)
+            .whereEqualTo("isPublic", true)
+            .get()
+            .await()
+            .documents
+            .map { document ->
+                val standings = document.get("standings").asMapList().map { fields ->
+                    PublicTournamentStanding(
+                        teamName = fields.requiredString("teamName"),
+                        played = fields.requiredInt("played"),
+                        won = fields.requiredInt("won"),
+                        lost = fields.requiredInt("lost"),
+                        tied = fields.requiredInt("tied"),
+                        points = fields.requiredInt("points"),
+                        netRunRate = fields.requiredDouble("netRunRate")
+                    )
+                }
+                PublicTournament(
+                    id = document.id,
+                    ownerId = requireNotNull(document.getString("ownerId")) {
+                        "Public tournament ${document.id} is missing ownerId"
+                    },
+                    name = requireNotNull(document.getString("name")) {
+                        "Public tournament ${document.id} is missing its name"
+                    },
+                    standings = standings,
+                    updatedAt = document.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+                )
+            }
+
+    private suspend fun localMatchSummary(matchId: String, ownerId: String): PublicMatch {
+        val local = requireNotNull(matchDao.getAllMatchesWithData().firstOrNull {
+            it.match.id == matchId
+        }) { "Match was not found on this device" }
+        return MatchBackup(
+            match = local.match,
+            innings = local.innings,
+            actions = local.actions,
+            checksum = local.cloudChecksum()
+        ).toPublicMatch(ownerId, System.currentTimeMillis())
     }
 
     private suspend fun syncOne(
@@ -176,6 +416,15 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
     }
 
     private fun preferenceKey(userId: String, matchId: String) = "$userId:$matchId"
+
+    private companion object {
+        const val PUBLIC_MATCHES = "publicMatches"
+        const val PUBLIC_TOURNAMENTS = "publicTournaments"
+        const val MATCH_SHARES = "matchShares"
+        const val SHARED_MATCHES = "sharedMatches"
+        const val MATCHES = "matches"
+        const val MAX_SHARED_USERS = 500
+    }
 }
 
 private data class SyncDecision(
@@ -190,6 +439,115 @@ private data class MatchBackup(
     val checksum: String
 ) {
     fun asMatchWithData() = MatchWithData(match, innings, actions)
+}
+
+private fun PublicMatch.toCloudDocument(isPublic: Boolean): Map<String, Any?> = mapOf(
+    "id" to id,
+    "ownerId" to ownerId,
+    "isPublic" to isPublic,
+    "homeTeam" to homeTeam,
+    "awayTeam" to awayTeam,
+    "venue" to venue,
+    "inningsScores" to inningsScores,
+    "status" to status,
+    "result" to result,
+    "updatedAt" to FieldValue.serverTimestamp()
+)
+
+private fun DocumentSnapshot.toPublicMatch(): PublicMatch {
+    val ownerId = requireNotNull(getString("ownerId")) {
+        "Match $id is missing ownerId"
+    }
+    val matchId = requireNotNull(getString("id")) {
+        "Match $id is missing its ID"
+    }
+    require(matchId == id) { "Match ID does not match its document" }
+    return PublicMatch(
+        id = matchId,
+        ownerId = ownerId,
+        homeTeam = requireNotNull(getString("homeTeam")) {
+            "Match $id is missing its first team"
+        },
+        awayTeam = requireNotNull(getString("awayTeam")) {
+            "Match $id is missing its second team"
+        },
+        venue = requireNotNull(getString("venue")) {
+            "Match $id is missing its venue"
+        },
+        inningsScores = get("inningsScores").asStringList(),
+        status = requireNotNull(getString("status")) {
+            "Match $id is missing its status"
+        },
+        result = getString("result"),
+        updatedAt = getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+    )
+}
+
+private fun Any?.asStringList(): List<String> =
+    (this as? List<*>)?.map { it as? String ?: error("Cloud match has an invalid score") }
+        ?: error("Cloud match is missing innings scores")
+
+private fun DocumentSnapshot.stringList(field: String): List<String>? =
+    get(field)?.let { value ->
+        (value as? List<*>)?.map {
+            it as? String ?: error("Cloud match access list contains an invalid user ID")
+        } ?: error("Cloud match access list is invalid")
+    }
+
+private fun MatchBackup.toPublicMatch(ownerId: String, updatedAt: Long): PublicMatch {
+    val states = innings.associate { inning ->
+        inning.number to replayActions(
+            actions.filter { it.inningsNumber == inning.number }
+                .sortedBy(MatchActionEntity::sequence)
+                .map(MatchActionEntity::toInningsAction),
+            InningsRules(
+                oversLimit = match.oversLimit,
+                wicketLimit = match.wicketLimit,
+                target = inning.target
+            ),
+            InningsState(
+                striker = inning.striker,
+                nonStriker = inning.nonStriker,
+                bowler = inning.openingBowler
+            )
+        )
+    }
+    val orderedInnings = innings.sortedBy(InningsEntity::number)
+    val completed = states[2]?.completed == true
+    val result = if (completed) {
+        val first = requireNotNull(states[1])
+        val second = requireNotNull(states[2])
+        com.fegc.gullycricket.domain.model.calculateMatchResult(
+            firstBattingTeam = requireNotNull(orderedInnings.firstOrNull { it.number == 1 })
+                .battingTeam,
+            secondBattingTeam = requireNotNull(orderedInnings.firstOrNull { it.number == 2 })
+                .battingTeam,
+            firstInningsRuns = first.runs,
+            secondInningsRuns = second.runs,
+            secondInningsWickets = second.wickets,
+            wicketLimit = match.wicketLimit
+        ).statement
+    } else {
+        null
+    }
+    return PublicMatch(
+        id = match.id,
+        ownerId = ownerId,
+        homeTeam = match.homeTeam,
+        awayTeam = match.awayTeam,
+        venue = match.venue,
+        inningsScores = orderedInnings.map { inning ->
+            val state = requireNotNull(states[inning.number])
+            "${inning.battingTeam} ${state.runs}/${state.wickets} (${state.overs})"
+        },
+        status = when {
+            completed -> "Completed"
+            states[1]?.completed == true -> "First innings complete"
+            else -> "In progress"
+        },
+        result = result,
+        updatedAt = updatedAt
+    )
 }
 
 private fun MatchWithData.toCloudDocument(checksum: String): Map<String, Any?> = mapOf(
@@ -430,5 +788,8 @@ private fun Map<String, Any?>.optionalInt(key: String): Int? =
 
 private fun Map<String, Any?>.requiredLong(key: String): Long =
     (this[key] as? Number)?.toLong() ?: error("Cloud match is missing $key")
+
+private fun Map<String, Any?>.requiredDouble(key: String): Double =
+    (this[key] as? Number)?.toDouble() ?: error("Cloud data is missing $key")
 
 private fun Any?.asInt(): Int? = (this as? Number)?.toInt()

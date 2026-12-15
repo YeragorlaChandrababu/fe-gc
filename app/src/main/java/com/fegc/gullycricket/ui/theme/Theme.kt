@@ -26,7 +26,9 @@ private val DarkColorScheme = darkColorScheme(
     primaryContainer = Color(0xFF00522F),
     secondary = Color(0xFFB4CCBE),
     tertiary = Color(0xFFA5CDDF),
-    surface = Color(0xFF101412)
+    background = Color(0xFF000000),
+    surface = Color(0xFF000000),
+    surfaceVariant = Color(0xFF101412)
 )
 
 @Composable
@@ -38,7 +40,15 @@ fun GullyCricketTheme(
     val context = LocalContext.current
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            if (darkTheme) {
+                dynamicDarkColorScheme(context).copy(
+                    background = Color(0xFF000000),
+                    surface = Color(0xFF000000),
+                    surfaceVariant = Color(0xFF101412)
+                )
+            } else {
+                dynamicLightColorScheme(context)
+            }
         darkTheme -> DarkColorScheme
         else -> LightColorScheme
     }

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -72,6 +73,14 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
             )
             if (state.account != null) {
                 Text("Signed in as ${state.account?.email ?: "Firebase user"}")
+                Text("Your user ID", style = MaterialTheme.typography.titleSmall)
+                SelectionContainer {
+                    Text(state.account?.id.orEmpty())
+                }
+                Text(
+                    "Share this ID with someone who wants to grant you access to a match.",
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Button(
                     onClick = viewModel::syncMatches,
                     enabled = !state.isBusy,
@@ -170,12 +179,20 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                     enabled = !state.isBusy,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (creatingAccount) {
+                    Text(
+                        "Use a valid email address and a password of at least 6 characters.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 Button(
                     onClick = {
                         if (creatingAccount) viewModel.register(email, password)
                         else viewModel.signIn(email, password)
                     },
-                    enabled = !state.isBusy && email.isNotBlank() && password.isNotBlank(),
+                    enabled = !state.isBusy &&
+                        email.trim().contains('@') &&
+                        (if (creatingAccount) password.length >= 6 else password.isNotBlank()),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -198,9 +215,7 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
             }
 
             state.error?.let { message ->
-                TextButton(onClick = viewModel::clearError) {
-                    Text(message, color = MaterialTheme.colorScheme.error)
-                }
+                Text(message, color = MaterialTheme.colorScheme.error)
             }
         }
     }

@@ -1,92 +1,238 @@
 package com.fegc.gullycricket.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.ui.platform.LocalContext
+import com.google.firebase.FirebaseApp
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 
 @Composable
 fun GullyCricketApp() {
     val scoringViewModel: ScoringViewModel = hiltViewModel()
+    val context = LocalContext.current
+    val firebaseAvailable = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
+    val publicContentViewModel = if (firebaseAvailable) {
+        hiltViewModel<PublicContentViewModel>()
+    } else {
+        null
+    }
     val navController = rememberNavController()
-    NavHost(navController = navController, startDestination = "home") {
-        composable("home") {
-            HomeScreen(
-                viewModel = scoringViewModel,
-                onNewMatch = { navController.navigate("setup") },
-                onTeams = { navController.navigate("teams") },
-                onAccount = { navController.navigate("account") },
-                onStatistics = { navController.navigate("statistics") },
-                onTournaments = { navController.navigate("tournaments") },
-                onOpenMatch = { matchId -> navController.navigate("score/$matchId") },
-                onOpenScorecard = { matchId -> navController.navigate("scorecard/$matchId") }
-            )
-        }
-        composable("setup") {
-            MatchSetupScreen(
-                viewModel = scoringViewModel,
-                teamViewModel = hiltViewModel(),
-                tournamentViewModel = hiltViewModel(),
-                onBack = { navController.popBackStack() },
-                onCreated = { matchId ->
-                    navController.navigate("score/$matchId") {
-                        popUpTo("home")
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val scope = rememberCoroutineScope()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    var matchMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var manageMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Column(Modifier.padding(24.dp)) {
+                    Image(
+                        painter = painterResource(com.fegc.gullycricket.R.mipmap.ic_launcher),
+                        contentDescription = "Gully Cricket Pro logo",
+                        modifier = Modifier.size(72.dp)
+                    )
+                    Text(
+                        "Gully Cricket Pro",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                NavigationDrawerItem(
+                    label = { Text("Home") },
+                    selected = currentRoute == "home",
+                    onClick = {
+                        scope.launch { drawerState.close() }
+                        navController.navigate("home") { launchSingleTop = true }
+                    }
+                )
+                NavigationDrawerItem(
+                    label = { Text(if (matchMenuExpanded) "Matches  ▾" else "Matches  ▸") },
+                    selected = false,
+                    onClick = { matchMenuExpanded = !matchMenuExpanded }
+                )
+                if (matchMenuExpanded) {
+                    Column(Modifier.padding(start = 16.dp)) {
+                        DrawerDestination(
+                            label = "Create match",
+                            selected = currentRoute == "setup",
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate("setup")
+                            }
+                        )
+                        DrawerDestination(
+                            label = "Public scores & tables",
+                            selected = currentRoute == "public",
+                            onClick = {
+                                scope.launch { drawerState.close() }
+                                navController.navigate("public") { launchSingleTop = true }
+                            }
+                        )
                     }
                 }
-            )
+                NavigationDrawerItem(
+                    label = { Text(if (manageMenuExpanded) "Manage  ▾" else "Manage  ▸") },
+                    selected = false,
+                    onClick = { manageMenuExpanded = !manageMenuExpanded }
+                )
+                if (manageMenuExpanded) {
+                    Column(Modifier.padding(start = 16.dp)) {
+                        listOf(
+                            "Teams" to "teams",
+                            "Tournaments" to "tournaments",
+                            "Statistics" to "statistics",
+                            "Account" to "account"
+                        ).forEach { (label, route) ->
+                            DrawerDestination(
+                                label = label,
+                                selected = currentRoute == route,
+                                onClick = {
+                                    scope.launch { drawerState.close() }
+                                    navController.navigate(route) { launchSingleTop = true }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
         }
-        composable("teams") {
-            TeamsScreen(
-                viewModel = hiltViewModel(),
-                onBack = { navController.popBackStack() }
-            )
-        }
-        composable("account") {
-            AccountScreen(
-                viewModel = hiltViewModel(),
-                onBack = { navController.popBackStack() }
-            )
-        }
-        composable("statistics") {
-            StatisticsScreen(
-                viewModel = scoringViewModel,
-                onBack = { navController.popBackStack() }
-            )
-        }
-        composable("tournaments") {
-            TournamentsScreen(
-                viewModel = hiltViewModel(),
-                teamViewModel = hiltViewModel(),
-                onBack = { navController.popBackStack() }
-            )
-        }
-        composable(
-            route = "score/{matchId}",
-            arguments = listOf(navArgument("matchId") { type = NavType.StringType })
-        ) { entry ->
-            val matchId = entry.arguments?.getString("matchId")?.takeIf(String::isNotBlank)
-                ?: return@composable
-            LiveScoringScreen(
-                viewModel = scoringViewModel,
-                matchId = matchId,
-                onBack = { navController.popBackStack() },
-                onScorecard = { matchId -> navController.navigate("scorecard/$matchId") }
-            )
-        }
-        composable(
-            route = "scorecard/{matchId}",
-            arguments = listOf(navArgument("matchId") { type = NavType.StringType })
-        ) { entry ->
-            val matchId = entry.arguments?.getString("matchId")?.takeIf(String::isNotBlank)
-                ?: return@composable
-            ScorecardScreen(
-                viewModel = scoringViewModel,
-                matchId = matchId,
-                onBack = { navController.popBackStack() }
-            )
+    ) {
+        NavHost(navController = navController, startDestination = "home") {
+            composable("home") {
+                HomeScreen(
+                    viewModel = scoringViewModel,
+                    onNewMatch = { navController.navigate("setup") },
+                    onMenu = { scope.launch { drawerState.open() } },
+                    onPublicContent = { navController.navigate("public") },
+                    publicContentViewModel = publicContentViewModel,
+                    onOpenMatch = { matchId -> navController.navigate("score/$matchId") },
+                    onOpenScorecard = { matchId -> navController.navigate("scorecard/$matchId") }
+                )
+            }
+            composable("public") {
+                if (publicContentViewModel != null) {
+                    PublicContentScreen(
+                        viewModel = publicContentViewModel,
+                        onBack = { navController.popBackStack() }
+                    )
+                } else {
+                    CloudUnavailableScreen(
+                        title = "Public scores unavailable",
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+            }
+            composable("setup") {
+                MatchSetupScreen(
+                    viewModel = scoringViewModel,
+                    teamViewModel = hiltViewModel(),
+                    tournamentViewModel = hiltViewModel(),
+                    onBack = { navController.popBackStack() },
+                    onCreated = { matchId ->
+                        navController.navigate("score/$matchId") {
+                            popUpTo("home")
+                        }
+                    }
+                )
+            }
+            composable("teams") {
+                TeamsScreen(
+                    viewModel = hiltViewModel(),
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable("account") {
+                if (firebaseAvailable) {
+                    AccountScreen(
+                        viewModel = hiltViewModel(),
+                        onBack = { navController.popBackStack() }
+                    )
+                } else {
+                    CloudUnavailableScreen(
+                        title = "Account unavailable",
+                        onBack = { navController.popBackStack() }
+                    )
+                }
+            }
+            composable("statistics") {
+                StatisticsScreen(
+                    viewModel = scoringViewModel,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable("tournaments") {
+                TournamentsScreen(
+                    viewModel = hiltViewModel(),
+                    teamViewModel = hiltViewModel(),
+                    publicContentViewModel = publicContentViewModel,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+            composable(
+                route = "score/{matchId}",
+                arguments = listOf(navArgument("matchId") { type = NavType.StringType })
+            ) { entry ->
+                val matchId = entry.arguments?.getString("matchId")?.takeIf(String::isNotBlank)
+                    ?: return@composable
+                LiveScoringScreen(
+                    viewModel = scoringViewModel,
+                    matchId = matchId,
+                    onBack = { navController.popBackStack() },
+                    onScorecard = { matchId -> navController.navigate("scorecard/$matchId") }
+                )
+            }
+            composable(
+                route = "scorecard/{matchId}",
+                arguments = listOf(navArgument("matchId") { type = NavType.StringType })
+            ) { entry ->
+                val matchId = entry.arguments?.getString("matchId")?.takeIf(String::isNotBlank)
+                    ?: return@composable
+                ScorecardScreen(
+                    viewModel = scoringViewModel,
+                    matchId = matchId,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun DrawerDestination(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    NavigationDrawerItem(
+        label = { Text(label) },
+        selected = selected,
+        onClick = onClick
+    )
 }

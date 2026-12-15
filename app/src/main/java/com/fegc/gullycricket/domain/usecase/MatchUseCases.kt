@@ -60,12 +60,21 @@ class StartSecondInningsUseCase @Inject constructor(
         nonStriker: String,
         openingBowler: String
     ) {
-        require(striker.isNotBlank()) { "Enter the opening striker" }
-        require(nonStriker.isNotBlank()) { "Enter the opening non-striker" }
-        require(!striker.equals(nonStriker, ignoreCase = true)) {
+        require(matchId.isNotBlank()) { "Select a match before starting the chase" }
+        val trimmedStriker = striker.trim()
+        val trimmedNonStriker = nonStriker.trim()
+        val trimmedBowler = openingBowler.trim()
+        require(trimmedStriker.isNotBlank()) { "Enter the opening striker" }
+        require(trimmedNonStriker.isNotBlank()) { "Enter the opening non-striker" }
+        require(!trimmedStriker.equals(trimmedNonStriker, ignoreCase = true)) {
             "The opening batters must be different"
         }
-        require(openingBowler.isNotBlank()) { "Enter the opening bowler" }
-        repository.startSecondInnings(matchId, striker, nonStriker, openingBowler)
+        require(trimmedBowler.isNotBlank()) { "Enter the opening bowler" }
+        repository.startSecondInnings(
+            matchId,
+            trimmedStriker,
+            trimmedNonStriker,
+            trimmedBowler
+        )
     }
 }

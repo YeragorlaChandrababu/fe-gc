@@ -1,6 +1,11 @@
 package com.fegc.gullycricket.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,18 +13,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -31,17 +42,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fegc.gullycricket.domain.model.MatchSession
+import com.fegc.gullycricket.domain.model.MatchStatus
+import com.fegc.gullycricket.domain.scoring.BallOutcome
 import com.fegc.gullycricket.domain.scoring.BattingEnd
 import com.fegc.gullycricket.domain.scoring.Delivery
 import com.fegc.gullycricket.domain.scoring.DismissalType
 import com.fegc.gullycricket.domain.scoring.ExtraType
 import com.fegc.gullycricket.domain.scoring.InningsAction
 import com.fegc.gullycricket.domain.scoring.InningsState
+import com.fegc.gullycricket.domain.scoring.estimateChaseWinProbability
+import com.fegc.gullycricket.domain.scoring.projectInningsTotal
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -136,6 +157,8 @@ private fun ScoringContent(
     var chaseStriker by remember(match.id) { mutableStateOf("") }
     var chaseNonStriker by remember(match.id) { mutableStateOf("") }
     var chaseBowler by remember(match.id) { mutableStateOf("") }
+    val duplicateChaseBatters = chaseStriker.isNotBlank() &&
+        chaseStriker.trim().equals(chaseNonStriker.trim(), ignoreCase = true)
 
     Column(
         modifier = modifier
@@ -178,14 +201,25 @@ private fun ScoringContent(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            if (duplicateChaseBatters) {
+                Text(
+                    "Choose two different opening batters.",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             Button(
                 onClick = {
-                    onStartSecondInnings(chaseStriker, chaseNonStriker, chaseBowler)
+                    onStartSecondInnings(
+                        chaseStriker.trim(),
+                        chaseNonStriker.trim(),
+                        chaseBowler.trim()
+                    )
                 },
                 enabled = !isBusy &&
-                chaseStriker.isNotBlank() &&
+                    chaseStriker.isNotBlank() &&
                     chaseNonStriker.isNotBlank() &&
-                    chaseBowler.isNotBlank(),
+                    chaseBowler.isNotBlank() &&
+                    !duplicateChaseBatters,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Start chase")
@@ -370,43 +404,268 @@ private fun ScoringContent(
 
 @Composable
 private fun ScoreSummary(match: MatchSession, state: InningsState) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                "Innings ${match.currentInningsNumber} — ${match.battingTeam} batting",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                "${state.runs}/${state.wickets}",
-                style = MaterialTheme.typography.displaySmall
-            )
-            Text("${state.overs} overs  •  ${match.oversLimit} overs")
-            match.target?.let { Text("Target $it") }
-            Text("CRR ${"%.2f".format(Locale.US, state.runRate)}")
-            if (match.currentInningsNumber == 2 && !state.completed) {
-                val ballsRemaining = (match.oversLimit * 6 - state.legalBalls).coerceAtLeast(0)
-                val runsNeeded = ((match.target ?: 0) - state.runs).coerceAtLeast(0)
-                val requiredRate = if (ballsRemaining == 0) {
-                    0.0
-                } else {
-                    runsNeeded * 6.0 / ballsRemaining
+    val colors = MaterialTheme.colorScheme
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant)
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(colors.primary),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        match.battingTeam.take(2).uppercase(Locale.getDefault()),
+                        color = colors.onPrimary,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
-                Text("Need $runsNeeded from $ballsRemaining balls")
-                Text("Required rate ${"%.2f".format(Locale.US, requiredRate)}")
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                    Text(match.battingTeam, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "INNINGS ${match.currentInningsNumber}  •  ${state.overs} / ${match.oversLimit} OVERS",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant
+                    )
+                }
+                Text(
+                    when (match.status) {
+                        MatchStatus.IN_PROGRESS -> "LIVE"
+                        MatchStatus.AWAITING_SECOND_INNINGS -> "INNINGS BREAK"
+                        MatchStatus.COMPLETED -> "FINAL"
+                    },
+                    color = colors.primary,
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
-            Text("Batting: ${state.striker ?: "Select batter"} / ${state.nonStriker ?: "Select batter"}")
-            Text("Bowling: ${state.bowler ?: "Select bowler"}")
+
+            AnimatedContent(targetState = state.runs to state.wickets, label = "live-score") { score ->
+                Text(
+                    "${score.first}/${score.second}",
+                    style = MaterialTheme.typography.displayMedium,
+                    color = colors.onSurface,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                Text("CRR ${"%.2f".format(Locale.US, state.runRate)}")
+                Text("Overs ${state.overs}")
+                match.target?.let { Text("Target $it") }
+            }
+
+            if (match.currentInningsNumber == 2 && !state.completed) {
+                match.target?.let { target ->
+                    val ballsRemaining = (match.oversLimit * 6 - state.legalBalls).coerceAtLeast(0)
+                    val runsNeeded = (target - state.runs).coerceAtLeast(0)
+                    val requiredRate =
+                        if (ballsRemaining == 0) 0.0 else runsNeeded * 6.0 / ballsRemaining
+                    val probability = estimateChaseWinProbability(
+                        target = target,
+                        runs = state.runs,
+                        legalBalls = state.legalBalls,
+                        oversLimit = match.oversLimit,
+                        wicketLimit = match.wicketLimit,
+                        wickets = state.wickets
+                    )
+                    Text(
+                        "Need $runsNeeded from $ballsRemaining balls  •  RRR ${
+                            "%.2f".format(Locale.US, requiredRate)
+                        }",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.primary
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${(probability * 100).roundToInt()}% chase estimate",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("— heuristic", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            } else if (match.currentInningsNumber == 1 && !state.completed) {
+                projectInningsTotal(state.runs, state.legalBalls, match.oversLimit)?.let {
+                    Text("Projected total $it", style = MaterialTheme.typography.titleSmall)
+                }
+            }
+
+            if (!state.completed) {
+                Text(
+                    "Batting  ${state.striker ?: "Select batter"}  /  ${
+                        state.nonStriker ?: "Select batter"
+                    }",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    "Bowling  ${state.bowler ?: "Select bowler"}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                PartnershipSummary(state)
+            }
+
+            RecentBalls(state.ballOutcomes.takeLast(8))
+            if (state.overRuns.isNotEmpty()) ManhattanChart(state.overRuns)
+            if (match.firstInnings.ballOutcomes.isNotEmpty()) WormChart(match)
+
             val extraTotal = state.extras.values.sum()
             Text(
                 "Extras $extraTotal  (Wd ${state.extras[ExtraType.WIDE] ?: 0}, " +
                     "Nb ${state.extras[ExtraType.NO_BALL] ?: 0}, " +
                     "B ${state.extras[ExtraType.BYE] ?: 0}, " +
-                    "Lb ${state.extras[ExtraType.LEG_BYE] ?: 0})"
+                    "Lb ${state.extras[ExtraType.LEG_BYE] ?: 0})",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
             )
-            match.venue.takeIf { it.isNotBlank() }?.let { Text("Venue: $it") }
+            match.venue.takeIf { it.isNotBlank() }?.let {
+                Text("Venue: $it", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PartnershipSummary(state: InningsState) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.surface,
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("CURRENT PARTNERSHIP", style = MaterialTheme.typography.labelMedium)
+            Text(
+                "${state.partnershipRuns} runs  •  ${state.partnershipBalls} balls",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            val strikerRuns = state.striker?.let { state.batters[it]?.runs } ?: 0
+            val nonStrikerRuns = state.nonStriker?.let { state.batters[it]?.runs } ?: 0
+            Text(
+                "${state.striker ?: "Batter"} $strikerRuns  ·  " +
+                    "${state.nonStriker ?: "Batter"} $nonStrikerRuns",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun RecentBalls(outcomes: List<BallOutcome>) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("RECENT BALLS", style = MaterialTheme.typography.labelMedium)
+        if (outcomes.isEmpty()) {
+            Text("Ball-by-ball updates will appear here", style = MaterialTheme.typography.bodySmall)
+        } else {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                outcomes.forEach { outcome ->
+                    val background = when {
+                        outcome.isWicket -> MaterialTheme.colorScheme.errorContainer
+                        outcome.label == "4" -> MaterialTheme.colorScheme.primaryContainer
+                        outcome.label == "6" -> MaterialTheme.colorScheme.tertiaryContainer
+                        outcome.label.startsWith("Wd") || outcome.label.startsWith("Nb") ||
+                            outcome.label.startsWith("B") || outcome.label.startsWith("Lb") ->
+                            MaterialTheme.colorScheme.secondaryContainer
+                        else -> MaterialTheme.colorScheme.surface
+                    }
+                    Surface(
+                        color = background,
+                        shape = RoundedCornerShape(9.dp)
+                    ) {
+                        Text(
+                            outcome.label,
+                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManhattanChart(overRuns: List<Int>) {
+    val maxRuns = overRuns.maxOrNull()?.coerceAtLeast(1) ?: return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("RUNS PER OVER", style = MaterialTheme.typography.labelMedium)
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            overRuns.forEachIndexed { index, runs ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$runs", style = MaterialTheme.typography.labelSmall)
+                    Box(
+                        Modifier
+                            .width(22.dp)
+                            .height((72f * runs / maxRuns).coerceAtLeast(4f).dp)
+                            .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
+                            .background(MaterialTheme.colorScheme.primary)
+                    )
+                    Text("${index + 1}", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WormChart(match: MatchSession) {
+    val colors = MaterialTheme.colorScheme
+    val first = match.firstInnings.overRuns.runningFold(0, Int::plus).drop(1)
+    val second = match.secondInnings?.overRuns?.runningFold(0, Int::plus)?.drop(1).orEmpty()
+    val maxOvers = maxOf(first.size, second.size).coerceAtLeast(1)
+    val maxScore = (first + second).maxOrNull()?.coerceAtLeast(1) ?: 1
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("MATCH WORM", style = MaterialTheme.typography.labelMedium)
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(132.dp)
+                .padding(8.dp)
+        ) {
+            val horizontalStep = size.width / maxOvers.coerceAtLeast(1)
+            val verticalStep = size.height / 4
+            for (line in 1..3) {
+                val y = verticalStep * line
+                drawLine(colors.outlineVariant, start = androidx.compose.ui.geometry.Offset(0f, y), end = androidx.compose.ui.geometry.Offset(size.width, y))
+            }
+
+            fun drawSeries(values: List<Int>, color: Color) {
+                if (values.isEmpty()) return
+                val path = Path()
+                values.forEachIndexed { index, score ->
+                    val x = if (maxOvers == 1) size.width else horizontalStep * index
+                    val y = size.height - (score.toFloat() / maxScore * size.height)
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                if (values.size == 1) {
+                    val y = size.height - (values.first().toFloat() / maxScore * size.height)
+                    drawCircle(color, radius = 4.dp.toPx(), center = androidx.compose.ui.geometry.Offset(0f, y))
+                } else {
+                    drawPath(path, color = color, style = Stroke(width = 3.dp.toPx()))
+                }
+            }
+
+            drawSeries(first, colors.primary)
+            drawSeries(second, colors.tertiary)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("${match.firstBattingTeam}", color = colors.primary, style = MaterialTheme.typography.labelSmall)
+            if (second.isNotEmpty()) {
+                Text("${match.secondBattingTeam}", color = colors.tertiary, style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }

@@ -11,6 +11,7 @@ import com.fegc.gullycricket.data.repository.RoomTournamentRepository
 import com.fegc.gullycricket.domain.repository.AccountRepository
 import com.fegc.gullycricket.domain.repository.MatchCloudSyncRepository
 import com.fegc.gullycricket.domain.repository.MatchRepository
+import com.fegc.gullycricket.domain.repository.PublicContentRepository
 import com.fegc.gullycricket.domain.repository.TeamRepository
 import com.fegc.gullycricket.domain.repository.TournamentRepository
 import com.google.firebase.auth.FirebaseAuth
@@ -37,6 +38,12 @@ abstract class RepositoryModule {
     abstract fun bindMatchCloudSyncRepository(
         repository: FirebaseMatchCloudSyncRepository
     ): MatchCloudSyncRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindPublicContentRepository(
+        repository: FirebaseMatchCloudSyncRepository
+    ): PublicContentRepository
 
     @Binds
     @Singleton
