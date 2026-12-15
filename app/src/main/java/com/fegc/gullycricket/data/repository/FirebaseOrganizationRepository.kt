@@ -10,6 +10,8 @@ import com.fegc.gullycricket.domain.model.OrganizationMembership
 import com.fegc.gullycricket.domain.model.OrganizationType
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import com.fegc.gullycricket.domain.model.TeamProfile
+import com.fegc.gullycricket.domain.model.TournamentProfile
+import com.fegc.gullycricket.domain.model.TeamRegistrationStatus
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import com.fegc.gullycricket.domain.repository.OrganizationRepository
 import com.google.firebase.auth.FirebaseAuth
@@ -225,6 +227,58 @@ class FirebaseOrganizationRepository @Inject constructor(
         return id
     }
 
+    override suspend fun publishLocalTournament(tournament: TournamentProfile) {
+        val uid = requireSignedInUser()
+        require(tournament.id.isNotBlank()) { "Local tournament ID is missing" }
+        require(tournament.name.isNotBlank() && tournament.name.trim().length <= 60) {
+            "Tournament name must contain 1 to 60 characters"
+        }
+        val teams = tournament.teams.distinctBy { it.id }
+        require(teams.size >= 2 && teams.size == tournament.teams.size) {
+            "A tournament needs at least two different teams"
+        }
+        require(teams.size <= 450) { "Too many teams to publish in one operation" }
+        val tournamentReference = firestore.collection(TOURNAMENTS).document(tournament.id)
+        require(!tournamentReference.get().await().exists()) {
+            "This tournament ID already exists in the cloud. It was not overwritten."
+        }
+        val teamSnapshots = teams.map { team ->
+            val snapshot = firestore.collection(TEAMS).document(team.id).get().await()
+            require(snapshot.exists()) { "Publish team ${team.name} before publishing this tournament" }
+            require(snapshot.getString("ownerId") == uid) {
+                "You must own every cloud team in this tournament"
+            }
+            require(snapshot.getString("name") == team.name) {
+                "Cloud team details changed. Refresh the local team before publishing."
+            }
+            team to snapshot
+        }
+        val batch = firestore.batch()
+        batch.set(tournamentReference, mapOf(
+            "id" to tournament.id, "ownerId" to uid, "name" to tournament.name.trim(),
+            "isPublic" to true, "status" to "REGISTRATION", "logoUrl" to null,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        ))
+        batch.set(tournamentReference.collection(MEMBERS).document(uid), mapOf(
+            "userId" to uid, "role" to TournamentMemberRole.OWNER.name,
+            "status" to MembershipStatus.ACTIVE.name,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        ))
+        teamSnapshots.forEach { (team, _) ->
+            batch.set(
+                tournamentReference.collection(REGISTRATIONS).document(team.id),
+                mapOf(
+                    "teamId" to team.id, "teamName" to team.name, "submittedBy" to uid,
+                    "status" to TeamRegistrationStatus.PENDING.name,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+        batch.commit().await()
+    }
     override suspend fun inviteTournamentMember(
         tournamentId: String,
         userId: String,

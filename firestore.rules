@@ -164,7 +164,7 @@ service cloud.firestore {
         && request.resource.data.colorHex.matches("^#[0-9A-Fa-f]{6}$")
         && request.resource.data.updatedAt == request.time
         && request.resource.data.keys().hasOnly([
-          "id", "ownerId", "name", "location", "colorHex", "logoUrl", "createdAt", "updatedAt"
+          "id", "ownerId", "name", "location", "colorHex", "captainId", "viceCaptainId", "logoUrl", "createdAt", "updatedAt"
         ]);
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
 
@@ -330,8 +330,8 @@ service cloud.firestore {
         allow create: if request.auth != null
           && isActiveTeamMember(teamId)
           && isTeamManager(teamId)
-          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.isPublic == true
-          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == "REGISTRATION"
+          && getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.isPublic == true
+          && getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == "REGISTRATION"
           && request.resource.data.teamId == teamId
           && request.resource.data.teamName == get(/databases/$(database)/documents/teams/$(teamId)).data.name
           && request.resource.data.submittedBy == request.auth.uid

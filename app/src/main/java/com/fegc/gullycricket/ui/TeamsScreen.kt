@@ -270,7 +270,8 @@ private fun TeamCard(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             ) {
                 Text("Add player")
-            }            OutlinedButton(
+            }
+            OutlinedButton(
                 onClick = { onPublish(team) },
                 enabled = !isPublished && !isPublishing,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)

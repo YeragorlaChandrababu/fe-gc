@@ -631,3 +631,36 @@ describe("atomic local team publishing", () => {
     }));
   });
 });
+
+describe("atomic local tournament publishing", () => {
+  it("creates a public tournament, owner membership and pending team registrations atomically", async () => {
+    const db = userDb("organizer-a");
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const admin = ctx.firestore();
+      for (const teamId of ["team-a", "team-b"]) {
+        await setDoc(doc(admin, "teams/" + teamId), {
+          id: teamId, ownerId: "organizer-a", name: teamId.toUpperCase(),
+          location: "", colorHex: "#2E7D32",
+          createdAt: new Date(), updatedAt: new Date(),
+        });
+      }
+    });
+    const batch = writeBatch(db);
+    batch.set(doc(db, "tournaments/local-cup"), {
+      id: "local-cup", ownerId: "organizer-a", name: "Local Cup",
+      isPublic: true, status: "REGISTRATION", logoUrl: null,
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, "tournaments/local-cup/members/organizer-a"), {
+      userId: "organizer-a", role: "OWNER", status: "ACTIVE",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    for (const teamId of ["team-a", "team-b"]) {
+      batch.set(doc(db, "tournaments/local-cup/registrations/" + teamId), {
+        teamId, teamName: teamId.toUpperCase(), submittedBy: "organizer-a",
+        status: "PENDING", createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+    }
+    await assertSucceeds(batch.commit());
+  });
+});

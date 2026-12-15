@@ -54,6 +54,8 @@ fun TournamentsScreen(
     val tables by viewModel.tables.collectAsStateWithLifecycle()
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val publishedTournamentIds by viewModel.publishedTournamentIds.collectAsStateWithLifecycle()
+    val publishingTournamentIds by viewModel.publishingTournamentIds.collectAsStateWithLifecycle()
     val emptyPublicContentState = remember {
         MutableStateFlow(PublicContentUiState())
     }
@@ -112,7 +114,10 @@ fun TournamentsScreen(
                             },
                             onUpdatePublic = {
                                 publicContentViewModel?.updatePublishedTournament(table)
-                            }
+                            },
+                            onPublishCloud = { viewModel.publish(table.tournament) },
+                            isCloudPublished = table.tournament.id in publishedTournamentIds,
+                            isCloudPublishing = table.tournament.id in publishingTournamentIds
                         )
                     }
                 }
@@ -139,7 +144,10 @@ private fun TournamentCard(
     isPublishedByAnotherAccount: Boolean,
     sharingEnabled: Boolean,
     onTogglePublic: () -> Unit,
-    onUpdatePublic: () -> Unit
+    onUpdatePublic: () -> Unit,
+    onPublishCloud: () -> Unit,
+    isCloudPublished: Boolean,
+    isCloudPublishing: Boolean
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
@@ -148,6 +156,19 @@ private fun TournamentCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(table.tournament.name, style = MaterialTheme.typography.titleLarge)
+            OutlinedButton(
+                onClick = onPublishCloud,
+                enabled = !isCloudPublished && !isCloudPublishing,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    when {
+                        isCloudPublished -> "Published to account ✓"
+                        isCloudPublishing -> "Publishing tournament…"
+                        else -> "Publish tournament and registrations"
+                    }
+                )
+            }
             Text("LEAGUE STANDINGS", style = MaterialTheme.typography.labelLarge)
             HorizontalDivider()
             table.standings.forEachIndexed { index, standing ->

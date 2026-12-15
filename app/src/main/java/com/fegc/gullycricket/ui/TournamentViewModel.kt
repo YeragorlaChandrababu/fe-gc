@@ -9,6 +9,7 @@ import com.fegc.gullycricket.domain.model.calculateTournamentStandings
 import com.fegc.gullycricket.domain.repository.MatchRepository
 import com.fegc.gullycricket.domain.repository.TournamentRepository
 import com.fegc.gullycricket.domain.usecase.CreateTournamentUseCase
+import com.fegc.gullycricket.domain.usecase.PublishLocalTournamentUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,10 +26,17 @@ import kotlinx.coroutines.launch
 class TournamentViewModel @Inject constructor(
     repository: TournamentRepository,
     matches: MatchRepository,
-    private val createTournament: CreateTournamentUseCase
+    private val createTournament: CreateTournamentUseCase,
+    private val publishLocalTournament: PublishLocalTournamentUseCase
 ) : ViewModel() {
     private val _tables = MutableStateFlow<List<TournamentTable>>(emptyList())
     val tables: StateFlow<List<TournamentTable>> = _tables
+
+    private val _publishedTournamentIds = MutableStateFlow<Set<String>>(emptySet())
+    val publishedTournamentIds: StateFlow<Set<String>> = _publishedTournamentIds
+
+    private val _publishingTournamentIds = MutableStateFlow<Set<String>>(emptySet())
+    val publishingTournamentIds: StateFlow<Set<String>> = _publishingTournamentIds
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
@@ -54,6 +62,24 @@ class TournamentViewModel @Inject constructor(
                 createTournament(name, teamIds)
             } catch (error: Exception) {
                 reportError("Could not create tournament", error)
+            }
+        }
+    }
+
+    fun publish(tournament: TournamentProfile) {
+        if (tournament.id in _publishingTournamentIds.value ||
+            tournament.id in _publishedTournamentIds.value
+        ) return
+        viewModelScope.launch {
+            clearError()
+            _publishingTournamentIds.value = _publishingTournamentIds.value + tournament.id
+            try {
+                publishLocalTournament(tournament)
+                _publishedTournamentIds.value = _publishedTournamentIds.value + tournament.id
+            } catch (error: Exception) {
+                reportError("Could not publish ${tournament.name}", error)
+            } finally {
+                _publishingTournamentIds.value = _publishingTournamentIds.value - tournament.id
             }
         }
     }

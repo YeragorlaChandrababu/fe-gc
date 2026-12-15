@@ -5,6 +5,7 @@ import com.fegc.gullycricket.domain.model.OrganizationMembership
 import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import com.fegc.gullycricket.domain.model.TeamProfile
+import com.fegc.gullycricket.domain.model.TournamentProfile
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import kotlinx.coroutines.flow.Flow
@@ -16,6 +17,7 @@ interface OrganizationRepository {
     fun observeTournamentRegistrations(tournamentId: String): Flow<List<TournamentTeamRegistration>>
     suspend fun createCloudTeam(name: String, location: String, colorHex: String): String
     suspend fun publishLocalTeam(team: TeamProfile)
+    suspend fun publishLocalTournament(tournament: TournamentProfile)
     suspend fun inviteTeamMember(teamId: String, userId: String, role: TeamMemberRole)
     suspend fun acceptTeamInvitation(teamId: String)
     suspend fun addCloudPlayer(player: NewPlayer): String
