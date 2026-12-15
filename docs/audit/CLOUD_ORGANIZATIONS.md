@@ -33,3 +33,12 @@ A team manager may apply a team to a public tournament while its status is REGIS
 ## Current integration boundary
 
 The cloud repository and domain use cases are available through Hilt. Existing team and tournament screens still use Room repositories for their offline-first local workflows. A later UI integration should explicitly link local records to cloud IDs and queue offline organization changes; it must not silently create duplicate cloud organizations.
+
+
+## Android publishing workflow
+
+The Teams screen can publish a local Room team and its roster to Firestore using the existing local IDs. Team, owner membership, and player documents are written in a single batch. Existing cloud documents are never intentionally overwritten: update rules require the original creation timestamp to remain unchanged, while publishing sends a new server timestamp.
+
+The Tournaments screen can publish a local tournament after its teams have been published to the same account. The tournament, owner membership, and pending registrations are created together. To stay within Firestore's batched-write security-rule document-access limits, this client-side atomic publish currently supports up to eight teams. Larger tournament creation should move to a trusted backend workflow rather than relaxing client-side rules.
+
+Team and tournament member invitations are available from their respective management screens. Invitees need the organization ID and can accept only their own invitation; roles cannot be changed by the invitee.

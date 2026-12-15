@@ -233,7 +233,9 @@ class FirebaseOrganizationRepository @Inject constructor(
         require(teams.size >= 2 && teams.size == tournament.teams.size) {
             "A tournament needs at least two different teams"
         }
-        require(teams.size <= 450) { "Too many teams to publish in one operation" }
+        require(teams.size <= MAX_TEAMS_PER_TOURNAMENT_BATCH) {
+            "Publish a maximum of $MAX_TEAMS_PER_TOURNAMENT_BATCH teams in one batch"
+        }
         val tournamentReference = firestore.collection(TOURNAMENTS).document(tournament.id)
         val teamSnapshots = teams.map { team ->
             val snapshot = firestore.collection(TEAMS).document(team.id).get().await()
