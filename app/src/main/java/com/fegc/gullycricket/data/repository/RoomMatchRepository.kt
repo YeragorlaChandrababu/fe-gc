@@ -60,6 +60,7 @@ class RoomMatchRepository @Inject constructor(
             otherTeam(tossWinner, homeTeam, awayTeam)
         }
         val firstBowler = otherTeam(battingFirst, homeTeam, awayTeam)
+        val ownerUid = ownerUid
 
         database.withTransaction {
             match.homeTeamId?.let { teamId ->
@@ -118,7 +119,7 @@ class RoomMatchRepository @Inject constructor(
                     target = null
                 )
             )
-            if (matchSyncScheduler.currentAccountId() != null) {
+            if (ownerUid != null) {
                 syncOutboxDao.markPending(id, System.currentTimeMillis())
             }
         }
