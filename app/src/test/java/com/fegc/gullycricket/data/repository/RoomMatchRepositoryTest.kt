@@ -1,0 +1,170 @@
+package com.fegc.gullycricket.data.repository
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.fegc.gullycricket.data.local.CricketDatabase
+import com.fegc.gullycricket.domain.model.MatchStatus
+import com.fegc.gullycricket.domain.model.NewMatch
+import com.fegc.gullycricket.domain.model.TossDecision
+import com.fegc.gullycricket.domain.repository.MatchRepository
+import com.fegc.gullycricket.domain.scoring.BattingEnd
+import com.fegc.gullycricket.domain.scoring.Delivery
+import com.fegc.gullycricket.domain.scoring.InningsAction
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class RoomMatchRepositoryTest {
+    private lateinit var database: CricketDatabase
+    private lateinit var repository: MatchRepository
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        database = Room.inMemoryDatabaseBuilder(
+            context,
+            CricketDatabase::class.java
+        ).allowMainThreadQueries().build()
+        repository = RoomMatchRepository(database)
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun createMatch_persistsNormalizedMatchAndOpeningInnings() = runBlocking {
+        val matchId = repository.createMatch(
+            NewMatch(
+                homeTeam = "  Tigers ",
+                awayTeam = " Hawks  ",
+                overs = 5,
+                wicketLimit = 10,
+                striker = " Batter A ",
+                nonStriker = " Batter B ",
+                openingBowler = "",
+                venue = " Ground 1 ",
+                tossWinner = "tigers",
+                tossDecision = TossDecision.BAT
+            )
+        )
+
+        val match = repository.observeMatch(matchId).first()
+
+        assertNotNull(match)
+        assertEquals("Tigers", match?.homeTeam)
+        assertEquals("Hawks", match?.awayTeam)
+        assertEquals("Ground 1", match?.venue)
+        assertEquals("Tigers", match?.firstBattingTeam)
+        assertEquals("Batter A", match?.innings?.striker)
+        assertEquals("Batter B", match?.innings?.nonStriker)
+        assertEquals("Hawks", match?.innings?.bowler)
+        assertEquals(MatchStatus.IN_PROGRESS, match?.status)
+        assertEquals(1, match?.currentInningsNumber)
+    }
+
+    @Test
+    fun recordAction_persistsDeliveryAndUndoRestoresPreviousScore() = runBlocking {
+        val matchId = createMatch()
+
+        repository.recordAction(
+            matchId,
+            InningsAction.Ball(Delivery(runsOffBat = 4))
+        )
+
+        val scored = requireNotNull(repository.observeMatch(matchId).first())
+        assertEquals(4, scored.innings.runs)
+        assertEquals(1, scored.innings.legalBalls)
+        assertEquals(4, scored.innings.batters["Batter A"]?.runs)
+
+        repository.undoLastAction(matchId)
+
+        val undone = requireNotNull(repository.observeMatch(matchId).first())
+        assertEquals(0, undone.innings.runs)
+        assertEquals(0, undone.innings.legalBalls)
+        assertFalse(undone.innings.batters.containsKey("Batter A"))
+    }
+
+    @Test
+    fun rejectedAction_doesNotPersistAnAction() = runBlocking {
+        val matchId = createMatch()
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                repository.recordAction(
+                    matchId,
+                    InningsAction.BatterSelected("Batter A", BattingEnd.STRIKER)
+                )
+            }
+        }
+
+        val match = requireNotNull(repository.observeMatch(matchId).first())
+        assertEquals(0, match.innings.runs)
+        assertEquals(0, match.innings.legalBalls)
+        assertNull(match.innings.batters["Batter A"])
+    }
+
+    @Test
+    fun startSecondInnings_requiresCompletedFirstInningsAndSetsTarget() = runBlocking {
+        val matchId = createMatch(overs = 1)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking {
+                repository.startSecondInnings(
+                    matchId,
+                    striker = "Batter C",
+                    nonStriker = "Batter D",
+                    openingBowler = "Bowler B"
+                )
+            }
+        }
+
+        repeat(6) {
+            repository.recordAction(matchId, InningsAction.Ball(Delivery(runsOffBat = 1)))
+        }
+
+        val firstInnings = requireNotNull(repository.observeMatch(matchId).first())
+        assertEquals(MatchStatus.AWAITING_SECOND_INNINGS, firstInnings.status)
+        assertEquals(6, firstInnings.firstInnings.runs)
+
+        repository.startSecondInnings(
+            matchId,
+            striker = "Batter C",
+            nonStriker = "Batter D",
+            openingBowler = "Bowler A"
+        )
+
+        val chase = requireNotNull(repository.observeMatch(matchId).first())
+        assertEquals(2, chase.currentInningsNumber)
+        assertEquals("Hawks", chase.battingTeam)
+        assertEquals(7, chase.target)
+        assertEquals(MatchStatus.IN_PROGRESS, chase.status)
+    }
+
+    private suspend fun createMatch(overs: Int = 5): String =
+        repository.createMatch(
+            NewMatch(
+                homeTeam = "Tigers",
+                awayTeam = "Hawks",
+                overs = overs,
+                wicketLimit = 10,
+                striker = "Batter A",
+                nonStriker = "Batter B",
+                openingBowler = "Bowler A",
+                tossWinner = "Tigers",
+                tossDecision = TossDecision.BAT
+            )
+        )
+}
