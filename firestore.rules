@@ -337,6 +337,7 @@ service cloud.firestore {
           ]);
         allow update: if (
           isTournamentManager(tournamentId)
+          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == "REGISTRATION"
           && request.resource.data.teamId == resource.data.teamId
           && request.resource.data.teamName == resource.data.teamName
           && request.resource.data.submittedBy == resource.data.submittedBy
@@ -351,6 +352,8 @@ service cloud.firestore {
           request.auth != null
           && resource.data.submittedBy == request.auth.uid
           && resource.data.status == "REJECTED"
+          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.isPublic == true
+          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == "REGISTRATION"
           && request.resource.data.teamId == resource.data.teamId
           && request.resource.data.teamName == resource.data.teamName
           && request.resource.data.submittedBy == resource.data.submittedBy
