@@ -1,18 +1,18 @@
 package com.fegc.gullycricket.domain.model
 
 /**
- * Determines whether a cloud backup may be restored over the local match.
+ * Determines whether a cloud backup may be restored over a local match.
  *
- * A missing local match can always be restored. Existing local data can only
- * be replaced when the caller explicitly requested replacement and the match
- * is owned by the currently authenticated account.
+ * Missing matches can be restored. Existing local data is only replaceable
+ * when explicitly requested and owned by the currently authenticated account.
  */
 fun canRestoreCloudMatch(
+    existingMatch: Boolean,
     existingOwnerUid: String?,
     currentUserId: String,
     replaceExisting: Boolean
 ): Boolean {
     require(currentUserId.isNotBlank()) { "A signed-in account is required" }
-    return existingOwnerUid == null ||
-        (replaceExisting && existingOwnerUid == currentUserId)
+    if (!existingMatch) return true
+    return replaceExisting && existingOwnerUid == currentUserId
 }

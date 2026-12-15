@@ -462,7 +462,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                 return@withTransaction false
             }
         }
-        if (!canRestoreCloudMatch(existing?.ownerUid, userId, replaceExisting)) {
+        if (!canRestoreCloudMatch(existing != null, existing?.ownerUid, userId, replaceExisting)) {
             return@withTransaction false
         }
         val restoredMatch = existing?.let {
