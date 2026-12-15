@@ -1,11 +1,15 @@
 package com.fegc.gullycricket.domain.usecase
 
+import com.fegc.gullycricket.domain.model.NewPlayer
+import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.model.TeamMemberRole
+import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import com.fegc.gullycricket.domain.model.validateMemberUserId
 import com.fegc.gullycricket.domain.model.validateOrganizationName
 import com.fegc.gullycricket.domain.repository.OrganizationRepository
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 
 class CreateCloudTeamUseCase @Inject constructor(
     private val repository: OrganizationRepository
@@ -72,5 +76,76 @@ class AcceptTournamentInvitationUseCase @Inject constructor(
     suspend operator fun invoke(tournamentId: String) {
         require(tournamentId.isNotBlank()) { "Select a tournament" }
         repository.acceptTournamentInvitation(tournamentId)
+    }
+}
+
+class ObserveCloudPlayersUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    operator fun invoke(teamId: String): Flow<List<PlayerProfile>> {
+        require(teamId.isNotBlank()) { "Select a team" }
+        return repository.observeCloudPlayers(teamId)
+    }
+}
+
+class AddCloudPlayerUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    suspend operator fun invoke(player: NewPlayer): String {
+        require(player.teamId.isNotBlank()) { "Select a team" }
+        require(player.name.isNotBlank()) { "Enter a player name" }
+        require(player.name.trim().length <=  40) {
+            "Player name must be 40 characters or fewer"
+        }
+        require(player.nickname.length <= 40) { "Nickname must be 40 characters or fewer" }
+        require(player.jerseyNumber == null || player.jerseyNumber in 0..999) {
+            "Jersey number must be between 0 and 999"
+        }
+        require(player.battingStyle.length <= 40 && player.bowlingStyle.length <= 40) {
+            "Batting and bowling styles must be 40 characters or fewer"
+        }
+        return repository.addCloudPlayer(player)
+    }
+}
+
+class RemoveCloudPlayerUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    suspend operator fun invoke(teamId: String, playerId: String) {
+        require(teamId.isNotBlank() && playerId.isNotBlank()) {
+            "Team and player are required"
+        }
+        repository.removeCloudPlayer(teamId, playerId)
+    }
+}
+
+class ObserveTournamentRegistrationsUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    operator fun invoke(tournamentId: String): Flow<List<TournamentTeamRegistration>> {
+        require(tournamentId.isNotBlank()) { "Select a tournament" }
+        return repository.observeTournamentRegistrations(tournamentId)
+    }
+}
+
+class ApplyTeamToTournamentUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    suspend operator fun invoke(tournamentId: String, teamId: String) {
+        require(tournamentId.isNotBlank() && teamId.isNotBlank()) {
+            "Select a tournament and team"
+        }
+        repository.applyTeamToTournament(tournamentId, teamId)
+    }
+}
+
+class ReviewTeamRegistrationUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    suspend operator fun invoke(tournamentId: String, teamId: String, approved: Boolean) {
+        require(tournamentId.isNotBlank() && teamId.isNotBlank()) {
+            "Select a tournament and team"
+        }
+        repository.reviewTeamRegistration(tournamentId, teamId, approved)
     }
 }
