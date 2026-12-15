@@ -1,15 +1,21 @@
 package com.fegc.gullycricket.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -18,6 +24,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fegc.gullycricket.domain.model.MatchSession
@@ -68,6 +76,15 @@ fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
         }
         TeamStatistic(team, played, wins, ties, played - wins - ties)
     }.sortedWith(compareByDescending<TeamStatistic> { it.wins }.thenByDescending { it.played })
+    val runLeaders = batting.entries.sortedByDescending { it.value.runs }.take(10)
+    val highestScores = batting.entries.sortedByDescending { it.value.highest }.take(10)
+    val wicketLeaders = bowling.entries.sortedByDescending { it.value.wickets }.take(10)
+    val economyLeaders = bowling.entries
+        .filter { it.value.balls >= 6 }
+        .sortedBy { it.value.economy }
+        .take(10)
+    val sixLeaders = batting.entries.sortedByDescending { it.value.sixes }.take(10)
+    val fourLeaders = batting.entries.sortedByDescending { it.value.fours }.take(10)
 
     Scaffold(
         topBar = {
@@ -85,63 +102,243 @@ fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Text("Team results", style = MaterialTheme.typography.titleLarge)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("SEASON SNAPSHOT", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SummaryMetric(
+                            title = "Completed",
+                            value = "${completed.size}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        SummaryMetric(
+                            title = "Teams",
+                            value = "${teamNames.size}",
+                            modifier = Modifier.weight(1f)
+                        )
+                        SummaryMetric(
+                            title = "Players",
+                            value = "${batting.size}",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
+            item { StatisticsSectionHeading("Team results") }
             if (teamStats.isEmpty()) {
                 item { Text("Complete matches to see team statistics.") }
             } else {
                 items(teamStats, key = TeamStatistic::name) { stat ->
                     Card(Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(stat.name, style = MaterialTheme.typography.titleSmall)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(stat.name, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    "${"%.0f".format(Locale.US, stat.winPercentage)}% wins",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                            HorizontalDivider()
                             Text(
-                                "${stat.played} played  •  ${stat.wins} won  •  " +
-                                    "${stat.losses} lost  •  ${stat.ties} tied  •  " +
-                                    "${"%.0f".format(Locale.US, stat.winPercentage)}%"
+                                "${stat.played} played  ·  ${stat.wins} won  ·  " +
+                                    "${stat.losses} lost  ·  ${stat.ties} tied",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
             }
-            item { Text("Most runs", style = MaterialTheme.typography.titleLarge) }
-            items(batting.entries.sortedByDescending { it.value.runs }.take(10), key = { it.key }) {
-                Text("${it.key} — ${it.value.runs} runs (${it.value.balls} balls)")
+            item { StatisticsSectionHeading("Most runs", "Career totals across saved matches") }
+            if (runLeaders.isEmpty()) {
+                item { EmptyStatHint("Record batting deliveries to build player totals.") }
+            } else {
+                items(runLeaders, key = { "runs-${it.key}" }) {
+                    RankedStatRow(
+                        rank = runLeaders.indexOf(it) + 1,
+                        name = it.key,
+                        value = "${it.value.runs} runs",
+                        detail = "${it.value.balls} balls  ·  SR ${
+                            "%.1f".format(
+                                Locale.US,
+                                if (it.value.balls == 0) 0.0 else it.value.runs * 100.0 / it.value.balls
+                            )
+                        }"
+                    )
+                }
             }
-            item { Text("Highest individual score", style = MaterialTheme.typography.titleLarge) }
-            items(
-                batting.entries.sortedByDescending { it.value.highest }.take(10),
-                key = { "high-${it.key}" }
+            item { StatisticsSectionHeading("Highest individual score") }
+            if (highestScores.isEmpty()) {
+                item { EmptyStatHint("No individual scores recorded yet.") }
+            } else {
+                items(highestScores, key = { "high-${it.key}" }) {
+                    RankedStatRow(
+                        rank = highestScores.indexOf(it) + 1,
+                        name = it.key,
+                        value = "${it.value.highest}",
+                        detail = "Highest score"
+                    )
+                }
+            }
+            item { StatisticsSectionHeading("Most wickets") }
+            if (wicketLeaders.isEmpty()) {
+                item { EmptyStatHint("Wicket totals appear after bowling deliveries.") }
+            } else {
+                items(wicketLeaders, key = { "wickets-${it.key}" }) {
+                    RankedStatRow(
+                        rank = wicketLeaders.indexOf(it) + 1,
+                        name = it.key,
+                        value = "${it.value.wickets} wickets",
+                        detail = "Career total"
+                    )
+                }
+            }
+            item {
+                StatisticsSectionHeading(
+                    "Best economy",
+                    "Minimum 6 legal balls bowled"
+                )
+            }
+            if (economyLeaders.isEmpty()) {
+                item { EmptyStatHint("Bowl at least 6 legal balls to see economy rankings.") }
+            } else {
+                items(economyLeaders, key = { "econ-${it.key}" }) {
+                    RankedStatRow(
+                        rank = economyLeaders.indexOf(it) + 1,
+                        name = it.key,
+                        value = "%.2f".format(Locale.US, it.value.economy),
+                        detail = "${it.value.wickets} wickets  ·  ${it.value.balls} balls"
+                    )
+                }
+            }
+            item { StatisticsSectionHeading("Most sixes") }
+            if (sixLeaders.isEmpty()) {
+                item { EmptyStatHint("No sixes recorded yet.") }
+            } else {
+                items(sixLeaders, key = { "six-${it.key}" }) {
+                    RankedStatRow(
+                        rank = sixLeaders.indexOf(it) + 1,
+                        name = it.key,
+                        value = "${it.value.sixes}",
+                        detail = "Career sixes"
+                    )
+                }
+            }
+            item { StatisticsSectionHeading("Most fours") }
+            if (fourLeaders.isEmpty()) {
+                item { EmptyStatHint("No fours recorded yet.") }
+            } else {
+                items(fourLeaders, key = { "four-${it.key}" }) {
+                    RankedStatRow(
+                        rank = fourLeaders.indexOf(it) + 1,
+                        name = it.key,
+                        value = "${it.value.fours}",
+                        detail = "Career boundaries"
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryMetric(title: String, value: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
+        Column(
+            Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                title,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                value,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatisticsSectionHeading(title: String, subtitle: String? = null) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HorizontalDivider()
+        Text(title, style = MaterialTheme.typography.titleLarge)
+        subtitle?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun EmptyStatHint(message: String) {
+    Text(
+        message,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun RankedStatRow(rank: Int, name: String, value: String, detail: String) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Row(
+            Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center
             ) {
-                Text("${it.key} — ${it.value.highest}")
+                Text(
+                    "$rank",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
             }
-            item { Text("Most wickets", style = MaterialTheme.typography.titleLarge) }
-            items(
-                bowling.entries.sortedByDescending { it.value.wickets }.take(10),
-                key = { it.key }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp)
             ) {
-                Text("${it.key} — ${it.value.wickets} wickets")
+                Text(name, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            item { Text("Best economy (minimum 6 balls)", style = MaterialTheme.typography.titleLarge) }
-            items(
-                bowling.entries
-                    .filter { it.value.balls >= 6 }
-                    .sortedBy { it.value.economy }
-                    .take(10),
-                key = { "econ-${it.key}" }
-            ) {
-                Text("${it.key} — ${"%.2f".format(Locale.US, it.value.economy)}")
-            }
-            item { Text("Most sixes", style = MaterialTheme.typography.titleLarge) }
-            items(batting.entries.sortedByDescending { it.value.sixes }.take(10), key = { "six-${it.key}" }) {
-                Text("${it.key} — ${it.value.sixes}")
-            }
-            item { Text("Most fours", style = MaterialTheme.typography.titleLarge) }
-            items(batting.entries.sortedByDescending { it.value.fours }.take(10), key = { "four-${it.key}" }) {
-                Text("${it.key} — ${it.value.fours}")
-            }
+            Text(
+                value,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }

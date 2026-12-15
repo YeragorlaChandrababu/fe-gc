@@ -203,6 +203,7 @@ fun GullyCricketApp() {
                     ?: return@composable
                 LiveScoringScreen(
                     viewModel = scoringViewModel,
+                    teamViewModel = hiltViewModel(),
                     matchId = matchId,
                     onBack = { navController.popBackStack() },
                     onScorecard = { matchId -> navController.navigate("scorecard/$matchId") }

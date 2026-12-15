@@ -171,9 +171,13 @@ fun CloudUnavailableScreen(title: String, onBack: () -> Unit) {
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Firebase is not configured in this build.")
             Text(
-                "Offline matches remain available. Add app/google-services.json " +
+                "Firebase is not configured in this build.",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                "Offline scoring still works. Ask the build owner to add the " +
+                    "FIREBASE_GOOGLE_SERVICES_JSON GitHub Actions secret and create a new APK " +
                     "to enable accounts, sharing, and public scores."
             )
         }

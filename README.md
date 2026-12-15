@@ -65,15 +65,34 @@ The app is organized into domain, data, and presentation packages:
 
 ## Firebase setup
 
-Place the Firebase Android configuration at `app/google-services.json`; it is
-git-ignored and must not be committed. Enable Email/Password in Firebase
-Authentication. Google sign-in also requires enabling the Google provider,
-registering the app's signing certificate fingerprints, and downloading a
-configuration containing the web OAuth client ID.
-In GitHub Actions, add the complete JSON file contents as the
-`FIREBASE_GOOGLE_SERVICES_JSON` Actions secret if CI-built APKs should initialize
-Firebase; without it, CI still builds the offline app but Firebase sign-in and
-sync are unavailable in that APK.
+Create a Firebase project, register the Android app with package name
+`com.fegc.gullycricket`, and download its `google-services.json`. For a local
+build, place the file at `app/google-services.json`; it is git-ignored and must
+not be committed. Enable Email/Password in Firebase Authentication. Google
+sign-in additionally needs the Google provider, a web OAuth client, and the
+signing certificate fingerprints registered in Firebase.
+
+GitHub Actions builds include Firebase only when the repository has an Actions
+secret named `FIREBASE_GOOGLE_SERVICES_JSON` containing the complete JSON file
+contents. Add it under **Settings → Secrets and variables → Actions**, then
+rerun the Android workflow. The workflow logs whether Firebase was included;
+the artifact is named `gully-cricket-debug-apk-firebase` when configured or
+`gully-cricket-debug-apk-offline` otherwise. Without the secret it still builds
+an offline-only APK and displays a warning.
+An installed APK that reports Firebase unavailable was built without that
+configuration; download the `-firebase` artifact after adding the secret.
+
+All users install the same app configuration and connect to the same Firebase
+project; each person creates their own account, which gives them a separate user
+ID. The Android JSON is client configuration, not a Firebase service-account
+key. Never put a service-account key in the app or the Actions secret. For
+Google sign-in, ensure the certificate used to sign the distributed APK is
+registered; CI's debug signing key is not a suitable stable release key.
+
+An Actions APK can be sideloaded for testing. For wider distribution, sign a
+release build with a stable release keystore, register that certificate with
+Firebase, and distribute through a trusted channel such as Google Play or a
+managed internal track.
 
 Create a Cloud Firestore database in Firebase Console, then publish the
 account-scoped, public-content, and match-sharing rules in `firestore.rules`:

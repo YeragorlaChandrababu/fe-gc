@@ -6,9 +6,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -16,6 +20,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -29,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fegc.gullycricket.domain.model.TeamProfile
@@ -86,7 +92,9 @@ fun TournamentsScreen(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(vertical = 12.dp)
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 12.dp)
                 ) {
                     items(tables, key = { it.tournament.id }) { table ->
                         TournamentCard(
@@ -142,32 +150,49 @@ private fun TournamentCard(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(table.tournament.name, style = MaterialTheme.typography.titleLarge)
-            Row(Modifier.fillMaxWidth()) {
-                Text("Team", modifier = Modifier.weight(2f))
-                Text("P", modifier = Modifier.weight(0.35f))
-                Text("W", modifier = Modifier.weight(0.35f))
-                Text("L", modifier = Modifier.weight(0.35f))
-                Text("T", modifier = Modifier.weight(0.35f))
-                Text("Pts", modifier = Modifier.weight(0.55f))
-                Text("NRR", modifier = Modifier.weight(0.75f))
-            }
+            Text("LEAGUE STANDINGS", style = MaterialTheme.typography.labelLarge)
+            HorizontalDivider()
             table.standings.forEachIndexed { index, standing ->
-                Row(Modifier.fillMaxWidth()) {
+                if (index > 0) HorizontalDivider()
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Text(
-                        "${index + 1}. ${standing.team.name}",
-                        modifier = Modifier.weight(2f)
+                        "${index + 1}",
+                        modifier = Modifier.width(32.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    Text("${standing.played}", modifier = Modifier.weight(0.35f))
-                    Text("${standing.won}", modifier = Modifier.weight(0.35f))
-                    Text("${standing.lost}", modifier = Modifier.weight(0.35f))
-                    Text("${standing.tied}", modifier = Modifier.weight(0.35f))
-                    Text("${standing.points}", modifier = Modifier.weight(0.55f))
-                    Text(
-                        "%.2f".format(Locale.US, standing.netRunRate),
-                        modifier = Modifier.weight(0.75f)
-                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(standing.team.name, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "${standing.played} P  ·  ${standing.won} W  ·  " +
+                                "${standing.lost} L  ·  ${standing.tied} T",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("PTS", style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            "${standing.points}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Column(
+                        Modifier
+                            .width(58.dp)
+                            .padding(start = 8.dp),
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text("NRR", style = MaterialTheme.typography.labelSmall)
+                        Text("%.2f".format(Locale.US, standing.netRunRate))
+                    }
                 }
             }
+            HorizontalDivider()
             Text(
                 "Points: win 2, tie 1. Link a saved-team match to this tournament " +
                     "to update the table.",
@@ -223,7 +248,11 @@ private fun CreateTournamentDialog(
         onDismissRequest = onDismiss,
         title = { Text("Create tournament") },
         text = {
-            Column {
+            Column(
+                Modifier
+                    .heightIn(max = 400.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },

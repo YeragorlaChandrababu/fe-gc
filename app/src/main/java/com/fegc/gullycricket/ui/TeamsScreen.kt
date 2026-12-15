@@ -1,14 +1,19 @@
 package com.fegc.gullycricket.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -16,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -29,6 +35,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -46,6 +55,16 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     var showCreateTeam by remember { mutableStateOf(false) }
     var addingPlayerTo by remember { mutableStateOf<TeamProfile?>(null) }
     var playerToRemove by remember { mutableStateOf<PlayerProfile?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
+    val visibleTeams = teams.filter { team ->
+        searchQuery.isBlank() ||
+            team.name.contains(searchQuery, ignoreCase = true) ||
+            team.location.contains(searchQuery, ignoreCase = true) ||
+            team.players.any { player ->
+                player.name.contains(searchQuery, ignoreCase = true) ||
+                    player.nickname.contains(searchQuery, ignoreCase = true)
+            }
+    }
 
     Scaffold(
         topBar = {
@@ -69,14 +88,27 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                     Text(it, color = MaterialTheme.colorScheme.error)
                 }
             }
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Search teams or players") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
             if (teams.isEmpty()) {
-                Text("Create a team, then add its players.", modifier = Modifier.padding(16.dp))
+                Text(
+                    "Create a team, then add its players.",
+                    modifier = Modifier.padding(16.dp)
+                )
+            } else if (visibleTeams.isEmpty()) {
+                Text("No teams or players match that search.", modifier = Modifier.padding(16.dp))
             } else {
                 LazyColumn(
+                    modifier = Modifier.weight(1f),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(teams, key = TeamProfile::id) { team ->
+                    items(visibleTeams, key = TeamProfile::id) { team ->
                         TeamCard(
                             team = team,
                             onAddPlayer = { addingPlayerTo = team },
@@ -129,6 +161,12 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     }
 }
 
+private fun parseTeamColor(hex: String): Color? {
+    if (!Regex("^#[0-9A-Fa-f]{6}$").matches(hex)) return null
+    val rgb = hex.substring(1).toLongOrNull(16) ?: return null
+    return Color((0xFF000000L or rgb).toInt())
+}
+
 @Composable
 private fun TeamCard(
     team: TeamProfile,
@@ -137,26 +175,52 @@ private fun TeamCard(
     onSetCaptain: (String, String) -> Unit,
     onSetViceCaptain: (String, String) -> Unit
 ) {
+    val teamColor = parseTeamColor(team.colorHex) ?: MaterialTheme.colorScheme.primary
     Card(Modifier.fillMaxWidth()) {
         Column(
             Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(team.name, style = MaterialTheme.typography.titleLarge)
-            Text(
-                listOfNotNull(team.location.takeIf { it.isNotBlank() }, team.colorHex)
-                    .joinToString(" • ")
-            )
-            Text("Players: ${team.players.size}")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(teamColor)
+                )
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp)
+                ) {
+                    Text(team.name, style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        listOfNotNull(
+                            team.location.takeIf { it.isNotBlank() },
+                            team.colorHex.uppercase()
+                        ).joinToString(" • "),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+                Text("${team.players.size} players", style = MaterialTheme.typography.labelLarge)
+            }
+            HorizontalDivider()
             Text(
                 "Captain: ${team.players.firstOrNull { it.id == team.captainId }?.name ?: "Not set"}"
             )
             Text(
                 "Vice-captain: ${team.players.firstOrNull { it.id == team.viceCaptainId }?.name ?: "Not set"}"
             )
-            team.players.forEach { player ->
-                Column(Modifier.fillMaxWidth()) {
-                    Column {
+            Text("SQUAD", style = MaterialTheme.typography.labelLarge)
+            if (team.players.isEmpty()) {
+                Text(
+                    "No players yet. Add the squad to use saved-player selection in match setup.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                team.players.forEachIndexed { index, player ->
+                    if (index > 0) HorizontalDivider()
+                    Column(Modifier.fillMaxWidth()) {
                         Text(
                             player.nickname.takeIf { it.isNotBlank() }?.let {
                                 "${player.name} ($it)"
@@ -173,17 +237,31 @@ private fun TeamCard(
                         )
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { onSetCaptain(team.id, player.id) }) {
-                            Text("Captain")
+                        TextButton(
+                            onClick = { onSetCaptain(team.id, player.id) },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text(if (team.captainId == player.id) "Captain ✓" else "Set captain")
                         }
-                        TextButton(onClick = { onSetViceCaptain(team.id, player.id) }) {
-                            Text("Vice")
+                        TextButton(
+                            onClick = { onSetViceCaptain(team.id, player.id) },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text(if (team.viceCaptainId == player.id) "Vice ✓" else "Set vice")
                         }
-                        TextButton(onClick = { onRemovePlayer(player) }) { Text("Remove") }
+                        TextButton(
+                            onClick = { onRemovePlayer(player) },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("Remove")
+                        }
                     }
                 }
             }
-            OutlinedButton(onClick = onAddPlayer, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = onAddPlayer,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
                 Text("Add player")
             }
         }
@@ -198,6 +276,7 @@ private fun CreateTeamDialog(
     var name by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var color by remember { mutableStateOf("#2E7D32") }
+    val validColor = Regex("^#[0-9A-Fa-f]{6}$").matches(color.trim())
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Create team") },
@@ -209,12 +288,24 @@ private fun CreateTeamDialog(
                 OutlinedTextField(name, { name = it }, label = { Text("Team name") }, singleLine = true)
                 OutlinedTextField(location, { location = it }, label = { Text("Location") }, singleLine = true)
                 OutlinedTextField(color, { color = it }, label = { Text("Team color (#RRGGBB)") }, singleLine = true)
+                if (name.trim().length > 40) {
+                    Text(
+                        "Team names can be at most 40 characters.",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                if (!validColor) {
+                    Text(
+                        "Enter a six-digit hex color, such as #2E7D32.",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
-                onClick = { onCreate(NewTeam(name, location, color)) },
-                enabled = name.isNotBlank()
+                onClick = { onCreate(NewTeam(name.trim(), location.trim(), color.trim())) },
+                enabled = name.isNotBlank() && name.trim().length <= 40 && validColor
             ) { Text("Create") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
@@ -244,6 +335,12 @@ private fun AddPlayerDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 OutlinedTextField(name, { name = it }, label = { Text("Player name") }, singleLine = true)
+                if (name.trim().length > 40) {
+                    Text(
+                        "Player names can be at most 40 characters.",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
                 OutlinedTextField(nickname, { nickname = it }, label = { Text("Nickname") }, singleLine = true)
                 OutlinedTextField(
                     jersey,
@@ -277,17 +374,17 @@ private fun AddPlayerDialog(
                         onAdd(
                             NewPlayer(
                                 teamId = team.id,
-                                name = name,
-                                nickname = nickname,
+                                name = name.trim(),
+                                nickname = nickname.trim(),
                                 jerseyNumber = jerseyNumber,
-                                battingStyle = batting,
-                                bowlingStyle = bowling,
+                                battingStyle = batting.trim(),
+                                bowlingStyle = bowling.trim(),
                                 role = role
                             )
                         )
                     }
                 },
-                enabled = name.isNotBlank()
+                enabled = name.isNotBlank() && name.trim().length <= 40
             ) { Text("Add") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }

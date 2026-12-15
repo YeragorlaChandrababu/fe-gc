@@ -33,11 +33,17 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Configure Firebase
+        id: firebase-config
         env:
           FIREBASE_CONFIG: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
         run: |
           if [ -n "$FIREBASE_CONFIG" ]; then
             printf '%s' "$FIREBASE_CONFIG" > app/google-services.json
+            echo "mode=firebase" >> "$GITHUB_OUTPUT"
+            echo "Firebase configuration included in this APK."
+          else
+            echo "mode=offline" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Firebase not configured::This APK will support offline scoring only. Add the FIREBASE_GOOGLE_SERVICES_JSON Actions secret to enable account, sharing, and public-content features."
           fi
 
       - name: Build and test
@@ -46,7 +52,7 @@ jobs:
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: gully-cricket-debug-apk
+          name: gully-cricket-debug-apk-${{ steps.firebase-config.outputs.mode }}
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14

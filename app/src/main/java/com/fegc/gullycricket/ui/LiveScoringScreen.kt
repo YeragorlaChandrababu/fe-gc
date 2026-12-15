@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +26,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -52,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fegc.gullycricket.domain.model.MatchSession
 import com.fegc.gullycricket.domain.model.MatchStatus
+import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.scoring.BallOutcome
 import com.fegc.gullycricket.domain.scoring.BattingEnd
 import com.fegc.gullycricket.domain.scoring.Delivery
@@ -68,12 +72,14 @@ import kotlin.math.roundToInt
 @Composable
 fun LiveScoringScreen(
     viewModel: ScoringViewModel,
+    teamViewModel: TeamViewModel,
     matchId: String,
     onBack: () -> Unit,
     onScorecard: (String) -> Unit
 ) {
     LaunchedEffect(matchId) { viewModel.selectMatch(matchId) }
     val match by viewModel.selectedMatch.collectAsStateWithLifecycle()
+    val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     var dismissalDialog by remember(matchId) { mutableStateOf(false) }
@@ -103,8 +109,20 @@ fun LiveScoringScreen(
             }
         } else {
             val current = requireNotNull(match)
+            val chasingTeamId = if (current.secondBattingTeam == current.homeTeam) {
+                current.homeTeamId
+            } else {
+                current.awayTeamId
+            }
+            val firstBattingTeamId = if (current.firstBattingTeam == current.homeTeam) {
+                current.homeTeamId
+            } else {
+                current.awayTeamId
+            }
             ScoringContent(
                 match = current,
+                chaseBatters = teams.firstOrNull { it.id == chasingTeamId }?.players.orEmpty(),
+                chaseBowlers = teams.firstOrNull { it.id == firstBattingTeamId }?.players.orEmpty(),
                 error = error,
                 isBusy = isBusy,
                 onClearError = viewModel::clearError,
@@ -133,6 +151,8 @@ fun LiveScoringScreen(
 @Composable
 private fun ScoringContent(
     match: MatchSession,
+    chaseBatters: List<PlayerProfile>,
+    chaseBowlers: List<PlayerProfile>,
     error: String?,
     isBusy: Boolean,
     onClearError: () -> Unit,
@@ -157,8 +177,6 @@ private fun ScoringContent(
     var chaseStriker by remember(match.id) { mutableStateOf("") }
     var chaseNonStriker by remember(match.id) { mutableStateOf("") }
     var chaseBowler by remember(match.id) { mutableStateOf("") }
-    val duplicateChaseBatters = chaseStriker.isNotBlank() &&
-        chaseStriker.trim().equals(chaseNonStriker.trim(), ignoreCase = true)
 
     Column(
         modifier = modifier
@@ -171,60 +189,40 @@ private fun ScoringContent(
             "${match.homeTeam} vs ${match.awayTeam}",
             style = MaterialTheme.typography.titleLarge
         )
-        ScoreSummary(match, state)
-
-        if (match.status == com.fegc.gullycricket.domain.model.MatchStatus.AWAITING_SECOND_INNINGS) {
-            Text(
-                "${match.firstBattingTeam} finished on " +
-                    "${match.firstInnings.runs}/${match.firstInnings.wickets}. " +
-                    "${match.secondBattingTeam} need ${match.target} to win.",
-                style = MaterialTheme.typography.titleMedium
-            )
-            OutlinedTextField(
-                value = chaseStriker,
-                onValueChange = { chaseStriker = it },
-                label = { Text("Chase opening striker") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = chaseNonStriker,
-                onValueChange = { chaseNonStriker = it },
-                label = { Text("Chase opening non-striker") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = chaseBowler,
-                onValueChange = { chaseBowler = it },
-                label = { Text("Opening bowler") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (duplicateChaseBatters) {
-                Text(
-                    "Choose two different opening batters.",
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-            Button(
-                onClick = {
+        if (match.status == MatchStatus.AWAITING_SECOND_INNINGS) {
+            SecondInningsStartCard(
+                match = match,
+                batters = chaseBatters,
+                bowlers = chaseBowlers,
+                striker = chaseStriker,
+                nonStriker = chaseNonStriker,
+                bowler = chaseBowler,
+                error = error,
+                isBusy = isBusy,
+                onStrikerChange = {
+                    chaseStriker = it
+                    onClearError()
+                },
+                onNonStrikerChange = {
+                    chaseNonStriker = it
+                    onClearError()
+                },
+                onBowlerChange = {
+                    chaseBowler = it
+                    onClearError()
+                },
+                onStart = {
                     onStartSecondInnings(
                         chaseStriker.trim(),
                         chaseNonStriker.trim(),
                         chaseBowler.trim()
                     )
-                },
-                enabled = !isBusy &&
-                    chaseStriker.isNotBlank() &&
-                    chaseNonStriker.isNotBlank() &&
-                    chaseBowler.isNotBlank() &&
-                    !duplicateChaseBatters,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Start chase")
-            }
-        } else if (state.completed) {
+                }
+            )
+        }
+        ScoreSummary(match, state)
+
+        if (match.status != MatchStatus.AWAITING_SECOND_INNINGS && state.completed) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text(
@@ -234,7 +232,7 @@ private fun ScoringContent(
                     match.target?.let { Text("Target: $it") }
                 }
             }
-        } else {
+        } else if (match.status != MatchStatus.AWAITING_SECOND_INNINGS) {
             if (state.freeHit) {
                 Text(
                     "FREE HIT",
@@ -256,7 +254,7 @@ private fun ScoringContent(
                         nextStriker = ""
                     },
                     enabled = !isBusy && nextStriker.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 ) {
                     Text("Add striker")
                 }
@@ -277,7 +275,7 @@ private fun ScoringContent(
                         nextNonStriker = ""
                     },
                     enabled = !isBusy && nextNonStriker.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 ) {
                     Text("Add non-striker")
                 }
@@ -298,13 +296,14 @@ private fun ScoringContent(
                         nextBowler = ""
                     },
                     enabled = !isBusy && nextBowler.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 ) {
                     Text("Set bowler")
                 }
             }
 
-            Text("Runs off the bat", style = MaterialTheme.typography.titleMedium)
+            HorizontalDivider()
+            Text("RUNS OFF BAT", style = MaterialTheme.typography.titleMedium)
             listOf(0, 1, 2, 3, 4, 5, 6).chunked(4).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { runs ->
@@ -312,7 +311,7 @@ private fun ScoringContent(
                             onClick = {
                                 onAction(InningsAction.Ball(Delivery(runsOffBat = runs)))
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             enabled = canScore
                         ) {
                             Text(if (runs == 0) "Dot" else runs.toString())
@@ -321,13 +320,14 @@ private fun ScoringContent(
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Text("Extras", style = MaterialTheme.typography.titleMedium)
+            HorizontalDivider()
+            Text("EXTRAS", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = {
                         onAction(InningsAction.Ball(Delivery(extraType = ExtraType.WIDE)))
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     enabled = canScore
                 ) { Text("Wide") }
                 OutlinedButton(
@@ -338,7 +338,7 @@ private fun ScoringContent(
                             )
                         )
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     enabled = canScore
                 ) { Text("Bye") }
                 OutlinedButton(
@@ -349,11 +349,11 @@ private fun ScoringContent(
                             )
                         )
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     enabled = canScore
                 ) { Text("Leg bye") }
             }
-            Text("No-ball (runs off bat)", style = MaterialTheme.typography.titleSmall)
+            Text("NO-BALL (RUNS OFF BAT)", style = MaterialTheme.typography.titleSmall)
             listOf(0, 1, 2, 3, 4, 5, 6).chunked(4).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { runs ->
@@ -368,7 +368,7 @@ private fun ScoringContent(
                                     )
                                 )
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             enabled = canScore
                         ) {
                             Text("Nb +$runs")
@@ -380,12 +380,12 @@ private fun ScoringContent(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = onShowDismissal,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     enabled = canScore
                 ) { Text("Wicket") }
                 OutlinedButton(
                     onClick = onUndo,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     enabled = !isBusy
                 ) {
                     Text("Undo")
@@ -393,12 +393,156 @@ private fun ScoringContent(
             }
         }
 
-        error?.let {
-            TextButton(onClick = onClearError) {
-                Text(it, color = MaterialTheme.colorScheme.error)
+        if (match.status != MatchStatus.AWAITING_SECOND_INNINGS) {
+            error?.let {
+                TextButton(onClick = onClearError) {
+                    Text(it, color = MaterialTheme.colorScheme.error)
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun SecondInningsStartCard(
+    match: MatchSession,
+    batters: List<PlayerProfile>,
+    bowlers: List<PlayerProfile>,
+    striker: String,
+    nonStriker: String,
+    bowler: String,
+    error: String?,
+    isBusy: Boolean,
+    onStrikerChange: (String) -> Unit,
+    onNonStrikerChange: (String) -> Unit,
+    onBowlerChange: (String) -> Unit,
+    onStart: () -> Unit
+) {
+    val duplicateBatters = striker.isNotBlank() &&
+        striker.trim().equals(nonStriker.trim(), ignoreCase = true)
+    val canStart = !isBusy &&
+        striker.isNotBlank() &&
+        nonStriker.isNotBlank() &&
+        bowler.isNotBlank() &&
+        !duplicateBatters
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("CHASE SETUP", style = MaterialTheme.typography.labelLarge)
+            Text(
+                "${match.firstBattingTeam} finished on " +
+                    "${match.firstInnings.runs}/${match.firstInnings.wickets}",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                match.target?.let { "${match.secondBattingTeam} need $it to win" }
+                    ?: "Chase target is unavailable",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleSmall
+            )
+            HorizontalDivider()
+
+            ChaseRosterChips(
+                title = "Choose from ${match.secondBattingTeam}",
+                players = batters,
+                selectedPlayer = striker,
+                excludedPlayer = nonStriker,
+                onSelect = onStrikerChange
+            )
+            OutlinedTextField(
+                value = striker,
+                onValueChange = onStrikerChange,
+                label = { Text("Opening striker") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            ChaseRosterChips(
+                title = "Choose non-striker",
+                players = batters,
+                selectedPlayer = nonStriker,
+                excludedPlayer = striker,
+                onSelect = onNonStrikerChange
+            )
+            OutlinedTextField(
+                value = nonStriker,
+                onValueChange = onNonStrikerChange,
+                label = { Text("Opening non-striker") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            ChaseRosterChips(
+                title = "Choose an opening bowler",
+                players = bowlers,
+                selectedPlayer = bowler,
+                excludedPlayer = null,
+                onSelect = onBowlerChange
+            )
+            OutlinedTextField(
+                value = bowler,
+                onValueChange = onBowlerChange,
+                label = { Text("Opening bowler") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (duplicateBatters) {
+                Text(
+                    "Select two different opening batters.",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+            error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
+            Button(
+                onClick = onStart,
+                enabled = canStart && match.target != null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+            ) {
+                Text(if (isBusy) "Starting chase…" else "Start chase")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChaseRosterChips(
+    title: String,
+    players: List<PlayerProfile>,
+    selectedPlayer: String,
+    excludedPlayer: String?,
+    onSelect: (String) -> Unit
+) {
+    if (players.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.labelMedium)
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            players.forEach { player ->
+                val isExcluded = excludedPlayer?.equals(player.name, ignoreCase = true) == true
+                FilterChip(
+                    selected = selectedPlayer.equals(player.name, ignoreCase = true),
+                    enabled = !isExcluded,
+                    onClick = { onSelect(player.name) },
+                    label = {
+                        Text(
+                            player.jerseyNumber?.let { "#$it ${player.name}" } ?: player.name
+                        )
+                    }
+                )
+            }
+        }
     }
 }
 
