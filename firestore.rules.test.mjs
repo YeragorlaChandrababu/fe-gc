@@ -614,6 +614,12 @@ describe("atomic local team publishing", () => {
     });
     await assertSucceeds(batch.commit());
     await assertSucceeds(getDoc(doc(db, "teams/local-team-1/players/player-1")));
+    await assertFails(setDoc(doc(db, "teams/local-team-1"), {
+      id: "local-team-1", ownerId: "publisher-a", name: "Replacement XI",
+      location: "Bengaluru", colorHex: "#2E7D32",
+      captainId: null, viceCaptainId: null,
+      logoUrl: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
   });
 
   it("does not allow a publisher to overwrite a team owned by another account", async () => {

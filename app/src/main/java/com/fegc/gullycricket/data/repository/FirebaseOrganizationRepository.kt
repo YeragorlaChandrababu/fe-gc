@@ -117,10 +117,6 @@ class FirebaseOrganizationRepository @Inject constructor(
             "The team contains duplicate player IDs"
         }
         val teamReference = firestore.collection(TEAMS).document(team.id)
-        val existing = teamReference.get().await()
-        require(!existing.exists()) {
-            "This team ID already exists in the cloud. It was not overwritten."
-        }
         val batch = firestore.batch()
         batch.set(teamReference, mapOf(
             "id" to team.id, "ownerId" to uid, "name" to team.name.trim(),
@@ -239,9 +235,6 @@ class FirebaseOrganizationRepository @Inject constructor(
         }
         require(teams.size <= 450) { "Too many teams to publish in one operation" }
         val tournamentReference = firestore.collection(TOURNAMENTS).document(tournament.id)
-        require(!tournamentReference.get().await().exists()) {
-            "This tournament ID already exists in the cloud. It was not overwritten."
-        }
         val teamSnapshots = teams.map { team ->
             val snapshot = firestore.collection(TEAMS).document(team.id).get().await()
             require(snapshot.exists()) { "Publish team ${team.name} before publishing this tournament" }

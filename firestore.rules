@@ -149,6 +149,7 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 40
         && request.resource.data.colorHex.matches("^#[0-9A-Fa-f]{6}$")
         && request.resource.data.createdAt == request.time
+        && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         && request.resource.data.keys().hasOnly([
           "id", "ownerId", "name", "location", "colorHex", "captainId", "viceCaptainId", "logoUrl", "createdAt", "updatedAt"
@@ -315,6 +316,7 @@ service cloud.firestore {
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 60
+        && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         && request.resource.data.keys().hasOnly([
           "id", "ownerId", "name", "isPublic", "status", "logoUrl", "createdAt", "updatedAt"
