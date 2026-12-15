@@ -11,6 +11,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -32,19 +33,22 @@ fun PublicContentScreen(
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = rememberAppSnackbarHostState()
+    ShowAppErrorSnackbar(state.error, snackbarHostState, viewModel::clearError)
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Public scores & tournaments") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                navigationIcon = { BackIconButton(onBack) },
                 actions = {
-                    TextButton(
-                        onClick = viewModel::refresh,
-                        enabled = !state.isBusy
-                    ) {
-                        Text(if (state.isBusy) "Loading…" else "Refresh")
-                    }
+                    Text(
+                        "LIVE",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.padding(end = 16.dp)
+                    )
                 }
             )
         }
@@ -56,13 +60,6 @@ fun PublicContentScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            state.error?.let { message ->
-                item {
-                    TextButton(onClick = viewModel::clearError) {
-                        Text(message, color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
             item {
                 Text(
                     "Matches shared with you",
@@ -160,7 +157,7 @@ fun CloudUnavailableScreen(title: String, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text(title) },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }
+                navigationIcon = { BackIconButton(onBack) }
             )
         }
     ) { padding ->
@@ -176,8 +173,8 @@ fun CloudUnavailableScreen(title: String, onBack: () -> Unit) {
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                "Offline scoring still works. Ask the build owner to add the " +
-                    "FIREBASE_GOOGLE_SERVICES_JSON GitHub Actions secret and create a new APK " +
+                "Ask the build owner to add the FIREBASE_GOOGLE_SERVICES_JSON GitHub Actions " +
+                    "secret and create a new APK " +
                     "to enable accounts, sharing, and public scores."
             )
         }

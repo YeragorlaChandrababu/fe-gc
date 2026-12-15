@@ -26,12 +26,18 @@ import com.fegc.gullycricket.domain.scoring.InningsRules
 import com.fegc.gullycricket.domain.scoring.InningsState
 import com.fegc.gullycricket.domain.scoring.replayActions
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
 import javax.inject.Inject
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
@@ -117,23 +123,18 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         }
     }
 
-    override suspend fun observePublicMatches(): List<PublicMatch> =
-        firestore.collection(PUBLIC_MATCHES)
-            .whereEqualTo("isPublic", true)
-            .get()
-            .await()
-            .documents
-            .map { it.toPublicMatch() }
+    override fun observePublicMatches(): Flow<List<PublicMatch>> =
+        observeMatches(
+            firestore.collection(PUBLIC_MATCHES).whereEqualTo("isPublic", true)
+        )
 
-    override suspend fun observeSharedMatches(): List<PublicMatch> {
-        val userId = firebaseAuth.currentUser?.uid ?: return emptyList()
-        return firestore.collection(SHARED_MATCHES)
-            .document(userId)
-            .collection(MATCHES)
-            .get()
-            .await()
-            .documents
-            .map(DocumentSnapshot::toPublicMatch)
+    override fun observeSharedMatches(userId: String): Flow<List<PublicMatch>> {
+        if (userId.isBlank()) return flowOf(emptyList())
+        return observeMatches(
+            firestore.collection(SHARED_MATCHES)
+                .document(userId)
+                .collection(MATCHES)
+        )
     }
 
     override suspend fun observeSharedMatchRecipients(): Map<String, List<String>> {
@@ -216,30 +217,41 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         batch.commit().await()
     }
 
-    override suspend fun updateSharedMatch(matchId: String) {
-        val ownerId = requireNotNull(firebaseAuth.currentUser?.uid) {
-            "Sign in before updating shared scores"
-        }
-        val summary = localMatchSummary(matchId, ownerId)
+    override suspend fun updateLiveMatch(matchId: String) {
+        val ownerId = firebaseAuth.currentUser?.uid ?: return
+        val publicDocument = firestore.collection(PUBLIC_MATCHES).document(matchId)
+        val publicSnapshot = publicDocument.get().await()
+        if (publicSnapshot.exists() && publicSnapshot.getString("ownerId") != ownerId) return
+        val isPublic = publicSnapshot.exists() &&
+            publicSnapshot.getBoolean("isPublic") == true
+
         val shares = firestore.collection(MATCH_SHARES).document(matchId).get().await()
-        require(shares.exists() && shares.getString("ownerId") == ownerId) {
-            "Only the match owner can update shared scores"
-        }
+        if (shares.exists() && shares.getString("ownerId") != ownerId) return
         val recipientIds = shares.stringList("recipientIds").orEmpty().distinct()
         require(recipientIds.size <= MAX_SHARED_USERS) {
             "A match cannot be shared with more than $MAX_SHARED_USERS users"
         }
-        val batch = firestore.batch()
-        recipientIds.forEach { recipientId ->
-            batch.set(
-                firestore.collection(SHARED_MATCHES)
-                    .document(recipientId)
-                    .collection(MATCHES)
-                    .document(matchId),
-                summary.toCloudDocument(isPublic = false)
-            )
+        if (!isPublic && recipientIds.isEmpty()) return
+
+        val summary = localMatchSummary(matchId, ownerId)
+        val updates = buildList<Pair<DocumentReference, Map<String, Any?>>> {
+            if (isPublic) {
+                add(publicDocument to summary.toCloudDocument(isPublic = true))
+            }
+            recipientIds.forEach { recipientId ->
+                add(
+                    firestore.collection(SHARED_MATCHES)
+                        .document(recipientId)
+                        .collection(MATCHES)
+                        .document(matchId) to summary.toCloudDocument(isPublic = false)
+                )
+            }
         }
-        batch.commit().await()
+        updates.chunked(MAX_BATCH_WRITES).forEach { updateChunk ->
+            val batch = firestore.batch()
+            updateChunk.forEach { (document, content) -> batch.set(document, content) }
+            batch.commit().await()
+        }
     }
 
     override suspend fun publishTournament(
@@ -326,6 +338,25 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
             actions = local.actions,
             checksum = local.cloudChecksum()
         ).toPublicMatch(ownerId, System.currentTimeMillis())
+    }
+
+    private fun observeMatches(query: Query): Flow<List<PublicMatch>> = callbackFlow {
+        val registration = query.addSnapshotListener { snapshot, error ->
+            when {
+                error != null -> close(error)
+                snapshot == null -> close(
+                    IllegalStateException("Firestore returned an empty match snapshot")
+                )
+                else -> {
+                    try {
+                        trySend(snapshot.documents.map(DocumentSnapshot::toPublicMatch))
+                    } catch (error: Exception) {
+                        close(error)
+                    }
+                }
+            }
+        }
+        awaitClose { registration.remove() }
     }
 
     private suspend fun syncOne(
@@ -424,6 +455,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         const val SHARED_MATCHES = "sharedMatches"
         const val MATCHES = "matches"
         const val MAX_SHARED_USERS = 500
+        const val MAX_BATCH_WRITES = 450
     }
 }
 

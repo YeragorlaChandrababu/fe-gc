@@ -14,16 +14,23 @@ import com.fegc.gullycricket.domain.usecase.PublishMatchUseCase
 import com.fegc.gullycricket.domain.usecase.PublishTournamentUseCase
 import com.fegc.gullycricket.domain.usecase.RevokeMatchAccessUseCase
 import com.fegc.gullycricket.domain.usecase.ShareMatchWithUserUseCase
-import com.fegc.gullycricket.domain.usecase.UpdateSharedMatchUseCase
+import com.fegc.gullycricket.domain.usecase.UpdateLiveMatchUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class PublicContentUiState(
     val accountId: String? = null,
@@ -36,6 +43,7 @@ data class PublicContentUiState(
 )
 
 @HiltViewModel
+@OptIn(ExperimentalCoroutinesApi::class)
 class PublicContentViewModel @Inject constructor(
     accountRepository: AccountRepository,
     private val loadPublicContent: LoadPublicContentUseCase,
@@ -43,15 +51,21 @@ class PublicContentViewModel @Inject constructor(
     private val unpublishMatch: MakeMatchPrivateUseCase,
     private val shareMatch: ShareMatchWithUserUseCase,
     private val revokeMatchAccess: RevokeMatchAccessUseCase,
-    private val updateSharedMatch: UpdateSharedMatchUseCase,
+    private val updateLiveMatch: UpdateLiveMatchUseCase,
     private val publishTournament: PublishTournamentUseCase,
     private val unpublishTournament: MakeTournamentPrivateUseCase
 ) : ViewModel() {
     private val _state = MutableStateFlow(PublicContentUiState())
     val state: StateFlow<PublicContentUiState> = _state
     private var hasObservedAccount = false
+    private val liveUpdateMutex = Mutex()
 
     init {
+        loadPublicContent.observePublicMatches()
+            .onEach { matches -> _state.update { it.copy(matches = matches) } }
+            .catch { error -> reportError("Could not receive live public scores", error) }
+            .launchIn(viewModelScope)
+
         accountRepository.observeAccount()
             .onEach { account ->
                 val changed = !hasObservedAccount || _state.value.accountId != account?.id
@@ -60,6 +74,16 @@ class PublicContentViewModel @Inject constructor(
                 if (changed) refresh()
             }
             .catch { error -> reportError("Could not observe account", error) }
+            .launchIn(viewModelScope)
+
+        accountRepository.observeAccount()
+            .map { account -> account?.id }
+            .distinctUntilChanged()
+            .flatMapLatest { userId ->
+                userId?.let(loadPublicContent::observeSharedMatches) ?: flowOf(emptyList())
+            }
+            .onEach { matches -> _state.update { it.copy(sharedMatches = matches) } }
+            .catch { error -> reportError("Could not receive live shared scores", error) }
             .launchIn(viewModelScope)
     }
 
@@ -71,9 +95,7 @@ class PublicContentViewModel @Inject constructor(
                 val content = loadPublicContent()
                 _state.update {
                     it.copy(
-                        matches = content.publicMatches,
                         tournaments = content.publicTournaments,
-                        sharedMatches = content.sharedMatches,
                         matchRecipients = content.matchRecipients
                     )
                 }
@@ -104,10 +126,6 @@ class PublicContentViewModel @Inject constructor(
         }
     }
 
-    fun updatePublishedMatch(matchId: String) {
-        perform("Could not update public score") { publishMatch(matchId) }
-    }
-
     fun shareMatchWithUser(matchId: String, userId: String) {
         perform("Could not share match") { shareMatch(matchId, userId) }
     }
@@ -116,8 +134,20 @@ class PublicContentViewModel @Inject constructor(
         perform("Could not revoke match access") { revokeMatchAccess(matchId, userId) }
     }
 
-    fun updateSharedMatch(matchId: String) {
-        perform("Could not update shared score") { updateSharedMatch(matchId) }
+    fun updateLiveScore(matchId: String) {
+        viewModelScope.launch {
+            try {
+                liveUpdateMutex.withLock { updateLiveMatch(matchId) }
+            } catch (error: Exception) {
+                Log.e(TAG, "Score saved but live viewers could not be updated", error)
+                _state.update {
+                    it.copy(
+                        error = "Score was saved, but connected viewers couldn't be updated. " +
+                            "Check your connection."
+                    )
+                }
+            }
+        }
     }
 
     fun updatePublishedTournament(table: TournamentTable) {
@@ -149,9 +179,7 @@ class PublicContentViewModel @Inject constructor(
                 val content = loadPublicContent()
                 _state.update {
                     it.copy(
-                        matches = content.publicMatches,
                         tournaments = content.publicTournaments,
-                        sharedMatches = content.sharedMatches,
                         matchRecipients = content.matchRecipients
                     )
                 }

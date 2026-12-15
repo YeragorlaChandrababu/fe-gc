@@ -90,7 +90,7 @@ fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
         topBar = {
             TopAppBar(
                 title = { Text("Statistics") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }
+                navigationIcon = { BackIconButton(onBack) }
             )
         }
     ) { padding ->

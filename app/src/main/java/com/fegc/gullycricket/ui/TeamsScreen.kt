@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -52,6 +53,8 @@ import com.fegc.gullycricket.domain.model.TeamProfile
 fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     val teams by viewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val snackbarHostState = rememberAppSnackbarHostState()
+    ShowAppErrorSnackbar(error, snackbarHostState, viewModel::clearError)
     var showCreateTeam by remember { mutableStateOf(false) }
     var addingPlayerTo by remember { mutableStateOf<TeamProfile?>(null) }
     var playerToRemove by remember { mutableStateOf<PlayerProfile?>(null) }
@@ -67,10 +70,11 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Teams & players") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                navigationIcon = { BackIconButton(onBack) },
                 actions = {
                     TextButton(onClick = { showCreateTeam = true }) { Text("New team") }
                 }
@@ -83,11 +87,6 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
-            error?.let {
-                TextButton(onClick = viewModel::clearError) {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                }
-            }
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },

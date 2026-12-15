@@ -75,33 +75,43 @@ class ScoringViewModel @Inject constructor(
         }
     }
 
-    fun record(matchId: String, action: InningsAction) {
+    fun record(
+        matchId: String,
+        action: InningsAction,
+        onRecorded: (() -> Unit)? = null
+    ) {
         if (_isBusy.value) return
         viewModelScope.launch {
             _isBusy.value = true
             clearError()
+            var recorded = false
             try {
                 recordAction(matchId, action)
+                recorded = true
             } catch (error: Exception) {
                 reportError("Could not record that action", error)
             } finally {
                 _isBusy.value = false
             }
+            if (recorded) onRecorded?.invoke()
         }
     }
 
-    fun undo(matchId: String) {
+    fun undo(matchId: String, onUndone: (() -> Unit)? = null) {
         if (_isBusy.value) return
         viewModelScope.launch {
             _isBusy.value = true
             clearError()
+            var undone = false
             try {
                 undoLastBall(matchId)
+                undone = true
             } catch (error: Exception) {
                 reportError("Could not undo the last ball", error)
             } finally {
                 _isBusy.value = false
             }
+            if (undone) onUndone?.invoke()
         }
     }
 
@@ -109,19 +119,23 @@ class ScoringViewModel @Inject constructor(
         matchId: String,
         striker: String,
         nonStriker: String,
-        openingBowler: String
+        openingBowler: String,
+        onStarted: (() -> Unit)? = null
     ) {
         if (_isBusy.value) return
         viewModelScope.launch {
             _isBusy.value = true
             clearError()
+            var started = false
             try {
                 startSecondInnings(matchId, striker, nonStriker, openingBowler)
+                started = true
             } catch (error: Exception) {
                 reportError("Could not start the second innings", error)
             } finally {
                 _isBusy.value = false
             }
+            if (started) onStarted?.invoke()
         }
     }
 

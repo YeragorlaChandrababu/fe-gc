@@ -32,6 +32,10 @@ class FirebaseAccountRepository @Inject constructor(
         firebaseAuth.createUserWithEmailAndPassword(email, password).await()
     }
 
+    override suspend fun sendPasswordResetEmail(email: String) {
+        firebaseAuth.sendPasswordResetEmail(email).await()
+    }
+
     override suspend fun signInWithGoogle(idToken: String) {
         val credential = GoogleAuthProvider.getCredential(idToken, null)
         firebaseAuth.signInWithCredential(credential).await()

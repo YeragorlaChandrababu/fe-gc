@@ -10,6 +10,8 @@ interface AccountRepository {
 
     suspend fun register(email: String, password: String)
 
+    suspend fun sendPasswordResetEmail(email: String)
+
     suspend fun signInWithGoogle(idToken: String)
 
     fun signOut()

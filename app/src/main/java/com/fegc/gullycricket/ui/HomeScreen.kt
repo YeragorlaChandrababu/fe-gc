@@ -22,6 +22,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -60,6 +61,12 @@ fun HomeScreen(
     val emptyPublicContentState = remember { MutableStateFlow(PublicContentUiState()) }
     val publicContentState = publicContentViewModel?.state ?: emptyPublicContentState
     val publicContent by publicContentState.collectAsStateWithLifecycle()
+    val snackbarHostState = rememberAppSnackbarHostState()
+    ShowAppErrorSnackbar(error, snackbarHostState, viewModel::clearError)
+    ShowAppErrorSnackbar(
+        publicContent.error,
+        snackbarHostState
+    ) { publicContentViewModel?.clearError() }
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
@@ -107,12 +114,11 @@ fun HomeScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Gully Cricket Pro") },
-                navigationIcon = {
-                    TextButton(onClick = onMenu) { Text("Menu") }
-                }
+                navigationIcon = { MenuIconButton(onMenu) }
             )
         }
     ) { padding ->
@@ -124,7 +130,7 @@ fun HomeScreen(
         ) {
             Spacer(Modifier.height(12.dp))
             Text(
-                "Offline scoring, ready for the next innings.",
+                "Live scores, team insights, and tournament updates.",
                 style = MaterialTheme.typography.bodyLarge
             )
             Spacer(Modifier.height(16.dp))
@@ -133,16 +139,6 @@ fun HomeScreen(
             }
             TextButton(onClick = onPublicContent, modifier = Modifier.fillMaxWidth()) {
                 Text("Public scores & tournament tables")
-            }
-            error?.let { message ->
-                TextButton(onClick = viewModel::clearError) {
-                    Text(message, color = MaterialTheme.colorScheme.error)
-                }
-            }
-            publicContent.error?.let { message ->
-                TextButton(onClick = { publicContentViewModel?.clearError() }) {
-                    Text(message, color = MaterialTheme.colorScheme.error)
-                }
             }
             HomeStatistics(matches)
             Spacer(Modifier.height(12.dp))
@@ -233,17 +229,11 @@ fun HomeScreen(
                             onTogglePublic = {
                                 publicContentViewModel?.toggleMatchVisibility(match.id)
                             },
-                            onUpdatePublic = {
-                                publicContentViewModel?.updatePublishedMatch(match.id)
-                            },
                             onShareWithUser = { userId ->
                                 publicContentViewModel?.shareMatchWithUser(match.id, userId)
                             },
                             onRevokeAccess = { userId ->
                                 publicContentViewModel?.revokeMatchAccess(match.id, userId)
-                            },
-                            onUpdateShared = {
-                                publicContentViewModel?.updateSharedMatch(match.id)
                             },
                             onOpenMatch = onOpenMatch,
                             onOpenScorecard = onOpenScorecard
@@ -330,10 +320,8 @@ private fun MatchCard(
     sharingEnabled: Boolean,
     sharedRecipients: List<String>,
     onTogglePublic: () -> Unit,
-    onUpdatePublic: () -> Unit,
     onShareWithUser: (String) -> Unit,
     onRevokeAccess: (String) -> Unit,
-    onUpdateShared: () -> Unit,
     onOpenMatch: (String) -> Unit,
     onOpenScorecard: (String) -> Unit
 ) {
@@ -376,6 +364,13 @@ private fun MatchCard(
                 MatchStatus.AWAITING_SECOND_INNINGS -> "First innings complete"
                 MatchStatus.COMPLETED -> "Match complete"
             })
+            if (isPublic || sharedRecipients.isNotEmpty()) {
+                Text(
+                    "Live score updates enabled",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
             Row {
                 TextButton(
                     onClick = {
@@ -400,33 +395,11 @@ private fun MatchCard(
                     }
                 }
                 Box {
-                    TextButton(onClick = { menuExpanded = true }) {
-                        Text("More")
-                    }
+                    MoreOptionsIconButton { menuExpanded = true }
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
-                        if (isPublic) {
-                            DropdownMenuItem(
-                                text = { Text("Update public score") },
-                                enabled = sharingEnabled,
-                                onClick = {
-                                    menuExpanded = false
-                                    onUpdatePublic()
-                                }
-                            )
-                        }
-                        if (sharedRecipients.isNotEmpty()) {
-                            DropdownMenuItem(
-                                text = { Text("Update shared score") },
-                                enabled = sharingEnabled,
-                                onClick = {
-                                    menuExpanded = false
-                                    onUpdateShared()
-                                }
-                            )
-                        }
                         DropdownMenuItem(
                             text = { Text("Manage access") },
                             enabled = sharingEnabled && isSignedIn,

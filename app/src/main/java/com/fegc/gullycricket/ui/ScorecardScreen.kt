@@ -16,6 +16,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -49,6 +50,8 @@ fun ScorecardScreen(
     val match by viewModel.selectedMatch.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var exportError by remember(matchId) { mutableStateOf<String?>(null) }
+    val snackbarHostState = rememberAppSnackbarHostState()
+    ShowAppErrorSnackbar(exportError, snackbarHostState) { exportError = null }
     val pdfLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { uri ->
@@ -68,10 +71,11 @@ fun ScorecardScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Scorecard") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                navigationIcon = { BackIconButton(onBack) },
                 actions = {
                     if (match?.id == matchId) {
                         Row {
@@ -125,13 +129,6 @@ fun ScorecardScreen(
             Text("Loading scorecard…", modifier = Modifier.padding(padding).padding(24.dp))
         } else {
             Column(Modifier.fillMaxSize().padding(padding)) {
-                exportError?.let { message ->
-                    Text(
-                        message,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                    )
-                }
                 ScorecardContent(
                     requireNotNull(match),
                     Modifier.weight(1f)

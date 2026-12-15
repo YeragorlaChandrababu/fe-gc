@@ -24,6 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -58,13 +59,20 @@ fun TournamentsScreen(
     }
     val publicContentState = publicContentViewModel?.state ?: emptyPublicContentState
     val publicContent by publicContentState.collectAsStateWithLifecycle()
+    val snackbarHostState = rememberAppSnackbarHostState()
+    ShowAppErrorSnackbar(error, snackbarHostState, viewModel::clearError)
+    ShowAppErrorSnackbar(
+        publicContent.error,
+        snackbarHostState
+    ) { publicContentViewModel?.clearError() }
     var showCreate by remember { mutableStateOf(false) }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Tournaments") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                navigationIcon = { BackIconButton(onBack) },
                 actions = {
                     TextButton(onClick = { showCreate = true }) { Text("New") }
                 }
@@ -77,16 +85,6 @@ fun TournamentsScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
-            error?.let {
-                TextButton(onClick = viewModel::clearError) {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                }
-            }
-            publicContent.error?.let {
-                TextButton(onClick = { publicContentViewModel?.clearError() }) {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                }
-            }
             if (tables.isEmpty()) {
                 Text("Create a tournament with at least two saved teams.")
             } else {

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.fegc.gullycricket.domain.model.Account
 import com.fegc.gullycricket.domain.usecase.ObserveAccountUseCase
 import com.fegc.gullycricket.domain.usecase.RegisterWithEmailUseCase
+import com.fegc.gullycricket.domain.usecase.SendPasswordResetEmailUseCase
 import com.fegc.gullycricket.domain.usecase.SignInWithGoogleUseCase
 import com.fegc.gullycricket.domain.usecase.SignInWithEmailUseCase
 import com.fegc.gullycricket.domain.usecase.SignOutUseCase
@@ -24,6 +25,7 @@ data class AccountUiState(
     val account: Account? = null,
     val isBusy: Boolean = false,
     val error: String? = null,
+    val notice: String? = null,
     val syncSummary: String? = null
 )
 
@@ -33,6 +35,7 @@ class AccountViewModel @Inject constructor(
     private val signInWithEmail: SignInWithEmailUseCase,
     private val signInWithGoogleUseCase: SignInWithGoogleUseCase,
     private val registerWithEmail: RegisterWithEmailUseCase,
+    private val sendPasswordResetEmail: SendPasswordResetEmailUseCase,
     private val signOutAccount: SignOutUseCase,
     private val syncMatchData: SyncMatchesUseCase
 ) : ViewModel() {
@@ -56,6 +59,23 @@ class AccountViewModel @Inject constructor(
         perform("Could not create account") { registerWithEmail(email, password) }
     }
 
+    fun sendPasswordReset(email: String) {
+        if (_state.value.isBusy) return
+        viewModelScope.launch {
+            _state.update { it.copy(isBusy = true, error = null, notice = null) }
+            try {
+                sendPasswordResetEmail(email)
+                _state.update {
+                    it.copy(notice = "Password reset email sent. Check your inbox.")
+                }
+            } catch (error: Exception) {
+                reportError("Could not send password reset email", error)
+            } finally {
+                _state.update { it.copy(isBusy = false) }
+            }
+        }
+    }
+
     fun signInWithGoogle(idToken: String) {
         if (_state.value.isBusy) return
         perform("Could not sign in with Google") { signInWithGoogleUseCase(idToken) }
@@ -67,7 +87,7 @@ class AccountViewModel @Inject constructor(
 
     fun signOut() {
         signOutAccount()
-        _state.update { it.copy(error = null, syncSummary = null) }
+        _state.update { it.copy(error = null, notice = null, syncSummary = null) }
     }
 
     fun syncMatches() {
@@ -77,7 +97,9 @@ class AccountViewModel @Inject constructor(
         }
         if (_state.value.isBusy) return
         viewModelScope.launch {
-            _state.update { it.copy(isBusy = true, error = null, syncSummary = null) }
+            _state.update {
+                it.copy(isBusy = true, error = null, notice = null, syncSummary = null)
+            }
             try {
                 val summary = syncMatchData()
                 _state.update {
@@ -99,9 +121,13 @@ class AccountViewModel @Inject constructor(
         _state.update { it.copy(error = null) }
     }
 
+    fun clearNotice() {
+        _state.update { it.copy(notice = null) }
+    }
+
     private fun perform(context: String, action: suspend () -> Unit) {
         viewModelScope.launch {
-            _state.update { it.copy(isBusy = true, error = null) }
+            _state.update { it.copy(isBusy = true, error = null, notice = null) }
             try {
                 action()
             } catch (error: Exception) {
@@ -115,7 +141,10 @@ class AccountViewModel @Inject constructor(
     private fun reportError(context: String, error: Throwable) {
         Log.e(TAG, context, error)
         _state.update {
-            it.copy(error = error.message?.takeIf(String::isNotBlank) ?: context)
+            it.copy(
+                error = error.message?.takeIf(String::isNotBlank) ?: context,
+                notice = null
+            )
         }
     }
 

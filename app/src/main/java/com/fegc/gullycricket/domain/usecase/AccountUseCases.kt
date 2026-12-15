@@ -33,6 +33,16 @@ class RegisterWithEmailUseCase @Inject constructor(
     }
 }
 
+class SendPasswordResetEmailUseCase @Inject constructor(
+    private val repository: AccountRepository
+) {
+    suspend operator fun invoke(email: String) {
+        require(email.isNotBlank()) { "Enter your email address" }
+        require(email.trim().contains('@')) { "Enter a valid email address" }
+        repository.sendPasswordResetEmail(email.trim())
+    }
+}
+
 class SignInWithGoogleUseCase @Inject constructor(
     private val repository: AccountRepository
 ) {

@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -35,7 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
 
@@ -43,6 +44,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbarHostState = rememberAppSnackbarHostState()
+    ShowAppErrorSnackbar(state.error, snackbarHostState, viewModel::clearError)
+    ShowAppSnackbar(state.notice, snackbarHostState, viewModel::clearNotice)
     val context = LocalContext.current
     val credentialManager = androidx.compose.runtime.remember(context) {
         CredentialManager.create(context)
@@ -53,10 +57,11 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
     var creatingAccount by remember { mutableStateOf(false) }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Account") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }
+                navigationIcon = { BackIconButton(onBack) }
             )
         }
     ) { padding ->
@@ -68,7 +73,7 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                "Signing in is optional. Local scoring remains available offline.",
+                "Sign in to share match scores and stay up to date across devices.",
                 style = MaterialTheme.typography.bodyLarge
             )
             if (state.account != null) {
@@ -113,11 +118,9 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                                 "Enable Google sign-in in Firebase and add its web OAuth client."
                             )
                             else -> {
-                                val option = GetGoogleIdOption.Builder()
-                                    .setFilterByAuthorizedAccounts(false)
-                                    .setServerClientId(context.getString(clientIdResource))
-                                    .setAutoSelectEnabled(false)
-                                    .build()
+                                val option = GetSignInWithGoogleOption.Builder(
+                                    context.getString(clientIdResource)
+                                ).build()
                                 val request = GetCredentialRequest.Builder()
                                     .addCredentialOption(option)
                                     .build()
@@ -144,7 +147,10 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                                     } catch (_: GetCredentialCancellationException) {
                                     } catch (_: NoCredentialException) {
                                         viewModel.showError(
-                                            "No Google account is available on this device."
+                                            "Google sign-in couldn't retrieve an account. Check " +
+                                                "that Google Play services is updated and your " +
+                                                "account is available to Google apps, then try " +
+                                                "again or use email and password."
                                         )
                                     } catch (error: Exception) {
                                         viewModel.showError(
@@ -179,6 +185,14 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                     enabled = !state.isBusy,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (!creatingAccount) {
+                    TextButton(
+                        onClick = { viewModel.sendPasswordReset(email) },
+                        enabled = !state.isBusy && email.trim().contains('@')
+                    ) {
+                        Text("Forgot password?")
+                    }
+                }
                 if (creatingAccount) {
                     Text(
                         "Use a valid email address and a password of at least 6 characters.",
@@ -214,9 +228,6 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                 }
             }
 
-            state.error?.let { message ->
-                Text(message, color = MaterialTheme.colorScheme.error)
-            }
         }
     }
 }

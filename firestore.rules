@@ -3,7 +3,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /publicMatches/{matchId} {
-      allow read: if resource.data.isPublic == true;
+      allow get: if !exists(
+          /databases/$(database)/documents/publicMatches/$(matchId)
+        )
+        || resource.data.isPublic == true
+        || (request.auth != null && resource.data.ownerId == request.auth.uid);
+      allow list: if resource.data.isPublic == true;
       allow create: if request.auth != null
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.isPublic == true;
@@ -29,7 +34,11 @@ service cloud.firestore {
     }
 
     match /matchShares/{matchId} {
-      allow read: if request.auth != null
+      allow get: if !exists(
+          /databases/$(database)/documents/matchShares/$(matchId)
+        )
+        || (request.auth != null && resource.data.ownerId == request.auth.uid);
+      allow list: if request.auth != null
         && resource.data.ownerId == request.auth.uid;
       allow create: if request.auth != null
         && request.resource.data.ownerId == request.auth.uid

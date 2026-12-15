@@ -204,6 +204,7 @@ fun GullyCricketApp() {
                 LiveScoringScreen(
                     viewModel = scoringViewModel,
                     teamViewModel = hiltViewModel(),
+                    publicContentViewModel = publicContentViewModel,
                     matchId = matchId,
                     onBack = { navController.popBackStack() },
                     onScorecard = { matchId -> navController.navigate("scorecard/$matchId") }

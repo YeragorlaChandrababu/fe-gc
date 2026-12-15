@@ -18,6 +18,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -62,6 +63,8 @@ fun MatchSetupScreen(
     var tossDecision by remember { mutableStateOf(TossDecision.BAT) }
     var tournamentId by remember { mutableStateOf<String?>(null) }
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val snackbarHostState = rememberAppSnackbarHostState()
+    ShowAppErrorSnackbar(error, snackbarHostState, viewModel::clearError)
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val tournaments by tournamentViewModel.tables.collectAsStateWithLifecycle()
@@ -79,10 +82,11 @@ fun MatchSetupScreen(
     val bowlingRoster = selectableTeams.firstOrNull { it.id == bowlingTeamId }?.players.orEmpty()
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("New match") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } }
+                navigationIcon = { BackIconButton(onBack) }
             )
         }
     ) { padding ->
@@ -255,7 +259,6 @@ fun MatchSetupScreen(
                     }
                 }
             )
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Spacer(Modifier.height(4.dp))
             Button(
                 onClick = {

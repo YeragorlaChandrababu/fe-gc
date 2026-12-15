@@ -33,6 +33,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,12 +68,14 @@ import com.fegc.gullycricket.domain.scoring.estimateChaseWinProbability
 import com.fegc.gullycricket.domain.scoring.projectInningsTotal
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableStateFlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveScoringScreen(
     viewModel: ScoringViewModel,
     teamViewModel: TeamViewModel,
+    publicContentViewModel: PublicContentViewModel?,
     matchId: String,
     onBack: () -> Unit,
     onScorecard: (String) -> Unit
@@ -81,14 +84,26 @@ fun LiveScoringScreen(
     val match by viewModel.selectedMatch.collectAsStateWithLifecycle()
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val emptyPublicContentState = remember {
+        MutableStateFlow(PublicContentUiState())
+    }
+    val publicContentState = publicContentViewModel?.state ?: emptyPublicContentState
+    val publicContent by publicContentState.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
+    val snackbarHostState = rememberAppSnackbarHostState()
+    ShowAppErrorSnackbar(error, snackbarHostState, viewModel::clearError)
+    ShowAppErrorSnackbar(
+        publicContent.error,
+        snackbarHostState
+    ) { publicContentViewModel?.clearError() }
     var dismissalDialog by remember(matchId) { mutableStateOf(false) }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Live scoring") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Back") } },
+                navigationIcon = { BackIconButton(onBack) },
                 actions = {
                     TextButton(onClick = { onScorecard(matchId) }) {
                         Text("Scorecard")
@@ -123,13 +138,22 @@ fun LiveScoringScreen(
                 match = current,
                 chaseBatters = teams.firstOrNull { it.id == chasingTeamId }?.players.orEmpty(),
                 chaseBowlers = teams.firstOrNull { it.id == firstBattingTeamId }?.players.orEmpty(),
-                error = error,
                 isBusy = isBusy,
                 onClearError = viewModel::clearError,
-                onAction = { viewModel.record(matchId, it) },
-                onUndo = { viewModel.undo(matchId) },
+                onAction = { action ->
+                    viewModel.record(matchId, action) {
+                        publicContentViewModel?.updateLiveScore(matchId)
+                    }
+                },
+                onUndo = {
+                    viewModel.undo(matchId) {
+                        publicContentViewModel?.updateLiveScore(matchId)
+                    }
+                },
                 onStartSecondInnings = { striker, nonStriker, bowler ->
-                    viewModel.startSecondInnings(matchId, striker, nonStriker, bowler)
+                    viewModel.startSecondInnings(matchId, striker, nonStriker, bowler) {
+                        publicContentViewModel?.updateLiveScore(matchId)
+                    }
                 },
                 onShowDismissal = { dismissalDialog = true },
                 modifier = Modifier.padding(padding)
@@ -139,7 +163,9 @@ fun LiveScoringScreen(
                     state = current.innings,
                     onDismiss = { dismissalDialog = false },
                     onConfirm = { delivery ->
-                        viewModel.record(matchId, InningsAction.Ball(delivery))
+                        viewModel.record(matchId, InningsAction.Ball(delivery)) {
+                            publicContentViewModel?.updateLiveScore(matchId)
+                        }
                         dismissalDialog = false
                     }
                 )
@@ -153,7 +179,6 @@ private fun ScoringContent(
     match: MatchSession,
     chaseBatters: List<PlayerProfile>,
     chaseBowlers: List<PlayerProfile>,
-    error: String?,
     isBusy: Boolean,
     onClearError: () -> Unit,
     onAction: (InningsAction) -> Unit,
@@ -197,7 +222,6 @@ private fun ScoringContent(
                 striker = chaseStriker,
                 nonStriker = chaseNonStriker,
                 bowler = chaseBowler,
-                error = error,
                 isBusy = isBusy,
                 onStrikerChange = {
                     chaseStriker = it
@@ -393,13 +417,6 @@ private fun ScoringContent(
             }
         }
 
-        if (match.status != MatchStatus.AWAITING_SECOND_INNINGS) {
-            error?.let {
-                TextButton(onClick = onClearError) {
-                    Text(it, color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -412,7 +429,6 @@ private fun SecondInningsStartCard(
     striker: String,
     nonStriker: String,
     bowler: String,
-    error: String?,
     isBusy: Boolean,
     onStrikerChange: (String) -> Unit,
     onNonStrikerChange: (String) -> Unit,
@@ -421,11 +437,7 @@ private fun SecondInningsStartCard(
 ) {
     val duplicateBatters = striker.isNotBlank() &&
         striker.trim().equals(nonStriker.trim(), ignoreCase = true)
-    val canStart = !isBusy &&
-        striker.isNotBlank() &&
-        nonStriker.isNotBlank() &&
-        bowler.isNotBlank() &&
-        !duplicateBatters
+    val chaseTarget = match.target ?: match.firstInnings.runs + 1
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -443,8 +455,7 @@ private fun SecondInningsStartCard(
                 style = MaterialTheme.typography.titleMedium
             )
             Text(
-                match.target?.let { "${match.secondBattingTeam} need $it to win" }
-                    ?: "Chase target is unavailable",
+                "${match.secondBattingTeam} need $chaseTarget to win",
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.titleSmall
             )
@@ -497,13 +508,17 @@ private fun SecondInningsStartCard(
                     "Select two different opening batters.",
                     color = MaterialTheme.colorScheme.error
                 )
-            }
-            error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error)
+            } else if (
+                striker.isBlank() || nonStriker.isBlank() || bowler.isBlank()
+            ) {
+                Text(
+                    "Enter the opening striker, non-striker, and bowler to start.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             Button(
                 onClick = onStart,
-                enabled = canStart && match.target != null,
+                enabled = !isBusy,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
