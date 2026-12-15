@@ -91,7 +91,11 @@ fun LiveScoringScreen(
     val publicContent by publicContentState.collectAsStateWithLifecycle()
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val snackbarHostState = rememberAppSnackbarHostState()
-    ShowAppErrorSnackbar(error, snackbarHostState, viewModel::clearError)
+    ShowAppErrorSnackbar(
+        if (match?.status == MatchStatus.AWAITING_SECOND_INNINGS) null else error,
+        snackbarHostState,
+        viewModel::clearError
+    )
     ShowAppErrorSnackbar(
         publicContent.error,
         snackbarHostState
@@ -138,6 +142,7 @@ fun LiveScoringScreen(
                 match = current,
                 chaseBatters = teams.firstOrNull { it.id == chasingTeamId }?.players.orEmpty(),
                 chaseBowlers = teams.firstOrNull { it.id == firstBattingTeamId }?.players.orEmpty(),
+                error = error,
                 isBusy = isBusy,
                 onClearError = viewModel::clearError,
                 onAction = { action ->
@@ -179,6 +184,7 @@ private fun ScoringContent(
     match: MatchSession,
     chaseBatters: List<PlayerProfile>,
     chaseBowlers: List<PlayerProfile>,
+    error: String?,
     isBusy: Boolean,
     onClearError: () -> Unit,
     onAction: (InningsAction) -> Unit,
@@ -222,6 +228,7 @@ private fun ScoringContent(
                 striker = chaseStriker,
                 nonStriker = chaseNonStriker,
                 bowler = chaseBowler,
+                error = error,
                 isBusy = isBusy,
                 onStrikerChange = {
                     chaseStriker = it
@@ -429,6 +436,7 @@ private fun SecondInningsStartCard(
     striker: String,
     nonStriker: String,
     bowler: String,
+    error: String?,
     isBusy: Boolean,
     onStrikerChange: (String) -> Unit,
     onNonStrikerChange: (String) -> Unit,
@@ -437,6 +445,11 @@ private fun SecondInningsStartCard(
 ) {
     val duplicateBatters = striker.isNotBlank() &&
         striker.trim().equals(nonStriker.trim(), ignoreCase = true)
+    val canStart = !isBusy &&
+        striker.isNotBlank() &&
+        nonStriker.isNotBlank() &&
+        bowler.isNotBlank() &&
+        !duplicateBatters
     val chaseTarget = match.target ?: match.firstInnings.runs + 1
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -516,9 +529,12 @@ private fun SecondInningsStartCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error)
+            }
             Button(
                 onClick = onStart,
-                enabled = !isBusy,
+                enabled = canStart,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
