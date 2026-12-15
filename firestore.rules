@@ -64,8 +64,18 @@ service cloud.firestore {
         );
       }
 
+      function hasActiveGrant() {
+        return exists(
+          /databases/$(database)/documents/matchShares/$(matchId)
+        )
+          && recipientId in get(
+            /databases/$(database)/documents/matchShares/$(matchId)
+          ).data.recipientIds;
+      }
+
       allow read: if request.auth != null
-        && request.auth.uid == recipientId;
+        && request.auth.uid == recipientId
+        && hasActiveGrant();
       allow create, update: if request.auth != null
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.id == matchId

@@ -196,6 +196,25 @@ describe("match sharing access control", () => {
     );
   });
 
+  it("denies recipient reads when a stale shared copy outlives its grant", async () => {
+    const ownerDb = userDb("owner-a");
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const adminDb = context.firestore();
+      await setDoc(doc(adminDb, `matchShares/${matchId}`), {
+        ownerId: "owner-a",
+        recipientIds: [],
+      });
+      await setDoc(
+        doc(adminDb, `sharedMatches/recipient-b/matches/${matchId}`),
+        sharedCopy,
+      );
+    });
+
+    await assertFails(
+      getDoc(doc(userDb("recipient-b"), `sharedMatches/recipient-b/matches/${matchId}`)),
+    );
+  });
+
   it("requires the matching ACL when writing a recipient copy", async () => {
     const ownerDb = userDb("owner-a");
     await assertFails(

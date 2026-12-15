@@ -43,7 +43,7 @@ class CricketDatabaseMigrationTest {
                 .name(databaseName)
                 .callback(object : SupportSQLiteOpenHelper.Callback(1) {
                     override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                        legacySchema.forEach(db::execSQL)
+                        legacySchema.forEach { statement -> db.execSQL(statement) }
                         db.execSQL(
                             """
                             INSERT INTO matches (
