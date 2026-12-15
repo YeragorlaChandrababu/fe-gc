@@ -244,6 +244,7 @@ service cloud.firestore {
             && request.resource.data.status == "ACTIVE"
             && request.resource.data.role == resource.data.role
             && request.resource.data.userId == memberId
+            && request.resource.data.createdAt == resource.data.createdAt
             && request.resource.data.updatedAt == request.time
             && request.resource.data.keys().hasOnly([
               "userId", "role", "status", "createdAt", "updatedAt"
@@ -301,7 +302,8 @@ service cloud.firestore {
       match /registrations/{teamId} {
         allow get: if request.auth != null
           && (isTournamentManager(tournamentId)
-            || resource.data.submittedBy == request.auth.uid);
+            || resource.data.submittedBy == request.auth.uid
+            || isTeamManager(teamId));
         allow list: if isTournamentManager(tournamentId);
         allow create: if request.auth != null
           && isActiveTeamMember(teamId)
@@ -317,16 +319,32 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly([
             "teamId", "teamName", "submittedBy", "status", "createdAt", "updatedAt"
           ]);
-        allow update: if isTournamentManager(tournamentId)
+        allow update: if (
+          isTournamentManager(tournamentId)
           && request.resource.data.teamId == resource.data.teamId
           && request.resource.data.teamName == resource.data.teamName
           && request.resource.data.submittedBy == resource.data.submittedBy
           && resource.data.status == "PENDING"
           && request.resource.data.status in ["APPROVED", "REJECTED"]
           && request.resource.data.updatedAt == request.time
+          && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.keys().hasOnly([
             "teamId", "teamName", "submittedBy", "status", "createdAt", "updatedAt"
-          ]);
+          ])
+        ) || (
+          request.auth != null
+          && resource.data.submittedBy == request.auth.uid
+          && resource.data.status == "REJECTED"
+          && request.resource.data.teamId == resource.data.teamId
+          && request.resource.data.teamName == resource.data.teamName
+          && request.resource.data.submittedBy == resource.data.submittedBy
+          && request.resource.data.status == "PENDING"
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.keys().hasOnly([
+            "teamId", "teamName", "submittedBy", "status", "createdAt", "updatedAt"
+          ])
+        );
         allow delete: if isTournamentManager(tournamentId)
           || (request.auth != null
             && resource.data.submittedBy == request.auth.uid
