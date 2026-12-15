@@ -485,3 +485,107 @@ describe("organization membership privilege boundaries", () => {
     }));
   });
 });
+
+
+describe("team player profiles", () => {
+  const team = {
+    id: "team-1", ownerId: "owner-a", name: "Harriers",
+    location: "", colorHex: "#2E7D32",
+  };
+  const player = {
+    id: "player-1", teamId: "team-1", name: "Sam",
+    nickname: "Sammy", jerseyNumber: 7, battingStyle: "Right hand",
+    bowlingStyle: "Right arm medium", role: "ALL_ROUNDER",
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  };
+
+  it("allows active team managers to create player profiles", async () => {
+    const db = userDb("owner-a");
+    await assertSucceeds(setDoc(doc(db, "teams/team-1"), team));
+    await assertSucceeds(setDoc(doc(db, "teams/team-1/players/player-1"), player));
+  });
+
+  it("allows active team members to read player profiles but blocks outsiders", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "teams/team-1"), team);
+      await setDoc(doc(db, "teams/team-1/members/player-b"), {
+        userId: "player-b", role: "PLAYER", status: "ACTIVE",
+      });
+      await setDoc(doc(db, "teams/team-1/players/player-1"), player);
+    });
+    await assertSucceeds(getDoc(doc(userDb("player-b"), "teams/team-1/players/player-1")));
+    await assertFails(getDoc(doc(userDb("outsider"), "teams/team-1/players/player-1")));
+  });
+
+  it("rejects invalid player roles and privileged fields", async () => {
+    const db = userDb("owner-a");
+    await assertSucceeds(setDoc(doc(db, "teams/team-1"), team));
+    await assertFails(setDoc(doc(db, "teams/team-1/players/player-1"), {
+      ...player, role: "ADMIN",
+    }));
+    await assertFails(setDoc(doc(db, "teams/team-1/players/player-2"), {
+      ...player, id: "player-2", isCaptainOwner: true,
+    }));
+  });
+});
+
+describe("tournament team registration workflow", () => {
+  const tournament = {
+    id: "cup-1", ownerId: "organizer-a", name: "City Cup",
+    isPublic: true, status: "REGISTRATION",
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  };
+  const team = {
+    id: "team-1", ownerId: "team-owner", name: "Harriers",
+    location: "", colorHex: "#2E7D32",
+  };
+  const registration = {
+    teamId: "team-1", teamName: "Harriers", submittedBy: "team-owner",
+    status: "PENDING", createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  };
+
+  it("allows a team owner to apply to an open public tournament", async () => {
+    const db = userDb("team-owner");
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const admin = ctx.firestore();
+      await setDoc(doc(admin, "tournaments/cup-1"), tournament);
+      await setDoc(doc(admin, "teams/team-1"), team);
+      await setDoc(doc(admin, "teams/team-1/members/team-owner"), {
+        userId: "team-owner", role: "OWNER", status: "ACTIVE",
+      });
+    });
+    await assertSucceeds(setDoc(
+      doc(db, "tournaments/cup-1/registrations/team-1"), registration,
+    ));
+  });
+
+  it("allows tournament organizers to approve a pending registration", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const admin = ctx.firestore();
+      await setDoc(doc(admin, "tournaments/cup-1"), tournament);
+      await setDoc(doc(admin, "tournaments/cup-1/members/organizer-a"), {
+        userId: "organizer-a", role: "OWNER", status: "ACTIVE",
+      });
+      await setDoc(doc(admin, "tournaments/cup-1/registrations/team-1"), {
+        ...registration, createdAt: new Date(), updatedAt: new Date(),
+      });
+    });
+    await assertSucceeds(updateDoc(
+      doc(userDb("organizer-a"), "tournaments/cup-1/registrations/team-1"),
+      { status: "APPROVED", updatedAt: serverTimestamp() },
+    ));
+  });
+
+  it("prevents a non-member or private tournament from accepting applications", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const admin = ctx.firestore();
+      await setDoc(doc(admin, "tournaments/cup-1"), { ...tournament, isPublic: false });
+      await setDoc(doc(admin, "teams/team-1"), team);
+    });
+    await assertFails(setDoc(
+      doc(userDb("team-owner"), "tournaments/cup-1/registrations/team-1"),
+      registration,
+    ));
+  });
+});

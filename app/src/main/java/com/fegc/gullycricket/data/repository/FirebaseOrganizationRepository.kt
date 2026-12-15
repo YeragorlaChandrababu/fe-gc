@@ -1,6 +1,11 @@
 package com.fegc.gullycricket.data.repository
 
 import com.fegc.gullycricket.domain.model.MembershipStatus
+import com.fegc.gullycricket.domain.model.NewPlayer
+import com.fegc.gullycricket.domain.model.PlayerProfile
+import com.fegc.gullycricket.domain.model.PlayerRole
+import com.fegc.gullycricket.domain.model.TeamRegistrationStatus
+import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.model.OrganizationMembership
 import com.fegc.gullycricket.domain.model.OrganizationType
 import com.fegc.gullycricket.domain.model.TeamMemberRole
@@ -9,6 +14,7 @@ import com.fegc.gullycricket.domain.repository.OrganizationRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.SetOptions
 import java.util.UUID
 import javax.inject.Inject
@@ -29,6 +35,38 @@ class FirebaseOrganizationRepository @Inject constructor(
         tournamentId: String
     ): Flow<OrganizationMembership?> =
         observeMembership("tournaments", tournamentId, OrganizationType.TOURNAMENT)
+
+    override fun observeCloudPlayers(teamId: String): Flow<List<PlayerProfile>> = callbackFlow {
+        require(teamId.isNotBlank()) { "Team ID is required" }
+        val registration = firestore.collection(TEAMS).document(teamId)
+            .collection(PLAYERS).addSnapshotListener { snapshot, error ->
+                when {
+                    error != null -> close(error)
+                    snapshot == null -> close(
+                        IllegalStateException("Firestore returned an empty player snapshot")
+                    )
+                    else -> trySend(snapshot.documents.mapNotNull { it.toPlayerProfile() })
+                }
+            }
+        awaitClose { registration.remove() }
+    }
+
+    override fun observeTournamentRegistrations(
+        tournamentId: String
+    ): Flow<List<TournamentTeamRegistration>> = callbackFlow {
+        require(tournamentId.isNotBlank()) { "Tournament ID is required" }
+        val registration = firestore.collection(TOURNAMENTS).document(tournamentId)
+            .collection(REGISTRATIONS).addSnapshotListener { snapshot, error ->
+                when {
+                    error != null -> close(error)
+                    snapshot == null -> close(
+                        IllegalStateException("Firestore returned an empty registration snapshot")
+                    )
+                    else -> trySend(snapshot.documents.mapNotNull { it.toTeamRegistration() })
+                }
+            }
+        awaitClose { registration.remove() }
+    }
 
     override suspend fun createCloudTeam(
         name: String,
@@ -75,6 +113,36 @@ class FirebaseOrganizationRepository @Inject constructor(
         acceptInvitation(TEAMS, teamId)
     }
 
+    override suspend fun addCloudPlayer(player: NewPlayer): String {
+        requireSignedInUser()
+        require(player.teamId.isNotBlank()) { "Team ID is required" }
+        val id = UUID.randomUUID().toString()
+        val reference = firestore.collection(TEAMS).document(player.teamId)
+            .collection(PLAYERS).document(id)
+        reference.set(
+            mapOf(
+                "id" to id,
+                "teamId" to player.teamId,
+                "name" to player.name.trim(),
+                "nickname" to player.nickname.trim(),
+                "jerseyNumber" to player.jerseyNumber,
+                "battingStyle" to player.battingStyle.trim(),
+                "bowlingStyle" to player.bowlingStyle.trim(),
+                "role" to player.role.name,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+        return id
+    }
+
+    override suspend fun removeCloudPlayer(teamId: String, playerId: String) {
+        requireSignedInUser()
+        require(teamId.isNotBlank() && playerId.isNotBlank()) { "Team and player IDs are required" }
+        firestore.collection(TEAMS).document(teamId)
+            .collection(PLAYERS).document(playerId).delete().await()
+    }
+
     override suspend fun createCloudTournament(name: String, isPublic: Boolean): String {
         val uid = requireSignedInUser()
         val id = UUID.randomUUID().toString()
@@ -116,6 +184,55 @@ class FirebaseOrganizationRepository @Inject constructor(
 
     override suspend fun acceptTournamentInvitation(tournamentId: String) {
         acceptInvitation(TOURNAMENTS, tournamentId)
+    }
+
+    override suspend fun applyTeamToTournament(tournamentId: String, teamId: String) {
+        val uid = requireSignedInUser()
+        require(tournamentId.isNotBlank() && teamId.isNotBlank()) {
+            "Tournament and team IDs are required"
+        }
+        val teamSnapshot = firestore.collection(TEAMS).document(teamId).get().await()
+        require(teamSnapshot.exists()) { "Team was not found" }
+        val teamName = requireNotNull(teamSnapshot.getString("name"))
+        val registration = mapOf(
+            "teamId" to teamId,
+            "teamName" to teamName,
+            "submittedBy" to uid,
+            "status" to TeamRegistrationStatus.PENDING.name,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        firestore.collection(TOURNAMENTS).document(tournamentId)
+            .collection(REGISTRATIONS).document(teamId)
+            .set(registration).await()
+    }
+
+    override suspend fun reviewTeamRegistration(
+        tournamentId: String,
+        teamId: String,
+        approved: Boolean
+    ) {
+        requireSignedInUser()
+        require(tournamentId.isNotBlank() && teamId.isNotBlank()) {
+            "Tournament and team IDs are required"
+        }
+        val reference = firestore.collection(TOURNAMENTS).document(tournamentId)
+            .collection(REGISTRATIONS).document(teamId)
+        firestore.runTransaction { transaction ->
+            val snapshot = transaction.get(reference)
+            require(snapshot.exists()) { "Team registration was not found" }
+            require(snapshot.getString("status") == TeamRegistrationStatus.PENDING.name) {
+                "Only pending registrations can be reviewed"
+            }
+            transaction.update(
+                reference,
+                mapOf(
+                    "status" to if (approved) TeamRegistrationStatus.APPROVED.name
+                    else TeamRegistrationStatus.REJECTED.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }.await()
     }
 
     private fun observeMembership(
@@ -211,6 +328,31 @@ class FirebaseOrganizationRepository @Inject constructor(
         }.await()
     }
 
+    private fun DocumentSnapshot.toPlayerProfile(): PlayerProfile? = try {
+        PlayerProfile(
+            id = requireNotNull(getString("id")),
+            name = requireNotNull(getString("name")),
+            nickname = getString("nickname").orEmpty(),
+            jerseyNumber = getLong("jerseyNumber")?.toInt(),
+            battingStyle = getString("battingStyle").orEmpty(),
+            bowlingStyle = getString("bowlingStyle").orEmpty(),
+            role = PlayerRole.valueOf(requireNotNull(getString("role")))
+        )
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun DocumentSnapshot.toTeamRegistration(): TournamentTeamRegistration? = try {
+        TournamentTeamRegistration(
+            teamId = requireNotNull(getString("teamId")),
+            teamName = requireNotNull(getString("teamName")),
+            submittedBy = requireNotNull(getString("submittedBy")),
+            status = TeamRegistrationStatus.valueOf(requireNotNull(getString("status")))
+        )
+    } catch (_: Exception) {
+        null
+    }
+
     private fun requireSignedInUser(): String =
         requireNotNull(auth.currentUser?.uid?.takeIf(String::isNotBlank)) {
             "Sign in to manage teams and tournaments"
@@ -220,5 +362,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         const val TEAMS = "teams"
         const val TOURNAMENTS = "tournaments"
         const val MEMBERS = "members"
+        const val PLAYERS = "players"
+        const val REGISTRATIONS = "registrations"
     }
 }

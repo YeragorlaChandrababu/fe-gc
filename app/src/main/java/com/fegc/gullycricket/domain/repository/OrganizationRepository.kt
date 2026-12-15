@@ -1,16 +1,23 @@
 package com.fegc.gullycricket.domain.repository
 
+import com.fegc.gullycricket.domain.model.NewPlayer
 import com.fegc.gullycricket.domain.model.OrganizationMembership
+import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
+import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import kotlinx.coroutines.flow.Flow
 
 interface OrganizationRepository {
     fun observeMyTeamMembership(teamId: String): Flow<OrganizationMembership?>
     fun observeMyTournamentMembership(tournamentId: String): Flow<OrganizationMembership?>
+    fun observeCloudPlayers(teamId: String): Flow<List<PlayerProfile>>
+    fun observeTournamentRegistrations(tournamentId: String): Flow<List<TournamentTeamRegistration>>
     suspend fun createCloudTeam(name: String, location: String, colorHex: String): String
     suspend fun inviteTeamMember(teamId: String, userId: String, role: TeamMemberRole)
     suspend fun acceptTeamInvitation(teamId: String)
+    suspend fun addCloudPlayer(player: NewPlayer): String
+    suspend fun removeCloudPlayer(teamId: String, playerId: String)
     suspend fun createCloudTournament(name: String, isPublic: Boolean): String
     suspend fun inviteTournamentMember(
         tournamentId: String,
@@ -18,4 +25,10 @@ interface OrganizationRepository {
         role: TournamentMemberRole
     )
     suspend fun acceptTournamentInvitation(tournamentId: String)
+    suspend fun applyTeamToTournament(tournamentId: String, teamId: String)
+    suspend fun reviewTeamRegistration(
+        tournamentId: String,
+        teamId: String,
+        approved: Boolean
+    )
 }

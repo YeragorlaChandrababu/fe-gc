@@ -165,6 +165,41 @@ service cloud.firestore {
         ]);
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
 
+      match /players/{playerId} {
+        allow get, list: if isActiveTeamMember(teamId);
+        allow create: if isTeamManager(teamId)
+          && request.resource.data.id == playerId
+          && request.resource.data.teamId == teamId
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.role in ["BATTER", "BOWLER", "ALL_ROUNDER", "WICKET_KEEPER"]
+          && (!("jerseyNumber" in request.resource.data)
+            || request.resource.data.jerseyNumber == null
+            || (request.resource.data.jerseyNumber is int
+              && request.resource.data.jerseyNumber >= 0
+              && request.resource.data.jerseyNumber <= 999))
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.keys().hasOnly([
+            "id", "teamId", "name", "nickname", "jerseyNumber",
+            "battingStyle", "bowlingStyle", "role", "createdAt", "updatedAt"
+          ]);
+        allow update: if isTeamManager(teamId)
+          && request.resource.data.id == playerId
+          && request.resource.data.teamId == teamId
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 40
+          && request.resource.data.role in ["BATTER", "BOWLER", "ALL_ROUNDER", "WICKET_KEEPER"]
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.keys().hasOnly([
+            "id", "teamId", "name", "nickname", "jerseyNumber",
+            "battingStyle", "bowlingStyle", "role", "createdAt", "updatedAt"
+          ]);
+        allow delete: if isTeamManager(teamId);
+      }
+
       match /members/{memberId} {
         allow get: if request.auth != null
           && (request.auth.uid == memberId || isTeamManager(teamId));
@@ -218,6 +253,17 @@ service cloud.firestore {
       }
     }
 
+    function isActiveTeamMember(teamId) {
+      return request.auth != null
+        && (
+          get(/databases/$(database)/documents/teams/$(teamId)).data.ownerId == request.auth.uid
+          || (
+            exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.status == "ACTIVE"
+          )
+        );
+    }
+
     match /tournaments/{tournamentId} {
       allow get: if request.auth != null
         && (resource.data.isPublic == true
@@ -251,6 +297,41 @@ service cloud.firestore {
           "id", "ownerId", "name", "isPublic", "status", "logoUrl", "createdAt", "updatedAt"
         ]);
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+
+      match /registrations/{teamId} {
+        allow get: if request.auth != null
+          && (isTournamentManager(tournamentId)
+            || resource.data.submittedBy == request.auth.uid);
+        allow list: if isTournamentManager(tournamentId);
+        allow create: if request.auth != null
+          && isActiveTeamMember(teamId)
+          && isTeamManager(teamId)
+          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.isPublic == true
+          && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == "REGISTRATION"
+          && request.resource.data.teamId == teamId
+          && request.resource.data.teamName == get(/databases/$(database)/documents/teams/$(teamId)).data.name
+          && request.resource.data.submittedBy == request.auth.uid
+          && request.resource.data.status == "PENDING"
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.keys().hasOnly([
+            "teamId", "teamName", "submittedBy", "status", "createdAt", "updatedAt"
+          ]);
+        allow update: if isTournamentManager(tournamentId)
+          && request.resource.data.teamId == resource.data.teamId
+          && request.resource.data.teamName == resource.data.teamName
+          && request.resource.data.submittedBy == resource.data.submittedBy
+          && resource.data.status == "PENDING"
+          && request.resource.data.status in ["APPROVED", "REJECTED"]
+          && request.resource.data.updatedAt == request.time
+          && request.resource.data.keys().hasOnly([
+            "teamId", "teamName", "submittedBy", "status", "createdAt", "updatedAt"
+          ]);
+        allow delete: if isTournamentManager(tournamentId)
+          || (request.auth != null
+            && resource.data.submittedBy == request.auth.uid
+            && resource.data.status == "PENDING");
+      }
 
       match /members/{memberId} {
         allow get: if request.auth != null

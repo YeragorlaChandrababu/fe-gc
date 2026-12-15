@@ -4,6 +4,7 @@ enum class OrganizationType { TEAM, TOURNAMENT }
 enum class MembershipStatus { INVITED, ACTIVE, SUSPENDED }
 enum class TeamMemberRole { OWNER, MANAGER, CAPTAIN, PLAYER }
 enum class TournamentMemberRole { OWNER, ORGANIZER, SCORER, PLAYER, SPECTATOR }
+enum class TeamRegistrationStatus { PENDING, APPROVED, REJECTED }
 
 data class OrganizationMembership(
     val organizationId: String,
@@ -11,6 +12,13 @@ data class OrganizationMembership(
     val userId: String,
     val role: String,
     val status: MembershipStatus
+)
+
+data class TournamentTeamRegistration(
+    val teamId: String,
+    val teamName: String,
+    val submittedBy: String,
+    val status: TeamRegistrationStatus
 )
 
 fun validateOrganizationName(value: String, maxLength: Int = 60): String {
