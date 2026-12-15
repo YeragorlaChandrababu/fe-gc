@@ -165,7 +165,17 @@ service cloud.firestore {
           && request.resource.data.role in ["MANAGER", "CAPTAIN", "PLAYER"]
           && request.resource.data.status == "INVITED"
           && request.resource.data.createdAt == request.time
-          && request.resource.data.updatedAt == request.time;
+          && request.resource.data.updatedAt == request.time
+        || (
+          request.auth != null
+          && request.auth.uid == memberId
+          && memberId == getAfter(/databases/$(database)/documents/teams/$(teamId)).data.ownerId
+          && request.resource.data.userId == memberId
+          && request.resource.data.role == "OWNER"
+          && request.resource.data.status == "ACTIVE"
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+        );
         allow update: if (
             isTeamManager(teamId)
             && request.resource.data.userId == memberId
@@ -196,6 +206,7 @@ service cloud.firestore {
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 60
         && request.resource.data.status == "REGISTRATION"
+        && request.resource.data.isPublic is bool
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time;
       allow update: if isTournamentManager(tournamentId)
@@ -216,7 +227,17 @@ service cloud.firestore {
           && request.resource.data.role in ["ORGANIZER", "SCORER", "PLAYER", "SPECTATOR"]
           && request.resource.data.status == "INVITED"
           && request.resource.data.createdAt == request.time
-          && request.resource.data.updatedAt == request.time;
+          && request.resource.data.updatedAt == request.time
+        || (
+          request.auth != null
+          && request.auth.uid == memberId
+          && memberId == getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerId
+          && request.resource.data.userId == memberId
+          && request.resource.data.role == "OWNER"
+          && request.resource.data.status == "ACTIVE"
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+        );
         allow update: if (
             isTournamentManager(tournamentId)
             && request.resource.data.userId == memberId
