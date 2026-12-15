@@ -135,6 +135,11 @@ class CricketScoringTest {
 
     @Test
     fun bowlerCannotBeChangedDuringAnOverOrSelectedTwiceForTheSameOver() {
+        val firstSelection = applyAction(readyState, InningsAction.BowlerSelected("Y"), rules)
+        assertThrows(IllegalArgumentException::class.java) {
+            applyAction(firstSelection, InningsAction.BowlerSelected("Z"), rules)
+        }
+
         val afterOneBall = applyAction(readyState, InningsAction.Ball(Delivery()), rules)
         assertThrows(IllegalArgumentException::class.java) {
             applyAction(afterOneBall, InningsAction.BowlerSelected("Y"), rules)
