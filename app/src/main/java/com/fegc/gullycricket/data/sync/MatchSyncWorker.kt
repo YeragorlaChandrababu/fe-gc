@@ -12,6 +12,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.OneTimeWorkRequestBuilder
+import com.fegc.gullycricket.data.local.CricketDatabase
 import com.fegc.gullycricket.domain.usecase.SyncMatchesUseCase
 import com.google.firebase.auth.FirebaseAuth
 import dagger.hilt.EntryPoint
@@ -136,6 +137,7 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
 interface MatchSyncWorkerDependencies {
     fun syncMatchesUseCase(): SyncMatchesUseCase
     fun firebaseAuth(): FirebaseAuth
+    fun cricketDatabase(): CricketDatabase
 }
 
 internal enum class MatchSyncOutcome {
@@ -147,13 +149,24 @@ internal enum class MatchSyncOutcome {
 internal suspend fun executeMatchSync(
     expectedAccountId: String?,
     currentAccountId: String?,
+    pendingRevisions: suspend () -> Map<String, Long> = { emptyMap() },
+    maxPasses: Int = 3,
     sync: suspend () -> Unit
 ): MatchSyncOutcome {
     if (expectedAccountId == null) return MatchSyncOutcome.FAILURE
     if (currentAccountId != expectedAccountId) return MatchSyncOutcome.SUCCESS
 
+    require(maxPasses > 0) { "At least one sync pass is required" }
     return try {
-        sync()
+        var previousPending = pendingRevisions()
+        var pass = 0
+        do {
+            sync()
+            pass++
+            val currentPending = pendingRevisions()
+            if (currentPending.isEmpty() || currentPending == previousPending) break
+            previousPending = currentPending
+        } while (pass < maxPasses)
         MatchSyncOutcome.SUCCESS
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -177,7 +190,12 @@ class MatchSyncWorker(
         return when (
             executeMatchSync(
                 expectedAccountId = expectedAccountId,
-                currentAccountId = dependencies.firebaseAuth().currentUser?.uid
+                currentAccountId = dependencies.firebaseAuth().currentUser?.uid,
+                pendingRevisions = {
+                    dependencies.cricketDatabase().syncOutboxDao()
+                        .getPendingSyncChanges()
+                        .associate { it.matchId to it.revision }
+                }
             ) {
                 dependencies.syncMatchesUseCase()
             }

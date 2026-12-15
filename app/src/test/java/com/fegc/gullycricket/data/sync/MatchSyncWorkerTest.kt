@@ -82,6 +82,53 @@ class MatchSyncWorkerTest {
         assertEquals(MatchSyncOutcome.RETRY, outcome)
     }
 
+
+    @Test
+    fun syncRunsAnotherPassWhenOutboxChangesDuringUpload() = runBlocking {
+        var revision = 1L
+        var syncCalls = 0
+        val outcome = executeMatchSync(
+            expectedAccountId = "account-a",
+            currentAccountId = "account-a",
+            pendingRevisions = { if (revision == 0L) emptyMap() else mapOf("match-a" to revision) }
+        ) {
+            syncCalls++
+            revision = if (syncCalls == 1) 2L else 0L
+        }
+        assertEquals(MatchSyncOutcome.SUCCESS, outcome)
+        assertEquals(2, syncCalls)
+        assertEquals(0L, revision)
+    }
+
+    @Test
+    fun unchangedPendingRevisionDoesNotLoopOnConflict() = runBlocking {
+        var syncCalls = 0
+        val outcome = executeMatchSync(
+            expectedAccountId = "account-a",
+            currentAccountId = "account-a",
+            pendingRevisions = { mapOf("match-a" to 1L) }
+        ) { syncCalls++ }
+        assertEquals(MatchSyncOutcome.SUCCESS, outcome)
+        assertEquals(1, syncCalls)
+    }
+
+    @Test
+    fun syncDrainStopsAtConfiguredPassLimit() = runBlocking {
+        var revision = 1L
+        var syncCalls = 0
+        val outcome = executeMatchSync(
+            expectedAccountId = "account-a",
+            currentAccountId = "account-a",
+            pendingRevisions = { mapOf("match-a" to revision) },
+            maxPasses = 2
+        ) {
+            syncCalls++
+            revision++
+        }
+        assertEquals(MatchSyncOutcome.SUCCESS, outcome)
+        assertEquals(2, syncCalls)
+    }
+
     @Test
     fun cancellationIsPropagated() {
         assertThrows(CancellationException::class.java) {
