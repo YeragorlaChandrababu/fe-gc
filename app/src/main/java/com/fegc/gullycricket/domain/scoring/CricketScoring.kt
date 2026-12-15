@@ -206,6 +206,12 @@ private fun applyDelivery(
             delivery.dismissal == DismissalType.RUN_OUT
     ) { "Only a run out is allowed from a no-ball" }
     require(
+        delivery.extraType != ExtraType.WIDE ||
+            delivery.dismissal == null ||
+            delivery.dismissal == DismissalType.RUN_OUT ||
+            delivery.dismissal == DismissalType.STUMPED
+    ) { "Only a run out or stumping is allowed from a wide" }
+    require(
         delivery.dismissal == null ||
             delivery.dismissedBatter == striker ||
             delivery.dismissedBatter == state.nonStriker
@@ -231,7 +237,7 @@ private fun applyDelivery(
     val strikerStats = batterStats[striker] ?: BatterStats()
     batterStats[striker] = strikerStats.copy(
         runs = strikerStats.runs + delivery.runsOffBat,
-        balls = strikerStats.balls + if (delivery.extraType != ExtraType.WIDE) 1 else 0,
+        balls = strikerStats.balls + if (delivery.countsAsLegalBall) 1 else 0,
         fours = strikerStats.fours + if (delivery.runsOffBat == 4) 1 else 0,
         sixes = strikerStats.sixes + if (delivery.runsOffBat == 6) 1 else 0,
         isOut = strikerStats.isOut ||
@@ -311,7 +317,7 @@ private fun applyDelivery(
         partnershipBalls = if (partnershipEnded) {
             0
         } else {
-            state.partnershipBalls + if (delivery.extraType != ExtraType.WIDE) 1 else 0
+            state.partnershipBalls + if (delivery.countsAsLegalBall) 1 else 0
         }
     )
 }
@@ -339,19 +345,32 @@ private fun selectBatter(state: InningsState, action: InningsAction.BatterSelect
     require(name.isNotEmpty()) { "Batter name cannot be empty" }
     require(
         listOfNotNull(state.striker, state.nonStriker)
-            .none { it.equals(name, ignoreCase = true) } &&
-            state.batters.keys.none { it.equals(name, ignoreCase = true) }
-    ) {
+            .none { it.equals(name, ignoreCase = true) }
+    ) { "That batter is already at the crease" }
+
+    val previousName = state.batters.keys.firstOrNull { it.equals(name, ignoreCase = true) }
+    val previousStats = previousName?.let(state.batters::get)
+    val isReturningRetiredHurt = previousStats?.dismissal == DismissalType.RETIRED_HURT &&
+        !previousStats.isOut
+    require(previousName == null || isReturningRetiredHurt) {
         "That batter has already batted"
     }
+
+    val batterName = previousName ?: name
+    val batterStats = if (isReturningRetiredHurt) {
+        state.batters + (batterName to requireNotNull(previousStats).copy(dismissal = null))
+    } else {
+        state.batters + (batterName to BatterStats())
+    }
+
     return when (action.end) {
         BattingEnd.STRIKER -> {
             require(state.striker == null) { "Striker position is already occupied" }
-            state.copy(striker = name, batters = state.batters + (name to BatterStats()))
+            state.copy(striker = batterName, batters = batterStats)
         }
         BattingEnd.NON_STRIKER -> {
             require(state.nonStriker == null) { "Non-striker position is already occupied" }
-            state.copy(nonStriker = name, batters = state.batters + (name to BatterStats()))
+            state.copy(nonStriker = batterName, batters = batterStats)
         }
     }
 }
@@ -363,7 +382,14 @@ private fun selectBowler(
 ): InningsState {
     val bowler = name.trim()
     require(bowler.isNotEmpty()) { "Bowler name cannot be empty" }
-    if (rules.preventConsecutiveBowler && state.lastOverBowler == bowler) {
+    val isFirstOverSetup = state.ballOutcomes.isEmpty() && !state.bowlerSelectedForOver
+    val isNewOverSetup = state.legalBalls > 0 &&
+        state.legalBalls % rules.ballsPerOver == 0 &&
+        !state.bowlerSelectedForOver
+    require(isFirstOverSetup || isNewOverSetup) {
+        "A bowler can only be selected before the first delivery or at the start of a new over"
+    }
+    if (rules.preventConsecutiveBowler && state.lastOverBowler.equals(bowler, ignoreCase = true)) {
         throw IllegalArgumentException("The same bowler cannot bowl consecutive overs")
     }
     return state.copy(
