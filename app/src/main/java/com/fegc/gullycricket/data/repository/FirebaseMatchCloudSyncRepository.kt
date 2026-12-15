@@ -8,6 +8,7 @@ import com.fegc.gullycricket.data.local.MatchActionEntity
 import com.fegc.gullycricket.data.local.MatchEntity
 import com.fegc.gullycricket.data.local.MatchWithData
 import com.fegc.gullycricket.domain.model.BallType
+import com.fegc.gullycricket.domain.model.canRestoreCloudMatch
 import com.fegc.gullycricket.domain.model.MatchSyncResolution
 import com.fegc.gullycricket.domain.model.MatchSyncSummary
 import com.fegc.gullycricket.domain.model.PublicMatch
@@ -85,6 +86,10 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                 if (restoreBackup(backup, replaceExisting = false, userId = userId)) {
                     storeSyncedChecksum(userId, document.id, backup.checksum)
                     restored++
+                } else {
+                    // A same-ID local match may belong to another account. Surface
+                    // the skipped restore instead of silently reporting a clean sync.
+                    conflicts++
                 }
             }
 
@@ -457,8 +462,9 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                 return@withTransaction false
             }
         }
-        if (existing != null && !replaceExisting) return@withTransaction false
-        if (existing != null && existing.ownerUid != userId) return@withTransaction false
+        if (!canRestoreCloudMatch(existing?.ownerUid, userId, replaceExisting)) {
+            return@withTransaction false
+        }
         val restoredMatch = existing?.let {
             backup.match.copy(
                 homeTeamId = it.homeTeamId,
