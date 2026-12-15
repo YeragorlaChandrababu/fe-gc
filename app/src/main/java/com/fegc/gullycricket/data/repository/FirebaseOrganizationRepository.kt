@@ -15,7 +15,6 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.SetOptions
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.channels.awaitClose
@@ -202,9 +201,18 @@ class FirebaseOrganizationRepository @Inject constructor(
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp()
         )
-        firestore.collection(TOURNAMENTS).document(tournamentId)
+        val reference = firestore.collection(TOURNAMENTS).document(tournamentId)
             .collection(REGISTRATIONS).document(teamId)
-            .set(registration).await()
+        firestore.runTransaction { transaction ->
+            val existing = transaction.get(reference)
+            require(
+                !existing.exists() ||
+                    existing.getString("status") == TeamRegistrationStatus.REJECTED.name
+            ) {
+                "This team already has a pending or approved registration"
+            }
+            transaction.set(reference, registration)
+        }.await()
     }
 
     override suspend fun reviewTeamRegistration(
@@ -290,18 +298,29 @@ class FirebaseOrganizationRepository @Inject constructor(
             .document(organizationId)
             .collection(MEMBERS)
             .document(userId)
-        val existing = reference.get().await()
-        require(!existing.exists() || existing.getString("status") != MembershipStatus.ACTIVE.name) {
-            "This user is already an active member"
-        }
-        val invitation = mapOf(
-            "userId" to userId,
-            "role" to role,
-            "status" to MembershipStatus.INVITED.name,
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        )
-        reference.set(invitation, SetOptions.merge()).await()
+        firestore.runTransaction { transaction ->
+            val existing = transaction.get(reference)
+            require(
+                !existing.exists() ||
+                    existing.getString("status") != MembershipStatus.ACTIVE.name
+            ) {
+                "This user is already an active member"
+            }
+            val invitation = mapOf(
+                "userId" to userId,
+                "role" to role,
+                "status" to MembershipStatus.INVITED.name,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing.exists()) {
+                transaction.update(reference, invitation)
+            } else {
+                transaction.set(
+                    reference,
+                    invitation + ("createdAt" to FieldValue.serverTimestamp())
+                )
+            }
+        }.await()
     }
 
     private suspend fun acceptInvitation(collection: String, organizationId: String) {
