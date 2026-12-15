@@ -121,6 +121,7 @@ class RoomMatchRepositoryTest {
         assertEquals(0, match.innings.runs)
         assertEquals(0, match.innings.legalBalls)
         assertNull(match.innings.batters["Batter A"])
+        assertEquals(1L, database.syncOutboxDao().getPendingSyncChanges().single().revision)
     }
 
     @Test
@@ -158,6 +159,29 @@ class RoomMatchRepositoryTest {
         assertEquals("Hawks", chase.battingTeam)
         assertEquals(7, chase.target)
         assertEquals(MatchStatus.IN_PROGRESS, chase.status)
+    }
+
+
+    @Test
+    fun outboxRevisionPreventsStaleAcknowledgement() = runBlocking {
+        val matchId = createMatch()
+        val outbox = database.syncOutboxDao()
+
+        val initial = outbox.getPendingSyncChanges().single()
+        assertEquals(1L, initial.revision)
+
+        repository.recordAction(
+            matchId,
+            InningsAction.Ball(Delivery(runsOffBat = 1))
+        )
+        val updated = outbox.getPendingSyncChanges().single()
+        assertEquals(2L, updated.revision)
+
+        assertEquals(0, outbox.acknowledgeSyncedRevision(matchId, initial.revision))
+        assertEquals(2L, outbox.getPendingSyncChanges().single().revision)
+
+        assertEquals(1, outbox.acknowledgeSyncedRevision(matchId, updated.revision))
+        assertFalse(outbox.hasPendingChanges())
     }
 
     private suspend fun createMatch(overs: Int = 5): String =

@@ -33,6 +33,7 @@ class RoomMatchRepository @Inject constructor(
     private val matchSyncScheduler: MatchSyncScheduler
 ) : MatchRepository {
     private val dao = database.matchDao()
+    private val syncOutboxDao = database.syncOutboxDao()
 
     override fun observeMatches(): Flow<List<MatchSession>> =
         dao.observeMatchesWithData().map { matches ->
@@ -116,6 +117,7 @@ class RoomMatchRepository @Inject constructor(
                     target = null
                 )
             )
+            syncOutboxDao.markPending(id, System.currentTimeMillis())
         }
         matchSyncScheduler.enqueueForCurrentAccount()
         return id
@@ -136,6 +138,7 @@ class RoomMatchRepository @Inject constructor(
             applyAction(state, action, rulesFor(match, innings))
             val nextSequence = (actions.lastOrNull()?.sequence ?: -1) + 1
             dao.insertAction(action.toEntity(matchId, innings.number, nextSequence))
+            syncOutboxDao.markPending(matchId, System.currentTimeMillis())
         }
         matchSyncScheduler.enqueueForCurrentAccount()
     }
@@ -147,6 +150,7 @@ class RoomMatchRepository @Inject constructor(
             val lastBallSequence = actions.lastOrNull { it.actionType == ACTION_BALL }?.sequence
                 ?: throw IllegalStateException("There is no ball to undo")
             dao.deleteActionsFrom(matchId, match.currentInningsNumber, lastBallSequence)
+            syncOutboxDao.markPending(matchId, System.currentTimeMillis())
         }
         matchSyncScheduler.enqueueForCurrentAccount()
     }
@@ -186,6 +190,7 @@ class RoomMatchRepository @Inject constructor(
                 )
             )
             dao.setCurrentInnings(matchId, 2)
+            syncOutboxDao.markPending(matchId, System.currentTimeMillis())
         }
         matchSyncScheduler.enqueueForCurrentAccount()
     }

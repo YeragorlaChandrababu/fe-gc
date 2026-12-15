@@ -133,6 +133,24 @@ data class MatchActionEntity(
     val bowlerName: String? = null
 )
 
+@Entity(
+    tableName = "sync_outbox",
+    foreignKeys = [
+        ForeignKey(
+            entity = MatchEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["matchId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [androidx.room.Index("updatedAt")]
+)
+data class SyncOutboxEntity(
+    @PrimaryKey val matchId: String,
+    val revision: Long,
+    val updatedAt: Long
+)
+
 data class MatchWithData(
     @Embedded val match: MatchEntity,
     @Relation(
@@ -254,6 +272,34 @@ interface MatchDao {
 }
 
 @Dao
+interface SyncOutboxDao {
+    @Query(
+        "UPDATE sync_outbox SET revision = revision + 1, updatedAt = :updatedAt " +
+            "WHERE matchId = :matchId"
+    )
+    suspend fun incrementRevision(matchId: String, updatedAt: Long): Int
+
+    @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(change: SyncOutboxEntity): Long
+
+    @androidx.room.Transaction
+    suspend fun markPending(matchId: String, updatedAt: Long) {
+        if (incrementRevision(matchId, updatedAt) == 0) {
+            insertIfAbsent(SyncOutboxEntity(matchId, revision = 1, updatedAt))
+        }
+    }
+
+    @Query("SELECT * FROM sync_outbox ORDER BY updatedAt, matchId")
+    suspend fun getPendingSyncChanges(): List<SyncOutboxEntity>
+
+    @Query("DELETE FROM sync_outbox WHERE matchId = :matchId AND revision = :expectedRevision")
+    suspend fun acknowledgeSyncedRevision(matchId: String, expectedRevision: Long): Int
+
+    @Query("SELECT EXISTS(SELECT 1 FROM sync_outbox)")
+    suspend fun hasPendingChanges(): Boolean
+}
+
+@Dao
 interface TeamDao {
     @androidx.room.Transaction
     @Query("SELECT * FROM teams ORDER BY name COLLATE NOCASE")
@@ -333,13 +379,15 @@ interface TournamentDao {
         TeamEntity::class,
         PlayerEntity::class,
         TournamentEntity::class,
-        TournamentTeamEntity::class
+        TournamentTeamEntity::class,
+        SyncOutboxEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class CricketDatabase : RoomDatabase() {
     abstract fun matchDao(): MatchDao
+    abstract fun syncOutboxDao(): SyncOutboxDao
     abstract fun teamDao(): TeamDao
     abstract fun tournamentDao(): TournamentDao
 }

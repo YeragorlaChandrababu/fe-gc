@@ -51,6 +51,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
     @dagger.hilt.android.qualifiers.ApplicationContext context: Context
 ) : MatchCloudSyncRepository, PublicContentRepository {
     private val matchDao = database.matchDao()
+    private val syncOutboxDao = database.syncOutboxDao()
     private val syncPreferences = context.getSharedPreferences(
         "match-cloud-sync",
         Context.MODE_PRIVATE
@@ -63,7 +64,12 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         val collection = firestore.collection("users")
             .document(userId)
             .collection("matches")
-        val localMatches = matchDao.getAllMatchesWithData()
+        val (localMatches, pendingChanges) = database.withTransaction {
+            val matches = matchDao.getAllMatchesWithData()
+            val pending = syncOutboxDao.getPendingSyncChanges()
+                .associate { it.matchId to it.revision }
+            matches to pending
+        }
         val localIds = localMatches.map { it.match.id }.toSet()
         val remoteDocuments = collection.get().await().documents
         var uploaded = 0
@@ -82,11 +88,23 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
             }
 
         localMatches.forEach { local ->
-            when (syncOne(userId, collection.document(local.match.id), local)) {
+            val resolution = syncOne(
+                userId,
+                collection.document(local.match.id),
+                local
+            )
+            when (resolution) {
                 MatchSyncResolution.UPLOAD_LOCAL -> uploaded++
                 MatchSyncResolution.RESTORE_REMOTE -> restored++
                 MatchSyncResolution.UNCHANGED -> unchanged++
                 MatchSyncResolution.CONFLICT -> conflicts++
+            }
+            if (resolution != MatchSyncResolution.CONFLICT) {
+                pendingChanges[local.match.id]?.let { revision ->
+                    // Only acknowledge the exact revision read for this sync pass.
+                    // A concurrent local edit increments it and remains pending.
+                    syncOutboxDao.acknowledgeSyncedRevision(local.match.id, revision)
+                }
             }
         }
 
