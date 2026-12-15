@@ -9,6 +9,7 @@ import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.model.OrganizationMembership
 import com.fegc.gullycricket.domain.model.OrganizationType
 import com.fegc.gullycricket.domain.model.TeamMemberRole
+import com.fegc.gullycricket.domain.model.TeamProfile
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import com.fegc.gullycricket.domain.repository.OrganizationRepository
 import com.google.firebase.auth.FirebaseAuth
@@ -99,6 +100,60 @@ class FirebaseOrganizationRepository @Inject constructor(
         return id
     }
 
+    override suspend fun publishLocalTeam(team: TeamProfile) {
+        val uid = requireSignedInUser()
+        require(team.id.isNotBlank()) { "Local team ID is missing" }
+        require(team.name.isNotBlank() && team.name.trim().length <= 40) {
+            "Team name must contain 1 to 40 characters"
+        }
+        require(team.location.length <= 80) { "Team location is too long" }
+        require(Regex("^#[0-9A-Fa-f]{6}$").matches(team.colorHex)) {
+            "Team color is invalid"
+        }
+        require(team.players.size <= 450) { "A team can publish at most 450 players at once" }
+        require(team.players.map { it.id }.distinct().size == team.players.size) {
+            "The team contains duplicate player IDs"
+        }
+        val teamReference = firestore.collection(TEAMS).document(team.id)
+        val existing = teamReference.get().await()
+        require(!existing.exists()) {
+            "This team ID already exists in the cloud. It was not overwritten."
+        }
+        val batch = firestore.batch()
+        batch.set(teamReference, mapOf(
+            "id" to team.id, "ownerId" to uid, "name" to team.name.trim(),
+            "location" to team.location.trim(), "colorHex" to team.colorHex.uppercase(),
+            "captainId" to team.captainId, "viceCaptainId" to team.viceCaptainId,
+            "logoUrl" to null, "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        ))
+        batch.set(teamReference.collection(MEMBERS).document(uid), mapOf(
+            "userId" to uid, "role" to TeamMemberRole.OWNER.name,
+            "status" to MembershipStatus.ACTIVE.name,
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
+        ))
+        team.players.forEach { player ->
+            require(player.id.isNotBlank() && player.name.isNotBlank()) {
+                "Every player needs an ID and a name"
+            }
+            require(player.name.length <= 40 && player.nickname.length <= 40) {
+                "Player names and nicknames must be 40 characters or fewer"
+            }
+            require(player.jerseyNumber == null || player.jerseyNumber in 0..999) {
+                "Jersey numbers must be between 0 and 999"
+            }
+            batch.set(teamReference.collection(PLAYERS).document(player.id), mapOf(
+                "id" to player.id, "teamId" to team.id, "name" to player.name.trim(),
+                "nickname" to player.nickname.trim(), "jerseyNumber" to player.jerseyNumber,
+                "battingStyle" to player.battingStyle.trim(),
+                "bowlingStyle" to player.bowlingStyle.trim(), "role" to player.role.name,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
+        }
+        batch.commit().await()
+    }
     override suspend fun inviteTeamMember(
         teamId: String,
         userId: String,

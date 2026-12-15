@@ -112,11 +112,11 @@ service cloud.firestore {
     function isTeamManager(teamId) {
       return request.auth != null
         && (
-          get(/databases/$(database)/documents/teams/$(teamId)).data.ownerId == request.auth.uid
+          getAfter(/databases/$(database)/documents/teams/$(teamId)).data.ownerId == request.auth.uid
           || (
-            exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid))
-            && get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.status == "ACTIVE"
-            && get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role in ["OWNER", "MANAGER"]
+            existsAfter(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.status == "ACTIVE"
+            && getAfter(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role in ["OWNER", "MANAGER"]
           )
         );
     }
@@ -151,7 +151,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
         && request.resource.data.keys().hasOnly([
-          "id", "ownerId", "name", "location", "colorHex", "logoUrl", "createdAt", "updatedAt"
+          "id", "ownerId", "name", "location", "colorHex", "captainId", "viceCaptainId", "logoUrl", "createdAt", "updatedAt"
         ]);
       allow update: if isTeamManager(teamId)
         && request.resource.data.id == teamId
@@ -177,6 +177,12 @@ service cloud.firestore {
           && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 40
           && request.resource.data.role in ["BATTER", "BOWLER", "ALL_ROUNDER", "WICKET_KEEPER"]
+          && request.resource.data.nickname is string
+          && request.resource.data.nickname.size() <= 40
+          && request.resource.data.battingStyle is string
+          && request.resource.data.battingStyle.size() <= 40
+          && request.resource.data.bowlingStyle is string
+          && request.resource.data.bowlingStyle.size() <= 40
           && (!("jerseyNumber" in request.resource.data)
             || request.resource.data.jerseyNumber == null
             || (request.resource.data.jerseyNumber is int

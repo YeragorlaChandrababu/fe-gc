@@ -16,6 +16,7 @@ import {
   getDocs,
   collection,
   serverTimestamp,
+  writeBatch,
 } from "firebase/firestore";
 
 const projectId = "demo-gully-cricket";
@@ -588,5 +589,45 @@ describe("tournament team registration workflow", () => {
       doc(userDb("team-owner"), "tournaments/cup-1/registrations/team-1"),
       registration,
     ));
+  });
+});
+
+describe("atomic local team publishing", () => {
+  it("creates the cloud team, owner membership and roster in one authorized batch", async () => {
+    const db = userDb("publisher-a");
+    const batch = writeBatch(db);
+    batch.set(doc(db, "teams/local-team-1"), {
+      id: "local-team-1", ownerId: "publisher-a", name: "Local XI",
+      location: "Bengaluru", colorHex: "#2E7D32",
+      captainId: "player-1", viceCaptainId: null,
+      logoUrl: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, "teams/local-team-1/members/publisher-a"), {
+      userId: "publisher-a", role: "OWNER", status: "ACTIVE",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(db, "teams/local-team-1/players/player-1"), {
+      id: "player-1", teamId: "local-team-1", name: "Alex",
+      nickname: "", jerseyNumber: 7, battingStyle: "Right hand",
+      bowlingStyle: "Right arm medium", role: "ALL_ROUNDER",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(getDoc(doc(db, "teams/local-team-1/players/player-1")));
+  });
+
+  it("does not allow a publisher to overwrite a team owned by another account", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "teams/local-team-2"), {
+        id: "local-team-2", ownerId: "owner-a", name: "Protected XI",
+        location: "", colorHex: "#2E7D32",
+        createdAt: new Date(), updatedAt: new Date(),
+      });
+    });
+    await assertFails(setDoc(doc(userDb("publisher-b"), "teams/local-team-2"), {
+      id: "local-team-2", ownerId: "publisher-b", name: "Overwrite",
+      location: "", colorHex: "#2E7D32",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
   });
 });

@@ -9,6 +9,7 @@ import com.fegc.gullycricket.domain.model.TeamProfile
 import com.fegc.gullycricket.domain.repository.TeamRepository
 import com.fegc.gullycricket.domain.usecase.AddPlayerUseCase
 import com.fegc.gullycricket.domain.usecase.CreateTeamUseCase
+import com.fegc.gullycricket.domain.usecase.PublishLocalTeamUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,10 +23,17 @@ import kotlinx.coroutines.launch
 class TeamViewModel @Inject constructor(
     private val repository: TeamRepository,
     private val createTeam: CreateTeamUseCase,
-    private val addPlayer: AddPlayerUseCase
+    private val addPlayer: AddPlayerUseCase,
+    private val publishLocalTeam: PublishLocalTeamUseCase
 ) : ViewModel() {
     private val _teams = MutableStateFlow<List<TeamProfile>>(emptyList())
     val teams: StateFlow<List<TeamProfile>> = _teams
+
+    private val _publishedTeamIds = MutableStateFlow<Set<String>>(emptySet())
+    val publishedTeamIds: StateFlow<Set<String>> = _publishedTeamIds
+
+    private val _publishingTeamIds = MutableStateFlow<Set<String>>(emptySet())
+    val publishingTeamIds: StateFlow<Set<String>> = _publishingTeamIds
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
@@ -55,6 +63,22 @@ class TeamViewModel @Inject constructor(
                 addPlayer(newPlayer)
             } catch (error: Exception) {
                 reportError("Could not add player", error)
+            }
+        }
+    }
+
+    fun publish(team: TeamProfile) {
+        if (team.id in _publishingTeamIds.value || team.id in _publishedTeamIds.value) return
+        viewModelScope.launch {
+            clearError()
+            _publishingTeamIds.value = _publishingTeamIds.value + team.id
+            try {
+                publishLocalTeam(team)
+                _publishedTeamIds.value = _publishedTeamIds.value + team.id
+            } catch (error: Exception) {
+                reportError("Could not publish ${team.name}", error)
+            } finally {
+                _publishingTeamIds.value = _publishingTeamIds.value - team.id
             }
         }
     }

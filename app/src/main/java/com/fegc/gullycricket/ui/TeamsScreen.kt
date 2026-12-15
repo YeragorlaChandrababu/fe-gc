@@ -53,6 +53,8 @@ import com.fegc.gullycricket.domain.model.TeamProfile
 fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     val teams by viewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val publishedTeamIds by viewModel.publishedTeamIds.collectAsStateWithLifecycle()
+    val publishingTeamIds by viewModel.publishingTeamIds.collectAsStateWithLifecycle()
     val snackbarHostState = rememberAppSnackbarHostState()
     ShowAppErrorSnackbar(error, snackbarHostState, viewModel::clearError)
     var showCreateTeam by remember { mutableStateOf(false) }
@@ -113,7 +115,10 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                             onAddPlayer = { addingPlayerTo = team },
                             onRemovePlayer = { playerToRemove = it },
                             onSetCaptain = viewModel::setCaptain,
-                            onSetViceCaptain = viewModel::setViceCaptain
+                            onSetViceCaptain = viewModel::setViceCaptain,
+                            onPublish = viewModel::publish,
+                            isPublished = team.id in publishedTeamIds,
+                            isPublishing = team.id in publishingTeamIds
                         )
                     }
                 }
@@ -172,7 +177,10 @@ private fun TeamCard(
     onAddPlayer: () -> Unit,
     onRemovePlayer: (PlayerProfile) -> Unit,
     onSetCaptain: (String, String) -> Unit,
-    onSetViceCaptain: (String, String) -> Unit
+    onSetViceCaptain: (String, String) -> Unit,
+    onPublish: (TeamProfile) -> Unit,
+    isPublished: Boolean,
+    isPublishing: Boolean
 ) {
     val teamColor = parseTeamColor(team.colorHex) ?: MaterialTheme.colorScheme.primary
     Card(Modifier.fillMaxWidth()) {
@@ -262,6 +270,18 @@ private fun TeamCard(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             ) {
                 Text("Add player")
+            }            OutlinedButton(
+                onClick = { onPublish(team) },
+                enabled = !isPublished && !isPublishing,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                Text(
+                    when {
+                        isPublished -> "Published to account ✓"
+                        isPublishing -> "Publishing team…"
+                        else -> "Publish team and squad to account"
+                    }
+                )
             }
         }
     }
