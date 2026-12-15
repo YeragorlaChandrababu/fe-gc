@@ -1,0 +1,28 @@
+package com.fegc.gullycricket.domain.model
+
+enum class OrganizationType { TEAM, TOURNAMENT }
+enum class MembershipStatus { INVITED, ACTIVE, SUSPENDED }
+enum class TeamMemberRole { OWNER, MANAGER, CAPTAIN, PLAYER }
+enum class TournamentMemberRole { OWNER, ORGANIZER, SCORER, PLAYER, SPECTATOR }
+
+data class OrganizationMembership(
+    val organizationId: String,
+    val organizationType: OrganizationType,
+    val userId: String,
+    val role: String,
+    val status: MembershipStatus
+)
+
+fun validateOrganizationName(value: String, maxLength: Int = 60): String {
+    val normalized = value.trim().replace(Regex("\\s+"), " ")
+    require(normalized.isNotBlank()) { "Enter a name" }
+    require(normalized.length <= maxLength) { "Name must be $maxLength characters or fewer" }
+    return normalized
+}
+
+fun validateMemberUserId(value: String): String {
+    val normalized = value.trim()
+    require(normalized.isNotBlank()) { "Enter the member's user ID" }
+    require(normalized.length <= 128) { "User ID is too long" }
+    return normalized
+}

@@ -109,6 +109,131 @@ service cloud.firestore {
       allow delete: if ownsProfile();
     }
 
+    function isTeamManager(teamId) {
+      return request.auth != null
+        && (
+          get(/databases/$(database)/documents/teams/$(teamId)).data.ownerId == request.auth.uid
+          || (
+            exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.status == "ACTIVE"
+            && get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.role in ["OWNER", "MANAGER"]
+          )
+        );
+    }
+
+    function isTournamentManager(tournamentId) {
+      return request.auth != null
+        && (
+          get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerId == request.auth.uid
+          || (
+            exists(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid)).data.status == "ACTIVE"
+            && get(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid)).data.role in ["OWNER", "ORGANIZER"]
+          )
+        );
+    }
+
+    match /teams/{teamId} {
+      allow get: if request.auth != null
+        && (resource.data.ownerId == request.auth.uid
+          || exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)));
+      allow list: if request.auth != null && resource.data.ownerId == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.id == teamId
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40
+        && request.resource.data.colorHex.matches("^#[0-9A-Fa-f]{6}$")
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isTeamManager(teamId)
+        && request.resource.data.id == teamId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 40
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow get: if request.auth != null
+          && (request.auth.uid == memberId || isTeamManager(teamId));
+        allow list: if isTeamManager(teamId);
+        allow create: if isTeamManager(teamId)
+          && request.resource.data.userId == memberId
+          && request.resource.data.role in ["MANAGER", "CAPTAIN", "PLAYER"]
+          && request.resource.data.status == "INVITED"
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if (
+            isTeamManager(teamId)
+            && request.resource.data.userId == memberId
+            && request.resource.data.role in ["MANAGER", "CAPTAIN", "PLAYER"]
+          ) || (
+            request.auth != null
+            && request.auth.uid == memberId
+            && resource.data.userId == memberId
+            && resource.data.status == "INVITED"
+            && request.resource.data.status == "ACTIVE"
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.userId == memberId
+          );
+        allow delete: if isTeamManager(teamId);
+      }
+    }
+
+    match /tournaments/{tournamentId} {
+      allow get: if request.auth != null
+        && (resource.data.isPublic == true
+          || resource.data.ownerId == request.auth.uid
+          || exists(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid)));
+      allow list: if resource.data.isPublic == true;
+      allow create: if request.auth != null
+        && request.resource.data.id == tournamentId
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.status == "REGISTRATION"
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isTournamentManager(tournamentId)
+        && request.resource.data.id == tournamentId
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+
+      match /members/{memberId} {
+        allow get: if request.auth != null
+          && (request.auth.uid == memberId || isTournamentManager(tournamentId));
+        allow list: if isTournamentManager(tournamentId);
+        allow create: if isTournamentManager(tournamentId)
+          && request.resource.data.userId == memberId
+          && request.resource.data.role in ["ORGANIZER", "SCORER", "PLAYER", "SPECTATOR"]
+          && request.resource.data.status == "INVITED"
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if (
+            isTournamentManager(tournamentId)
+            && request.resource.data.userId == memberId
+            && request.resource.data.role in ["ORGANIZER", "SCORER", "PLAYER", "SPECTATOR"]
+          ) || (
+            request.auth != null
+            && request.auth.uid == memberId
+            && resource.data.userId == memberId
+            && resource.data.status == "INVITED"
+            && request.resource.data.status == "ACTIVE"
+            && request.resource.data.role == resource.data.role
+            && request.resource.data.userId == memberId
+          );
+        allow delete: if isTournamentManager(tournamentId);
+      }
+    }
+
     match /users/{userId}/matches/{matchId} {
       function ownsAccount() {
         return request.auth != null && request.auth.uid == userId;

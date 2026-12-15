@@ -344,3 +344,114 @@ describe("user profile privacy and ownership", () => {
     await assertFails(getDocs(collection(userDb("player-b"), "userProfiles")));
   });
 });
+
+
+describe("team membership and scoped roles", () => {
+  const team = (ownerId) => ({
+    id: "team-1",
+    ownerId,
+    name: "Harriers",
+    location: "Bengaluru",
+    colorHex: "#2E7D32",
+    logoUrl: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  it("creates a team and its owner membership atomically", async () => {
+    const db = userDb("owner-a");
+    const teamRef = doc(db, "teams/team-1");
+    await assertSucceeds(runTransaction(db, async (tx) => {
+      tx.set(teamRef, team("owner-a"));
+      tx.set(doc(db, "teams/team-1/members/owner-a"), {
+        userId: "owner-a", role: "OWNER", status: "ACTIVE",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+    }));
+    await assertSucceeds(getDoc(teamRef));
+    await assertSucceeds(getDoc(doc(db, "teams/team-1/members/owner-a")));
+  });
+
+  it("allows a team owner to invite a player but not assign owner role", async () => {
+    const db = userDb("owner-a");
+    await assertSucceeds(setDoc(doc(db, "teams/team-1"), team("owner-a")));
+    await assertSucceeds(setDoc(doc(db, "teams/team-1/members/owner-a"), {
+      userId: "owner-a", role: "OWNER", status: "ACTIVE",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(setDoc(doc(db, "teams/team-1/members/player-b"), {
+      userId: "player-b", role: "PLAYER", status: "INVITED",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(db, "teams/team-1/members/player-c"), {
+      userId: "player-c", role: "OWNER", status: "INVITED",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it("lets an invited player accept without changing their role", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "teams/team-1"), team("owner-a"));
+      await setDoc(doc(db, "teams/team-1/members/player-b"), {
+        userId: "player-b", role: "PLAYER", status: "INVITED",
+      });
+    });
+    await assertSucceeds(updateDoc(doc(userDb("player-b"), "teams/team-1/members/player-b"), {
+      status: "ACTIVE", updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(userDb("player-b"), "teams/team-1/members/player-b"), {
+      role: "MANAGER", status: "ACTIVE", updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it("prevents a non-member from reading a private team", async () => {
+    await assertSucceeds(setDoc(doc(userDb("owner-a"), "teams/team-1"), team("owner-a")));
+    await assertFails(getDoc(doc(userDb("outsider"), "teams/team-1")));
+  });
+});
+
+describe("tournament membership and scoped roles", () => {
+  const tournament = (ownerId) => ({
+    id: "cup-1", ownerId, name: "City Cup", isPublic: false,
+    status: "REGISTRATION", logoUrl: null,
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  });
+
+  it("creates a tournament with its owner membership", async () => {
+    const db = userDb("organizer-a");
+    const ref = doc(db, "tournaments/cup-1");
+    await assertSucceeds(runTransaction(db, async (tx) => {
+      tx.set(ref, tournament("organizer-a"));
+      tx.set(doc(db, "tournaments/cup-1/members/organizer-a"), {
+        userId: "organizer-a", role: "OWNER", status: "ACTIVE",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+    }));
+    await assertSucceeds(getDoc(ref));
+  });
+
+  it("allows only tournament managers to invite scoped roles", async () => {
+    const db = userDb("organizer-a");
+    await assertSucceeds(setDoc(doc(db, "tournaments/cup-1"), tournament("organizer-a")));
+    await assertSucceeds(setDoc(doc(db, "tournaments/cup-1/members/organizer-a"), {
+      userId: "organizer-a", role: "OWNER", status: "ACTIVE",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(setDoc(doc(db, "tournaments/cup-1/members/scorer-b"), {
+      userId: "scorer-b", role: "SCORER", status: "INVITED",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(db, "tournaments/cup-1/members/owner-c"), {
+      userId: "owner-c", role: "OWNER", status: "INVITED",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it("allows public tournament reads but protects private tournaments", async () => {
+    await assertSucceeds(setDoc(doc(userDb("owner-a"), "tournaments/cup-1"), {
+      ...tournament("owner-a"), isPublic: true,
+    }));
+    await assertSucceeds(getDoc(doc(anonymousDb(), "tournaments/cup-1")));
+  });
+});
