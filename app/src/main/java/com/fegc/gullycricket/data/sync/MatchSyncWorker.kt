@@ -49,7 +49,11 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
             previousAccountId?.let(::cancelForAccount)
             observedAccountId = currentAccountId
         }
-        currentAccountId?.let(::scheduleForAccount)
+        if (currentAccountId == null) {
+            workManager.cancelAllWorkByTag(SYNC_WORK_TAG)
+        } else {
+            scheduleForAccount(currentAccountId)
+        }
     }
 
     @Synchronized
@@ -74,6 +78,7 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
         )
             .setConstraints(constraints)
             .setInputData(accountInput(accountId))
+            .addTag(SYNC_WORK_TAG)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
             .build()
 
@@ -94,6 +99,7 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
         val request = OneTimeWorkRequestBuilder<MatchSyncWorker>()
             .setConstraints(constraints)
             .setInputData(accountInput(accountId))
+            .addTag(SYNC_WORK_TAG)
             .setInitialDelay(INITIAL_DELAY_SECONDS, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
             .build()
@@ -118,6 +124,7 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
     private fun periodicWorkName(accountId: String) = "match-cloud-sync-periodic-$accountId"
 
     private companion object {
+        const val SYNC_WORK_TAG = "match-cloud-sync"
         const val SYNC_INTERVAL_MINUTES = 15L
         const val INITIAL_DELAY_SECONDS = 15L
         const val BACKOFF_SECONDS = 30L
