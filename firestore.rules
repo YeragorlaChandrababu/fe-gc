@@ -399,7 +399,9 @@ service cloud.firestore {
             && request.resource.data.userId == memberId
             && request.resource.data.role in ["ORGANIZER", "SCORER", "PLAYER", "SPECTATOR"]
             && request.resource.data.status in ["INVITED", "ACTIVE", "SUSPENDED"]
-            && resource.data.status != "ACTIVE"
+            && (resource.data.status != "ACTIVE" || request.resource.data.status != "INVITED")
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.updatedAt == request.time
             && request.resource.data.keys().hasOnly([
               "userId", "role", "status", "createdAt", "updatedAt"
             ])
