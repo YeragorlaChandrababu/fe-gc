@@ -17,6 +17,7 @@ import com.fegc.gullycricket.domain.usecase.SignOutUseCase
 import com.fegc.gullycricket.domain.usecase.SyncMatchesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -36,6 +37,7 @@ data class AccountUiState(
     val syncSummary: String? = null
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class AccountViewModel @Inject constructor(
     observeAccount: ObserveAccountUseCase,

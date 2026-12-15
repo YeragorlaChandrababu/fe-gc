@@ -77,13 +77,6 @@ class FirebaseUserProfileRepository @Inject constructor(
             put("updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
         }
         profileDocument(userId).set(updates, SetOptions.merge()).await()
-        if (user.displayName != normalizedName) {
-            user.updateProfile(
-                com.google.firebase.auth.UserProfileChangeRequest.Builder()
-                    .setDisplayName(normalizedName)
-                    .build()
-            ).await()
-        }
     }
 
     private fun requireCurrentUser(userId: String) {
