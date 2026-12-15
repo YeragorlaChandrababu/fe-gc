@@ -79,6 +79,33 @@ class CricketScoringTest {
     }
 
     @Test
+    fun retiredHurtBatterCanResumeAndKeepsPreviousBattingStats() {
+        val retired = applyAction(
+            readyState,
+            InningsAction.Ball(
+                Delivery(
+                    runsOffBat = 2,
+                    dismissal = DismissalType.RETIRED_HURT,
+                    dismissedBatter = "A"
+                )
+            ),
+            rules
+        )
+
+        val returned = applyAction(
+            retired,
+            InningsAction.BatterSelected("a", BattingEnd.STRIKER),
+            rules
+        )
+
+        assertEquals("A", returned.striker)
+        assertEquals(2, returned.batters.getValue("A").runs)
+        assertEquals(1, returned.batters.getValue("A").balls)
+        assertFalse(returned.batters.getValue("A").isOut)
+        assertNull(returned.batters.getValue("A").dismissal)
+    }
+
+    @Test
     fun freeHitAllowsRunOutButRejectsOtherDismissals() {
         val freeHitState = applyAction(
             readyState,
