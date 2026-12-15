@@ -6,6 +6,7 @@ import com.fegc.gullycricket.data.local.InningsEntity
 import com.fegc.gullycricket.data.local.MatchActionEntity
 import com.fegc.gullycricket.data.local.MatchEntity
 import com.fegc.gullycricket.data.local.MatchWithData
+import com.fegc.gullycricket.data.sync.MatchSyncScheduler
 import com.fegc.gullycricket.domain.model.BallType
 import com.fegc.gullycricket.domain.model.MatchSession
 import com.fegc.gullycricket.domain.model.MatchStatus
@@ -28,7 +29,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 class RoomMatchRepository @Inject constructor(
-    private val database: CricketDatabase
+    private val database: CricketDatabase,
+    private val matchSyncScheduler: MatchSyncScheduler
 ) : MatchRepository {
     private val dao = database.matchDao()
 
@@ -115,6 +117,7 @@ class RoomMatchRepository @Inject constructor(
                 )
             )
         }
+        matchSyncScheduler.enqueueForCurrentAccount()
         return id
     }
 
@@ -134,6 +137,7 @@ class RoomMatchRepository @Inject constructor(
             val nextSequence = (actions.lastOrNull()?.sequence ?: -1) + 1
             dao.insertAction(action.toEntity(matchId, innings.number, nextSequence))
         }
+        matchSyncScheduler.enqueueForCurrentAccount()
     }
 
     override suspend fun undoLastAction(matchId: String) {
@@ -144,6 +148,7 @@ class RoomMatchRepository @Inject constructor(
                 ?: throw IllegalStateException("There is no ball to undo")
             dao.deleteActionsFrom(matchId, match.currentInningsNumber, lastBallSequence)
         }
+        matchSyncScheduler.enqueueForCurrentAccount()
     }
 
     override suspend fun startSecondInnings(
@@ -182,6 +187,7 @@ class RoomMatchRepository @Inject constructor(
             )
             dao.setCurrentInnings(matchId, 2)
         }
+        matchSyncScheduler.enqueueForCurrentAccount()
     }
 
     private fun toSession(matchData: MatchWithData): MatchSession {

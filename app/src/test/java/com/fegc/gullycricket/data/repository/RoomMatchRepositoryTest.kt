@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.fegc.gullycricket.data.local.CricketDatabase
+import com.fegc.gullycricket.data.sync.MatchSyncScheduler
 import com.fegc.gullycricket.domain.model.MatchStatus
 import com.fegc.gullycricket.domain.model.NewMatch
 import com.fegc.gullycricket.domain.model.TossDecision
@@ -36,7 +37,13 @@ class RoomMatchRepositoryTest {
             context,
             CricketDatabase::class.java
         ).allowMainThreadQueries().build()
-        repository = RoomMatchRepository(database)
+        repository = RoomMatchRepository(
+            database,
+            object : MatchSyncScheduler {
+                override fun startObservingAuth() = Unit
+                override fun enqueueForCurrentAccount() = Unit
+            }
+        )
     }
 
     @After

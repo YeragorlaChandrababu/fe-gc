@@ -8,6 +8,8 @@ import com.fegc.gullycricket.data.repository.FirebaseMatchCloudSyncRepository
 import com.fegc.gullycricket.data.repository.RoomMatchRepository
 import com.fegc.gullycricket.data.repository.RoomTeamRepository
 import com.fegc.gullycricket.data.repository.RoomTournamentRepository
+import com.fegc.gullycricket.data.sync.MatchSyncScheduler
+import com.fegc.gullycricket.data.sync.WorkManagerMatchSyncScheduler
 import com.fegc.gullycricket.domain.repository.AccountRepository
 import com.fegc.gullycricket.domain.repository.MatchCloudSyncRepository
 import com.fegc.gullycricket.domain.repository.MatchRepository
@@ -44,6 +46,12 @@ abstract class RepositoryModule {
     abstract fun bindPublicContentRepository(
         repository: FirebaseMatchCloudSyncRepository
     ): PublicContentRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindMatchSyncScheduler(
+        scheduler: WorkManagerMatchSyncScheduler
+    ): MatchSyncScheduler
 
     @Binds
     @Singleton
