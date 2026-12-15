@@ -282,13 +282,13 @@ service cloud.firestore {
     }
 
     match /tournaments/{tournamentId} {
-      allow get: if request.auth != null
-        && (resource.data.isPublic == true
-          || resource.data.ownerId == request.auth.uid
-          || (
-            exists(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid))
-            && get(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid)).data.status in ["ACTIVE", "INVITED"]
-          ));
+      allow get: if resource.data.isPublic == true
+        || (request.auth != null
+          && (resource.data.ownerId == request.auth.uid
+            || (
+              exists(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid))
+              && get(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid)).data.status in ["ACTIVE", "INVITED"]
+            )));
       allow list: if resource.data.isPublic == true;
       allow create: if request.auth != null
         && request.resource.data.id == tournamentId
