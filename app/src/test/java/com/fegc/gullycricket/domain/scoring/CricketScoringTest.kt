@@ -111,6 +111,26 @@ class CricketScoringTest {
     }
 
     @Test
+    fun runOutDismissesTheNonStrikerWithoutCrashing() {
+        val state = applyAction(
+            readyState,
+            InningsAction.Ball(
+                Delivery(
+                    dismissal = DismissalType.RUN_OUT,
+                    dismissedBatter = "B"
+                )
+            ),
+            rules
+        )
+
+        assertEquals(1, state.wickets)
+        assertNull(state.nonStriker)
+        assertEquals("A", state.striker)
+        assertTrue(state.batters.getValue("B").isOut)
+        assertEquals(DismissalType.RUN_OUT, state.batters.getValue("B").dismissal)
+    }
+
+    @Test
     fun oddRunsRotateStrikeAndStrikeRotatesAgainAtOverEnd() {
         var state = readyState
         repeat(5) {

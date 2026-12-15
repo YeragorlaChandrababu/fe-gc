@@ -223,11 +223,13 @@ private fun applyDelivery(
         dismissal = if (delivery.dismissedBatter == striker) delivery.dismissal else strikerStats.dismissal
     )
     if (delivery.dismissal != null && delivery.dismissedBatter != striker) {
-        val dismissedStats = batterStats[delivery.dismissedBatter] ?: BatterStats()
-        batterStats[delivery.dismissedBatter!!] = dismissedStats.copy(
-            isOut = delivery.dismissal != DismissalType.RETIRED_HURT,
-            dismissal = delivery.dismissal
-        )
+        delivery.dismissedBatter?.let { dismissedBatter ->
+            val dismissedStats = batterStats[dismissedBatter] ?: BatterStats()
+            batterStats[dismissedBatter] = dismissedStats.copy(
+                isOut = delivery.dismissal != DismissalType.RETIRED_HURT,
+                dismissal = delivery.dismissal
+            )
+        }
     }
 
     val bowlerName = requireNotNull(state.bowler)

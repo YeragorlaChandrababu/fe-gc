@@ -54,6 +54,7 @@ fun LiveScoringScreen(
     LaunchedEffect(matchId) { viewModel.selectMatch(matchId) }
     val match by viewModel.selectedMatch.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     var dismissalDialog by remember(matchId) { mutableStateOf(false) }
 
     Scaffold(
@@ -84,6 +85,7 @@ fun LiveScoringScreen(
             ScoringContent(
                 match = current,
                 error = error,
+                isBusy = isBusy,
                 onClearError = viewModel::clearError,
                 onAction = { viewModel.record(matchId, it) },
                 onUndo = { viewModel.undo(matchId) },
@@ -111,6 +113,7 @@ fun LiveScoringScreen(
 private fun ScoringContent(
     match: MatchSession,
     error: String?,
+    isBusy: Boolean,
     onClearError: () -> Unit,
     onAction: (InningsAction) -> Unit,
     onUndo: () -> Unit,
@@ -123,7 +126,10 @@ private fun ScoringContent(
         state.legalBalls % 6 == 0 &&
         !state.bowlerSelectedForOver &&
         !state.completed
-    val canScore = state.striker != null && state.nonStriker != null && !overNeedsBowler
+    val canScore = !isBusy &&
+        state.striker != null &&
+        state.nonStriker != null &&
+        !overNeedsBowler
     var nextBowler by remember(match.id, state.lastOverBowler) { mutableStateOf("") }
     var nextStriker by remember(match.id, state.striker) { mutableStateOf("") }
     var nextNonStriker by remember(match.id, state.nonStriker) { mutableStateOf("") }
@@ -176,7 +182,8 @@ private fun ScoringContent(
                 onClick = {
                     onStartSecondInnings(chaseStriker, chaseNonStriker, chaseBowler)
                 },
-                enabled = chaseStriker.isNotBlank() &&
+                enabled = !isBusy &&
+                chaseStriker.isNotBlank() &&
                     chaseNonStriker.isNotBlank() &&
                     chaseBowler.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()
@@ -214,7 +221,7 @@ private fun ScoringContent(
                         onAction(InningsAction.BatterSelected(nextStriker, BattingEnd.STRIKER))
                         nextStriker = ""
                     },
-                    enabled = nextStriker.isNotBlank(),
+                    enabled = !isBusy && nextStriker.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Add striker")
@@ -235,7 +242,7 @@ private fun ScoringContent(
                         )
                         nextNonStriker = ""
                     },
-                    enabled = nextNonStriker.isNotBlank(),
+                    enabled = !isBusy && nextNonStriker.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Add non-striker")
@@ -256,7 +263,7 @@ private fun ScoringContent(
                         onAction(InningsAction.BowlerSelected(nextBowler))
                         nextBowler = ""
                     },
-                    enabled = nextBowler.isNotBlank(),
+                    enabled = !isBusy && nextBowler.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Set bowler")
@@ -342,7 +349,11 @@ private fun ScoringContent(
                     modifier = Modifier.weight(1f),
                     enabled = canScore
                 ) { Text("Wicket") }
-                OutlinedButton(onClick = onUndo, modifier = Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = onUndo,
+                    modifier = Modifier.weight(1f),
+                    enabled = !isBusy
+                ) {
                     Text("Undo")
                 }
             }

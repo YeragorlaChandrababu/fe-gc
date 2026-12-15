@@ -67,9 +67,11 @@ fun GullyCricketApp() {
             route = "score/{matchId}",
             arguments = listOf(navArgument("matchId") { type = NavType.StringType })
         ) { entry ->
+            val matchId = entry.arguments?.getString("matchId")?.takeIf(String::isNotBlank)
+                ?: return@composable
             LiveScoringScreen(
                 viewModel = scoringViewModel,
-                matchId = requireNotNull(entry.arguments?.getString("matchId")),
+                matchId = matchId,
                 onBack = { navController.popBackStack() },
                 onScorecard = { matchId -> navController.navigate("scorecard/$matchId") }
             )
@@ -78,9 +80,11 @@ fun GullyCricketApp() {
             route = "scorecard/{matchId}",
             arguments = listOf(navArgument("matchId") { type = NavType.StringType })
         ) { entry ->
+            val matchId = entry.arguments?.getString("matchId")?.takeIf(String::isNotBlank)
+                ?: return@composable
             ScorecardScreen(
                 viewModel = scoringViewModel,
-                matchId = requireNotNull(entry.arguments?.getString("matchId")),
+                matchId = matchId,
                 onBack = { navController.popBackStack() }
             )
         }

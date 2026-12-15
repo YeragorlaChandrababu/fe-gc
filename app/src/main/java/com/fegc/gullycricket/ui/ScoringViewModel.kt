@@ -36,6 +36,8 @@ class ScoringViewModel @Inject constructor(
 ) : ViewModel() {
     private val _matches = MutableStateFlow<List<MatchSession>>(emptyList())
     val matches: StateFlow<List<MatchSession>> = _matches
+    private val _isBusy = MutableStateFlow(false)
+    val isBusy: StateFlow<Boolean> = _isBusy
 
     private val selectedMatchId = MutableStateFlow<String?>(null)
     val selectedMatch: StateFlow<MatchSession?> = selectedMatchId
@@ -57,7 +59,9 @@ class ScoringViewModel @Inject constructor(
     }
 
     fun createNewMatch(match: NewMatch, onCreated: (String) -> Unit) {
+        if (_isBusy.value) return
         viewModelScope.launch {
+            _isBusy.value = true
             clearError()
             try {
                 val matchId = createMatch(match)
@@ -65,28 +69,38 @@ class ScoringViewModel @Inject constructor(
                 onCreated(matchId)
             } catch (error: Exception) {
                 reportError("Could not create the match", error)
+            } finally {
+                _isBusy.value = false
             }
         }
     }
 
     fun record(matchId: String, action: InningsAction) {
+        if (_isBusy.value) return
         viewModelScope.launch {
+            _isBusy.value = true
             clearError()
             try {
                 recordAction(matchId, action)
             } catch (error: Exception) {
                 reportError("Could not record that action", error)
+            } finally {
+                _isBusy.value = false
             }
         }
     }
 
     fun undo(matchId: String) {
+        if (_isBusy.value) return
         viewModelScope.launch {
+            _isBusy.value = true
             clearError()
             try {
                 undoLastBall(matchId)
             } catch (error: Exception) {
                 reportError("Could not undo the last ball", error)
+            } finally {
+                _isBusy.value = false
             }
         }
     }
@@ -97,12 +111,16 @@ class ScoringViewModel @Inject constructor(
         nonStriker: String,
         openingBowler: String
     ) {
+        if (_isBusy.value) return
         viewModelScope.launch {
+            _isBusy.value = true
             clearError()
             try {
                 startSecondInnings(matchId, striker, nonStriker, openingBowler)
             } catch (error: Exception) {
                 reportError("Could not start the second innings", error)
+            } finally {
+                _isBusy.value = false
             }
         }
     }

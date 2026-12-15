@@ -47,14 +47,17 @@ class AccountViewModel @Inject constructor(
     }
 
     fun signIn(email: String, password: String) {
+        if (_state.value.isBusy) return
         perform("Could not sign in") { signInWithEmail(email, password) }
     }
 
     fun register(email: String, password: String) {
+        if (_state.value.isBusy) return
         perform("Could not create account") { registerWithEmail(email, password) }
     }
 
     fun signInWithGoogle(idToken: String) {
+        if (_state.value.isBusy) return
         perform("Could not sign in with Google") { signInWithGoogleUseCase(idToken) }
     }
 
@@ -72,6 +75,7 @@ class AccountViewModel @Inject constructor(
             showError("Sign in before syncing matches")
             return
         }
+        if (_state.value.isBusy) return
         viewModelScope.launch {
             _state.update { it.copy(isBusy = true, error = null, syncSummary = null) }
             try {

@@ -58,6 +58,8 @@ fun HomeScreen(
     var selectedTeam by remember { mutableStateOf<String?>(null) }
     var fromDate by remember { mutableStateOf<Long?>(null) }
     var throughDate by remember { mutableStateOf<Long?>(null) }
+    val activeFromDate = fromDate
+    val activeThroughDate = throughDate
     val teams = matches.flatMap { listOf(it.homeTeam, it.awayTeam) }.distinct().sorted()
     val visibleMatches = matches.filter { match ->
         val queryMatches = query.isBlank() ||
@@ -72,9 +74,10 @@ fun HomeScreen(
         val teamMatches = selectedTeam == null ||
             match.homeTeam == selectedTeam ||
             match.awayTeam == selectedTeam
-        val fromDateMatches = fromDate == null || match.createdAt >= requireNotNull(fromDate)
+        val fromDateMatches =
+            activeFromDate == null || match.createdAt >= activeFromDate
         val throughDateMatches =
-            throughDate == null || match.createdAt <= requireNotNull(throughDate)
+            activeThroughDate == null || match.createdAt <= activeThroughDate
         queryMatches && statusMatches && teamMatches && fromDateMatches && throughDateMatches
     }
 
@@ -188,7 +191,10 @@ fun HomeScreen(
                     ) { Text("Clear") }
                 }
             }
-            if (fromDate != null && throughDate != null && fromDate!! > throughDate!!) {
+            if (activeFromDate != null &&
+                activeThroughDate != null &&
+                activeFromDate > activeThroughDate
+            ) {
                 Text(
                     "Start date must be on or before end date.",
                     color = MaterialTheme.colorScheme.error

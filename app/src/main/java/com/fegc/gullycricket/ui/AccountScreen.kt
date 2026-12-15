@@ -13,6 +13,7 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -132,6 +133,10 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                                             viewModel.signInWithGoogle(googleCredential.idToken)
                                         }
                                     } catch (_: GetCredentialCancellationException) {
+                                    } catch (_: NoCredentialException) {
+                                        viewModel.showError(
+                                            "No Google account is available on this device."
+                                        )
                                     } catch (error: Exception) {
                                         viewModel.showError(
                                             error.message ?: "Could not start Google sign-in."

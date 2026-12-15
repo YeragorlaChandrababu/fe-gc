@@ -16,6 +16,7 @@ class SignInWithEmailUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(email: String, password: String) {
         require(email.isNotBlank()) { "Enter your email address" }
+        require(email.trim().contains('@')) { "Enter a valid email address" }
         require(password.isNotBlank()) { "Enter your password" }
         repository.signIn(email.trim(), password)
     }
@@ -26,6 +27,7 @@ class RegisterWithEmailUseCase @Inject constructor(
 ) {
     suspend operator fun invoke(email: String, password: String) {
         require(email.isNotBlank()) { "Enter your email address" }
+        require(email.trim().contains('@')) { "Enter a valid email address" }
         require(password.length >= 6) { "Password must be at least 6 characters" }
         repository.register(email.trim(), password)
     }

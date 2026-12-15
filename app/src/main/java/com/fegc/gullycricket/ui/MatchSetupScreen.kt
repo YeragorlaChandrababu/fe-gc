@@ -62,6 +62,7 @@ fun MatchSetupScreen(
     var tossDecision by remember { mutableStateOf(TossDecision.BAT) }
     var tournamentId by remember { mutableStateOf<String?>(null) }
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val tournaments by tournamentViewModel.tables.collectAsStateWithLifecycle()
     val selectedTournament = tournaments.firstOrNull { it.tournament.id == tournamentId }?.tournament
@@ -278,7 +279,8 @@ fun MatchSetupScreen(
                         onCreated
                     )
                 },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isBusy
             ) {
                 Text("Start match")
             }
