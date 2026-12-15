@@ -60,7 +60,7 @@ class RoomMatchRepository @Inject constructor(
             otherTeam(tossWinner, homeTeam, awayTeam)
         }
         val firstBowler = otherTeam(battingFirst, homeTeam, awayTeam)
-        val ownerUid = ownerUid
+        val ownerUid = matchSyncScheduler.currentAccountId()
 
         database.withTransaction {
             match.homeTeamId?.let { teamId ->
