@@ -345,19 +345,32 @@ private fun selectBatter(state: InningsState, action: InningsAction.BatterSelect
     require(name.isNotEmpty()) { "Batter name cannot be empty" }
     require(
         listOfNotNull(state.striker, state.nonStriker)
-            .none { it.equals(name, ignoreCase = true) } &&
-            state.batters.keys.none { it.equals(name, ignoreCase = true) }
-    ) {
+            .none { it.equals(name, ignoreCase = true) }
+    ) { "That batter is already at the crease" }
+
+    val previousName = state.batters.keys.firstOrNull { it.equals(name, ignoreCase = true) }
+    val previousStats = previousName?.let(state.batters::get)
+    val isReturningRetiredHurt = previousStats?.dismissal == DismissalType.RETIRED_HURT &&
+        !previousStats.isOut
+    require(previousName == null || isReturningRetiredHurt) {
         "That batter has already batted"
     }
+
+    val batterName = previousName ?: name
+    val batterStats = if (isReturningRetiredHurt) {
+        state.batters + (batterName to requireNotNull(previousStats).copy(dismissal = null))
+    } else {
+        state.batters + (batterName to BatterStats())
+    }
+
     return when (action.end) {
         BattingEnd.STRIKER -> {
             require(state.striker == null) { "Striker position is already occupied" }
-            state.copy(striker = name, batters = state.batters + (name to BatterStats()))
+            state.copy(striker = batterName, batters = batterStats)
         }
         BattingEnd.NON_STRIKER -> {
             require(state.nonStriker == null) { "Non-striker position is already occupied" }
-            state.copy(nonStriker = name, batters = state.batters + (name to BatterStats()))
+            state.copy(nonStriker = batterName, batters = batterStats)
         }
     }
 }
