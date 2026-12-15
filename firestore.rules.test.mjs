@@ -455,3 +455,33 @@ describe("tournament membership and scoped roles", () => {
     await assertSucceeds(getDoc(doc(anonymousDb(), "tournaments/cup-1")));
   });
 });
+
+
+describe("organization membership privilege boundaries", () => {
+  it("prevents a user from creating an owner membership without creating the organization", async () => {
+    await assertFails(setDoc(doc(userDb("attacker"), "teams/team-x/members/attacker"), {
+      userId: "attacker", role: "OWNER", status: "ACTIVE",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(userDb("attacker"), "tournaments/cup-x/members/attacker"), {
+      userId: "attacker", role: "OWNER", status: "ACTIVE",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it("prevents a member from adding privileged fields to their membership", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "teams/team-1"), {
+        id: "team-1", ownerId: "owner-a", name: "Harriers",
+        location: "", colorHex: "#2E7D32",
+      });
+      await setDoc(doc(db, "teams/team-1/members/player-b"), {
+        userId: "player-b", role: "PLAYER", status: "INVITED",
+      });
+    });
+    await assertFails(updateDoc(doc(userDb("player-b"), "teams/team-1/members/player-b"), {
+      status: "ACTIVE", isAdmin: true, updatedAt: serverTimestamp(),
+    }));
+  });
+});

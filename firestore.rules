@@ -136,7 +136,10 @@ service cloud.firestore {
     match /teams/{teamId} {
       allow get: if request.auth != null
         && (resource.data.ownerId == request.auth.uid
-          || exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)));
+          || (
+            exists(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/teams/$(teamId)/members/$(request.auth.uid)).data.status in ["ACTIVE", "INVITED"]
+          ));
       allow list: if request.auth != null && resource.data.ownerId == request.auth.uid;
       allow create: if request.auth != null
         && request.resource.data.id == teamId
@@ -146,27 +149,37 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 40
         && request.resource.data.colorHex.matches("^#[0-9A-Fa-f]{6}$")
         && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          "id", "ownerId", "name", "location", "colorHex", "logoUrl", "createdAt", "updatedAt"
+        ]);
       allow update: if isTeamManager(teamId)
         && request.resource.data.id == teamId
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 40
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          "id", "ownerId", "name", "location", "colorHex", "logoUrl", "createdAt", "updatedAt"
+        ]);
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
 
       match /members/{memberId} {
         allow get: if request.auth != null
           && (request.auth.uid == memberId || isTeamManager(teamId));
         allow list: if isTeamManager(teamId);
-        allow create: if isTeamManager(teamId)
+        allow create: if (
+          isTeamManager(teamId)
           && request.resource.data.userId == memberId
           && request.resource.data.role in ["MANAGER", "CAPTAIN", "PLAYER"]
           && request.resource.data.status == "INVITED"
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time
-        || (
+          && request.resource.data.keys().hasOnly([
+            "userId", "role", "status", "createdAt", "updatedAt"
+          ])
+        ) || (
           request.auth != null
           && request.auth.uid == memberId
           && memberId == getAfter(/databases/$(database)/documents/teams/$(teamId)).data.ownerId
@@ -175,11 +188,19 @@ service cloud.firestore {
           && request.resource.data.status == "ACTIVE"
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time
+          && request.resource.data.keys().hasOnly([
+            "userId", "role", "status", "createdAt", "updatedAt"
+          ])
         );
         allow update: if (
             isTeamManager(teamId)
             && request.resource.data.userId == memberId
             && request.resource.data.role in ["MANAGER", "CAPTAIN", "PLAYER"]
+            && request.resource.data.status in ["INVITED", "ACTIVE", "SUSPENDED"]
+            && resource.data.status != "ACTIVE"
+            && request.resource.data.keys().hasOnly([
+              "userId", "role", "status", "createdAt", "updatedAt"
+            ])
           ) || (
             request.auth != null
             && request.auth.uid == memberId
@@ -188,6 +209,10 @@ service cloud.firestore {
             && request.resource.data.status == "ACTIVE"
             && request.resource.data.role == resource.data.role
             && request.resource.data.userId == memberId
+            && request.resource.data.updatedAt == request.time
+            && request.resource.data.keys().hasOnly([
+              "userId", "role", "status", "createdAt", "updatedAt"
+            ])
           );
         allow delete: if isTeamManager(teamId);
       }
@@ -197,7 +222,10 @@ service cloud.firestore {
       allow get: if request.auth != null
         && (resource.data.isPublic == true
           || resource.data.ownerId == request.auth.uid
-          || exists(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid)));
+          || (
+            exists(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid)).data.status in ["ACTIVE", "INVITED"]
+          ));
       allow list: if resource.data.isPublic == true;
       allow create: if request.auth != null
         && request.resource.data.id == tournamentId
@@ -208,27 +236,37 @@ service cloud.firestore {
         && request.resource.data.status == "REGISTRATION"
         && request.resource.data.isPublic is bool
         && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          "id", "ownerId", "name", "isPublic", "status", "logoUrl", "createdAt", "updatedAt"
+        ]);
       allow update: if isTournamentManager(tournamentId)
         && request.resource.data.id == tournamentId
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 60
-        && request.resource.data.updatedAt == request.time;
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly([
+          "id", "ownerId", "name", "isPublic", "status", "logoUrl", "createdAt", "updatedAt"
+        ]);
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
 
       match /members/{memberId} {
         allow get: if request.auth != null
           && (request.auth.uid == memberId || isTournamentManager(tournamentId));
         allow list: if isTournamentManager(tournamentId);
-        allow create: if isTournamentManager(tournamentId)
+        allow create: if (
+          isTournamentManager(tournamentId)
           && request.resource.data.userId == memberId
           && request.resource.data.role in ["ORGANIZER", "SCORER", "PLAYER", "SPECTATOR"]
           && request.resource.data.status == "INVITED"
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time
-        || (
+          && request.resource.data.keys().hasOnly([
+            "userId", "role", "status", "createdAt", "updatedAt"
+          ])
+        ) || (
           request.auth != null
           && request.auth.uid == memberId
           && memberId == getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerId
@@ -237,11 +275,19 @@ service cloud.firestore {
           && request.resource.data.status == "ACTIVE"
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time
+          && request.resource.data.keys().hasOnly([
+            "userId", "role", "status", "createdAt", "updatedAt"
+          ])
         );
         allow update: if (
             isTournamentManager(tournamentId)
             && request.resource.data.userId == memberId
             && request.resource.data.role in ["ORGANIZER", "SCORER", "PLAYER", "SPECTATOR"]
+            && request.resource.data.status in ["INVITED", "ACTIVE", "SUSPENDED"]
+            && resource.data.status != "ACTIVE"
+            && request.resource.data.keys().hasOnly([
+              "userId", "role", "status", "createdAt", "updatedAt"
+            ])
           ) || (
             request.auth != null
             && request.auth.uid == memberId
@@ -250,6 +296,10 @@ service cloud.firestore {
             && request.resource.data.status == "ACTIVE"
             && request.resource.data.role == resource.data.role
             && request.resource.data.userId == memberId
+            && request.resource.data.updatedAt == request.time
+            && request.resource.data.keys().hasOnly([
+              "userId", "role", "status", "createdAt", "updatedAt"
+            ])
           );
         allow delete: if isTournamentManager(tournamentId);
       }
