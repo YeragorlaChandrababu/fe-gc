@@ -126,6 +126,40 @@ describe("public match ownership", () => {
   });
 });
 
+describe("public tournament ownership", () => {
+  it("allows public reads and restricts tournament updates to the owner", async () => {
+    const ownerDb = userDb("organizer-a");
+    const tournament = {
+      ownerId: "organizer-a",
+      isPublic: true,
+      name: "Weekend League",
+      standings: [],
+    };
+    await assertSucceeds(
+      setDoc(doc(ownerDb, "publicTournaments/tournament-1"), tournament),
+    );
+    await assertSucceeds(
+      getDoc(doc(anonymousDb(), "publicTournaments/tournament-1")),
+    );
+    await assertFails(
+      updateDoc(doc(userDb("organizer-b"), "publicTournaments/tournament-1"), {
+        name: "Hijacked League",
+      }),
+    );
+  });
+
+  it("rejects forged tournament ownership", async () => {
+    await assertFails(
+      setDoc(doc(userDb("organizer-a"), "publicTournaments/tournament-1"), {
+        ownerId: "organizer-b",
+        isPublic: true,
+        name: "Forged League",
+        standings: [],
+      }),
+    );
+  });
+});
+
 describe("match sharing access control", () => {
   const matchId = "match-1";
   const sharedCopy = {
@@ -200,6 +234,16 @@ describe("match sharing access control", () => {
     );
     await assertFails(
       getDoc(doc(userDb("recipient-b"), `sharedMatches/recipient-b/matches/${matchId}`)),
+    );
+  });
+
+  it("enforces the maximum recipient count", async () => {
+    const recipients = Array.from({ length: 501 }, (_, index) => `recipient-${index}`);
+    await assertFails(
+      setDoc(doc(userDb("owner-a"), `matchShares/${matchId}`), {
+        ownerId: "owner-a",
+        recipientIds: recipients,
+      }),
     );
   });
 
