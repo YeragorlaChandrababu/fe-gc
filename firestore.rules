@@ -2,6 +2,21 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /tournamentMatchLinks/{matchId} {
+      allow get: if !exists(/databases/$(database)/documents/tournamentMatchLinks/$(matchId))
+        || (request.auth != null &&
+          (resource.data.ownerId == request.auth.uid ||
+            isActiveTournamentMember(resource.data.tournamentId)));
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.data.matchId == matchId
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.tournamentId is string
+        && isTournamentManager(request.resource.data.tournamentId)
+        && request.resource.data.keys().hasOnly(["matchId", "tournamentId", "ownerId", "createdAt"]);
+      allow update, delete: if false;
+    }
+
     match /publicMatches/{matchId} {
       allow get: if !exists(
           /databases/$(database)/documents/publicMatches/$(matchId)
@@ -394,6 +409,33 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && request.resource.data.keys().hasOnly(["action", "actorId", "targetUserId", "previousRole", "newRole", "previousStatus", "newStatus", "createdAt"]);
         allow update, delete: if false;
+      }
+
+      match /matchSummaries/{matchId} {
+        function validTournamentMatchSummary(data) {
+          return data.id == matchId
+            && data.tournamentId == tournamentId
+            && data.ownerId == request.auth.uid
+            && data.homeTeam is string && data.homeTeam.size() > 0
+            && data.awayTeam is string && data.awayTeam.size() > 0
+            && data.venue is string
+            && data.inningsScores is list
+            && data.status in ["IN_PROGRESS", "AWAITING_SECOND_INNINGS", "COMPLETED", "LIVE"]
+            && (data.result == null || data.result is string)
+            && data.updatedAt == request.time
+            && data.keys().hasOnly([
+              "id", "tournamentId", "ownerId", "isPublic", "homeTeam", "awayTeam",
+              "venue", "inningsScores", "status", "result", "updatedAt"
+            ]);
+        }
+        allow get, list: if isActiveTournamentMember(tournamentId);
+        allow create: if isTournamentManager(tournamentId) && validTournamentMatchSummary(request.resource.data);
+        allow update: if request.auth != null
+          && resource.data.ownerId == request.auth.uid
+          && validTournamentMatchSummary(request.resource.data)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.tournamentId == resource.data.tournamentId;
+        allow delete: if false;
       }
 
       match /fixtures/{fixtureId} {

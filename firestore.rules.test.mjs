@@ -830,6 +830,41 @@ describe("user invitation inbox", () => {
   });
 });
 
+describe("tournament match summary access", () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "tournaments/score-cup"), {
+        id: "score-cup", ownerId: "owner-a", name: "Score Cup",
+        isPublic: true, status: "REGISTRATION",
+      });
+      await setDoc(doc(db, "tournaments/score-cup/members/organizer-a"), {
+        userId: "organizer-a", role: "ORGANIZER", status: "ACTIVE",
+      });
+      await setDoc(doc(db, "tournaments/score-cup/members/player-a"), {
+        userId: "player-a", role: "PLAYER", status: "ACTIVE",
+      });
+    });
+  });
+
+  it("lets active tournament members read live summaries but only match owners update them", async () => {
+    const summary = {
+      id: "score-match", tournamentId: "score-cup", ownerId: "organizer-a",
+      isPublic: false, homeTeam: "Rangers", awayTeam: "Warriors", venue: "Main Ground",
+      inningsScores: ["42/2 (4.0)"], status: "IN_PROGRESS", result: null,
+      updatedAt: serverTimestamp(),
+    };
+    const reference = doc(userDb("organizer-a"), "tournaments/score-cup/matchSummaries/score-match");
+    await assertSucceeds(setDoc(reference, summary));
+    await assertSucceeds(getDoc(doc(userDb("player-a"), "tournaments/score-cup/matchSummaries/score-match")));
+    await assertFails(getDoc(doc(userDb("outsider"), "tournaments/score-cup/matchSummaries/score-match")));
+    await assertSucceeds(updateDoc(reference, { inningsScores: ["58/3 (6.0)"], updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(userDb("player-a"), "tournaments/score-cup/matchSummaries/score-match"), {
+      status: "COMPLETED", updatedAt: serverTimestamp(),
+    }));
+  });
+});
+
 describe("tournament fixture schedule access", () => {
   const fixture = {
     id: "round-1-match-1", tournamentId: "fixture-cup",

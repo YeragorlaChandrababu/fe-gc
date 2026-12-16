@@ -260,7 +260,10 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         require(recipientIds.size <= MAX_SHARED_USERS) {
             "A match cannot be shared with more than $MAX_SHARED_USERS users"
         }
-        if (!isPublic && recipientIds.isEmpty()) return
+        val tournamentLink = firestore.collection(TOURNAMENT_MATCH_LINKS).document(matchId).get().await()
+        if (tournamentLink.exists() && tournamentLink.getString("ownerId") != ownerId) return
+        val tournamentId = tournamentLink.getString("tournamentId")
+        if (!isPublic && recipientIds.isEmpty() && tournamentId.isNullOrBlank()) return
 
         val summary = localMatchSummary(matchId, ownerId)
         val updates = buildList<Pair<DocumentReference, Map<String, Any?>>> {
@@ -273,6 +276,13 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                         .document(recipientId)
                         .collection(MATCHES)
                         .document(matchId) to summary.toCloudDocument(isPublic = false)
+                )
+            }
+            if (!tournamentId.isNullOrBlank()) {
+                add(
+                    firestore.collection("tournaments").document(tournamentId)
+                        .collection("matchSummaries").document(matchId) to
+                        (summary.toCloudDocument(isPublic = false) + ("tournamentId" to tournamentId))
                 )
             }
         }
@@ -502,6 +512,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         const val MATCH_SHARES = "matchShares"
         const val SHARED_MATCHES = "sharedMatches"
         const val MATCHES = "matches"
+        const val TOURNAMENT_MATCH_LINKS = "tournamentMatchLinks"
         const val MAX_SHARED_USERS = 500
         const val MAX_BATCH_WRITES = 450
     }

@@ -12,6 +12,7 @@ import com.fegc.gullycricket.domain.model.TournamentProfile
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.model.PersistedTournamentFixture
+import com.fegc.gullycricket.domain.model.PublicMatch
 import kotlinx.coroutines.flow.Flow
 
 interface OrganizationRepository {
@@ -23,6 +24,7 @@ interface OrganizationRepository {
     fun observeCloudPlayers(teamId: String): Flow<List<PlayerProfile>>
     fun observeTournamentRegistrations(tournamentId: String): Flow<List<TournamentTeamRegistration>>
     fun observeTournamentFixtures(tournamentId: String): Flow<List<PersistedTournamentFixture>>
+    fun observeTournamentMatchSummaries(tournamentId: String): Flow<List<PublicMatch>>
     suspend fun saveTournamentFixtures(tournamentId: String, fixtures: List<PersistedTournamentFixture>)
     suspend fun updateTournamentFixture(fixture: PersistedTournamentFixture)
     suspend fun linkTournamentFixtureMatch(tournamentId: String, fixtureId: String, matchId: String)

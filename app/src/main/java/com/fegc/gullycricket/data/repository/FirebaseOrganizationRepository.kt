@@ -14,7 +14,8 @@ import com.fegc.gullycricket.domain.model.NewPlayer
 import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.model.PlayerRole
 import com.fegc.gullycricket.domain.model.TeamRegistrationStatus
-import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
+import com.fegc.gullycricket.domain.model.TournamentTeam
+import com.fegc.gullycricket.domain.model.PublicMatchRegistration
 import com.fegc.gullycricket.domain.model.OrganizationMembership
 import com.fegc.gullycricket.domain.model.OrganizationAuditEvent
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
@@ -475,6 +476,34 @@ class FirebaseOrganizationRepository @Inject constructor(
         awaitClose { registration.remove() }
     }
 
+    override fun observeTournamentMatchSummaries(tournamentId: String): Flow<List<PublicMatch>> = callbackFlow {
+        require(tournamentId.isNotBlank()) { "Tournament ID is required" }
+        requireSignedInUser()
+        val registration = firestore.collection(TOURNAMENTS).document(tournamentId)
+            .collection(MATCH_SUMMARIES).addSnapshotListener { snapshot, error ->
+                when {
+                    error != null -> close(error)
+                    snapshot == null -> close(IllegalStateException("Empty tournament match summary snapshot"))
+                    else -> trySend(snapshot.documents.mapNotNull { document ->
+                        runCatching {
+                            PublicMatch(
+                                id = requireNotNull(document.getString("id")),
+                                ownerId = requireNotNull(document.getString("ownerId")),
+                                homeTeam = requireNotNull(document.getString("homeTeam")),
+                                awayTeam = requireNotNull(document.getString("awayTeam")),
+                                venue = document.getString("venue").orEmpty(),
+                                inningsScores = (document.get("inningsScores") as? List<*>)?.mapNotNull { it as? String }.orEmpty(),
+                                status = document.getString("status").orEmpty(),
+                                result = document.getString("result"),
+                                updatedAt = document.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+                            )
+                        }.getOrNull()
+                    })
+                }
+            }
+        awaitClose { registration.remove() }
+    }
+
     override suspend fun saveTournamentFixtures(
         tournamentId: String,
         fixtures: List<PersistedTournamentFixture>
@@ -525,12 +554,14 @@ class FirebaseOrganizationRepository @Inject constructor(
     }
 
     override suspend fun linkTournamentFixtureMatch(tournamentId: String, fixtureId: String, matchId: String) {
-        requireSignedInUser()
+        val ownerId = requireSignedInUser()
         require(tournamentId.isNotBlank() && fixtureId.isNotBlank() && matchId.isNotBlank()) {
             "Tournament, fixture and match IDs are required"
         }
         val tournamentRef = firestore.collection(TOURNAMENTS).document(tournamentId)
         val fixtureRef = tournamentRef.collection(FIXTURES).document(fixtureId)
+        val linkRef = firestore.collection(TOURNAMENT_MATCH_LINKS).document(matchId)
+        val summaryRef = tournamentRef.collection(MATCH_SUMMARIES).document(matchId)
         firestore.runTransaction { transaction ->
             val fixture = transaction.get(fixtureRef)
             require(fixture.exists()) { "Fixture no longer exists" }
@@ -541,7 +572,24 @@ class FirebaseOrganizationRepository @Inject constructor(
             }
             val tournament = transaction.get(tournamentRef)
             require(tournament.exists()) { "Tournament no longer exists" }
+            val existingLink = transaction.get(linkRef)
+            require(!existingLink.exists() ||
+                (existingLink.getString("tournamentId") == tournamentId && existingLink.getString("ownerId") == ownerId)) {
+                "This match is already linked to another tournament"
+            }
             transaction.update(fixtureRef, mapOf("matchId" to matchId, "status" to "LIVE"))
+            transaction.set(linkRef, mapOf(
+                "matchId" to matchId, "tournamentId" to tournamentId,
+                "ownerId" to ownerId, "createdAt" to FieldValue.serverTimestamp()
+            ))
+            transaction.set(summaryRef, mapOf(
+                "id" to matchId, "tournamentId" to tournamentId, "ownerId" to ownerId,
+                "homeTeam" to fixture.getString("homeTeamName").orEmpty(),
+                "awayTeam" to fixture.getString("awayTeamName").orEmpty(),
+                "venue" to fixture.getString("venue").orEmpty(),
+                "inningsScores" to emptyList<String>(), "status" to "LIVE",
+                "result" to null, "updatedAt" to FieldValue.serverTimestamp()
+            ))
             transaction.update(tournamentRef, mapOf(
                 "syncVersion" to ((tournament.getLong("syncVersion") ?: 0L) + 1L),
                 "lastSyncOperationId" to UUID.randomUUID().toString(),
@@ -1383,6 +1431,8 @@ class FirebaseOrganizationRepository @Inject constructor(
         const val PLAYERS = "players"
         const val REGISTRATIONS = "registrations"
         const val FIXTURES = "fixtures"
+        const val MATCH_SUMMARIES = "matchSummaries"
+        const val TOURNAMENT_MATCH_LINKS = "tournamentMatchLinks"
         const val MAX_FIXTURES_PER_BATCH = 400
         const val MAX_PLAYERS_PER_TEAM = 450
         const val MAX_TEAMS_PER_TOURNAMENT_BATCH = 8

@@ -249,6 +249,9 @@ private fun SharedTournamentCard(
         viewModel.observeSharedTournamentFixtures(joined.organizationId)
     }
     val fixtures by fixtureFlow.collectAsStateWithLifecycle(emptyList())
+    val matchSummaries by remember(joined.organizationId) {
+        viewModel.observeSharedTournamentMatchSummaries(joined.organizationId)
+    }.collectAsStateWithLifecycle(emptyList())
     var editingFixture by remember(joined.organizationId) {
         mutableStateOf<com.fegc.gullycricket.domain.model.PersistedTournamentFixture?>(null)
     }
@@ -284,6 +287,18 @@ private fun SharedTournamentCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            fixture.matchId?.let { matchId ->
+                                matchSummaries.firstOrNull { it.id == matchId }?.let { summary ->
+                                    Text(
+                                        summary.inningsScores.joinToString("  •  ").ifBlank { summary.result ?: "Live scoring started" },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    summary.result?.takeIf { summary.status == "COMPLETED" }?.let {
+                                        Text(it, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
+                            }
                         }
                         if (canManageFixtures) {
                             Column(horizontalAlignment = Alignment.End) {

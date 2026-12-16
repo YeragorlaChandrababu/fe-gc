@@ -196,6 +196,9 @@ class TournamentViewModel @Inject constructor(
     fun observeSharedTournamentFixtures(tournamentId: String) =
         organizationRepository.observeTournamentFixtures(tournamentId)
 
+    fun observeSharedTournamentMatchSummaries(tournamentId: String) =
+        organizationRepository.observeTournamentMatchSummaries(tournamentId)
+
     fun saveSharedTournamentFixtures(tournamentId: String, generated: List<com.fegc.gullycricket.domain.model.TournamentFixture>) {
         viewModelScope.launch {
             clearError()
