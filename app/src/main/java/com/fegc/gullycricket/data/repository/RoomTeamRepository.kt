@@ -105,9 +105,14 @@ class RoomTeamRepository @Inject constructor(
     }
 
     private suspend fun markTeamPending(teamId: String): Boolean {
-        val accountId = syncScheduler.currentAccountId() ?: return false
-        return database.organizationSyncDao().markPendingIfLinked(
-            localId = teamId, type = "TEAM", ownerUid = accountId,
+        val syncDao = database.organizationSyncDao()
+        val link = syncDao.getLink(teamId, "TEAM") ?: return false
+        val accountId = syncScheduler.currentAccountId()
+        require(accountId == link.ownerUid) {
+            "Sign in with the account that owns this cloud-linked team before editing it"
+        }
+        return syncDao.markPendingIfLinked(
+            localId = teamId, type = "TEAM", ownerUid = link.ownerUid,
             updatedAt = System.currentTimeMillis()
         )
     }
