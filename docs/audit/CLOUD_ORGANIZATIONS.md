@@ -52,3 +52,6 @@ Team and tournament invitations are mirrored into the recipient's user-scoped in
 ## Offline organization sync worker
 
 A dedicated account-scoped WorkManager worker drains the Room organization outbox on network availability and periodically. Team roster and leadership edits are queued transactionally only when the local team is linked to the currently signed-in owner. The worker checks the Firebase UID before each drain pass, uploads local team/player snapshots or tournament metadata, and revision-safely acknowledges completed work. A newer edit made during upload remains queued. Sign-out cancels both one-time and periodic organization work without deleting the durable outbox.
+
+
+The worker also restores owner-owned cloud teams (including player rosters) and public tournaments with their registered teams into Room on another device. It skips a remote snapshot when a local edit is pending, when a same-name local record would collide, or when the organization link belongs to a different account. Organization sync is currently owner-scoped; mirroring organizations for invited non-owner members and explicit multi-device conflict resolution remain follow-up work. Concurrent owner edits currently use a latest-successful-upload-wins policy.
