@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fegc.gullycricket.domain.model.TournamentProfile
+import com.fegc.gullycricket.domain.model.PersistedTournamentFixture
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
 import com.fegc.gullycricket.domain.model.JoinedOrganization
 import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
@@ -68,6 +69,9 @@ class TournamentViewModel @Inject constructor(
     private val _tables = MutableStateFlow<List<TournamentTable>>(emptyList())
     val tables: StateFlow<List<TournamentTable>> = _tables
 
+    private val _fixtures = MutableStateFlow<List<PersistedTournamentFixture>>(emptyList())
+    val fixtures: StateFlow<List<PersistedTournamentFixture>> = _fixtures
+
     private val _publishedTournamentIds = MutableStateFlow<Set<String>>(emptySet())
     val publishedTournamentIds: StateFlow<Set<String>> = _publishedTournamentIds
 
@@ -90,6 +94,7 @@ class TournamentViewModel @Inject constructor(
     val error: StateFlow<String?> = _error
 
     init {
+        repository.observeFixtures().onEach { _fixtures.value = it }.catch { error -> reportError("Could not load fixture schedules", error) }.launchIn(viewModelScope)
         observeLinkedTournamentIds().onEach { _publishedTournamentIds.value = it }
             .catch { error -> reportError("Could not load cloud tournament links", error) }
             .launchIn(viewModelScope)
@@ -131,6 +136,33 @@ class TournamentViewModel @Inject constructor(
                 reportError("Could not create tournament", error)
             }
         }
+    }
+
+    fun saveGeneratedFixtures(tournament: TournamentProfile, generated: List<com.fegc.gullycricket.domain.model.TournamentFixture>) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                val existing = _fixtures.value.filter { it.tournamentId == tournament.id }.associateBy { it.round to it.matchNumber }
+                val rows = generated.map { item ->
+                    val old = existing[item.round to item.matchNumber]
+                    PersistedTournamentFixture(
+                        id = old?.id ?: "${tournament.id}:${item.round}:${item.matchNumber}",
+                        tournamentId = tournament.id, round = item.round, matchNumber = item.matchNumber,
+                        homeTeam = item.homeTeam, awayTeam = item.awayTeam,
+                        status = old?.status ?: com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED,
+                        scheduledAtMillis = old?.scheduledAtMillis, venue = old?.venue.orEmpty(),
+                        overs = old?.overs ?: 5, matchId = old?.matchId
+                    )
+                }
+                repository.saveFixtures(tournament.id, rows)
+            } catch (error: Exception) { reportError("Could not save fixture schedule", error) }
+        }
+    }
+    fun updateFixture(fixture: PersistedTournamentFixture) {
+        viewModelScope.launch { clearError(); try { repository.updateFixture(fixture) } catch (error: Exception) { reportError("Could not update fixture", error) } }
+    }
+    fun linkFixtureMatch(fixtureId: String, matchId: String) {
+        viewModelScope.launch { clearError(); try { repository.linkFixtureMatch(fixtureId, matchId) } catch (error: Exception) { reportError("Could not link fixture match", error) } }
     }
 
     fun publish(tournament: TournamentProfile) {

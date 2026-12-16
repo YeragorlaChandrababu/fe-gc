@@ -5,6 +5,9 @@ import com.fegc.gullycricket.data.local.CricketDatabase
 import com.fegc.gullycricket.data.local.TournamentEntity
 import com.fegc.gullycricket.data.local.TournamentTeamEntity
 import com.fegc.gullycricket.data.local.TournamentWithTeams
+import com.fegc.gullycricket.data.local.TournamentFixtureEntity
+import com.fegc.gullycricket.domain.model.PersistedTournamentFixture
+import com.fegc.gullycricket.domain.model.TournamentFixtureStatus
 import com.fegc.gullycricket.domain.model.TournamentProfile
 import com.fegc.gullycricket.domain.model.TournamentTeam
 import com.fegc.gullycricket.domain.repository.TournamentRepository
@@ -47,6 +50,39 @@ class RoomTournamentRepository @Inject constructor(
         }
         return tournamentId
     }
+
+    override fun observeFixtures(): Flow<List<PersistedTournamentFixture>> = dao.observeFixtures().map { rows -> rows.map { it.toDomain() } }
+
+    override suspend fun saveFixtures(tournamentId: String, fixtures: List<PersistedTournamentFixture>) {
+        database.withTransaction {
+            require(dao.getTournamentWithTeams(tournamentId) != null) { "Tournament not found" }
+            require(fixtures.all { it.tournamentId == tournamentId }) { "Fixture tournament mismatch" }
+            require(fixtures.map { it.id }.distinct().size == fixtures.size) { "Duplicate fixture IDs" }
+            dao.deleteFixtures(tournamentId)
+            dao.upsertFixtures(fixtures.map { it.toEntity() })
+        }
+    }
+
+    override suspend fun updateFixture(fixture: PersistedTournamentFixture) {
+        require(fixture.overs in 1..50) { "Overs must be between 1 and 50" }
+        require(fixture.venue.length <= 120) { "Venue must be 120 characters or fewer" }
+        require(dao.updateFixture(fixture.toEntity()) == 1) { "Fixture no longer exists" }
+    }
+
+    override suspend fun linkFixtureMatch(fixtureId: String, matchId: String) {
+        require(dao.linkFixtureMatch(fixtureId, matchId) == 1) { "Fixture already has a match or no longer exists" }
+    }
+
+    private fun TournamentFixtureEntity.toDomain() = PersistedTournamentFixture(
+        id, tournamentId, round, matchNumber, TournamentTeam(homeTeamId, homeTeamName),
+        TournamentTeam(awayTeamId, awayTeamName),
+        runCatching { TournamentFixtureStatus.valueOf(status) }.getOrDefault(TournamentFixtureStatus.SCHEDULED),
+        scheduledAtMillis, venue, overs, matchId
+    )
+    private fun PersistedTournamentFixture.toEntity() = TournamentFixtureEntity(
+        id, tournamentId, round, matchNumber, homeTeam.id, homeTeam.name,
+        awayTeam.id, awayTeam.name, status.name, scheduledAtMillis, venue, overs, matchId
+    )
 
     private fun TournamentWithTeams.toProfile() = TournamentProfile(
         id = tournament.id,

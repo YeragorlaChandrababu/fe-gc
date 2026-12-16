@@ -159,3 +159,6 @@ fun generateDoubleRoundRobinFixtures(teams: List<TournamentTeam>): List<Tourname
     }
     return firstLeg + secondLeg
 }
+
+enum class TournamentFixtureStatus { SCHEDULED, LIVE, COMPLETED, CANCELLED }
+data class PersistedTournamentFixture(val id: String, val tournamentId: String, val round: Int, val matchNumber: Int, val homeTeam: TournamentTeam, val awayTeam: TournamentTeam, val status: TournamentFixtureStatus = TournamentFixtureStatus.SCHEDULED, val scheduledAtMillis: Long? = null, val venue: String = "", val overs: Int = 5, val matchId: String? = null)

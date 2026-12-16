@@ -7,6 +7,7 @@ import com.fegc.gullycricket.data.local.MIGRATION_1_2
 import com.fegc.gullycricket.data.local.MIGRATION_2_3
 import com.fegc.gullycricket.data.local.MIGRATION_3_4
 import com.fegc.gullycricket.data.local.MIGRATION_4_5
+import com.fegc.gullycricket.data.local.MIGRATION_5_6
 import com.fegc.gullycricket.data.repository.FirebaseAccountRepository
 import com.fegc.gullycricket.data.repository.FirebaseMatchCloudSyncRepository
 import com.fegc.gullycricket.data.repository.FirebaseOrganizationRepository
@@ -107,5 +108,5 @@ object DatabaseModule {
         context,
         CricketDatabase::class.java,
         "gully-cricket.db"
-    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
 }

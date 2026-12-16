@@ -189,6 +189,10 @@ data class TournamentEntity(
     val createdAt: Long
 )
 
+
+@Entity(tableName = "tournament_fixtures", foreignKeys = [ForeignKey(entity = TournamentEntity::class, parentColumns = ["id"], childColumns = ["tournamentId"], onDelete = ForeignKey.CASCADE)], indices = [androidx.room.Index("tournamentId"), androidx.room.Index("matchId")])
+data class TournamentFixtureEntity(@PrimaryKey val id: String, val tournamentId: String, val round: Int, val matchNumber: Int, val homeTeamId: String, val homeTeamName: String, val awayTeamId: String, val awayTeamName: String, val status: String, val scheduledAtMillis: Long?, val venue: String, val overs: Int, val matchId: String?)
+
 @Entity(
     tableName = "tournament_teams",
     primaryKeys = ["tournamentId", "teamId"],
@@ -462,6 +466,16 @@ interface TournamentDao {
 
     @Insert
     suspend fun insertTournamentTeams(teams: List<TournamentTeamEntity>)
+    @Query("SELECT * FROM tournament_fixtures ORDER BY tournamentId, round, matchNumber")
+    fun observeFixtures(): Flow<List<TournamentFixtureEntity>>
+    @Query("DELETE FROM tournament_fixtures WHERE tournamentId = :tournamentId")
+    suspend fun deleteFixtures(tournamentId: String)
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun upsertFixtures(fixtures: List<TournamentFixtureEntity>)
+    @androidx.room.Update
+    suspend fun updateFixture(fixture: TournamentFixtureEntity): Int
+    @Query("UPDATE tournament_fixtures SET matchId = :matchId WHERE id = :fixtureId AND matchId IS NULL")
+    suspend fun linkFixtureMatch(fixtureId: String, matchId: String): Int
 }
 
 @Database(
@@ -473,11 +487,12 @@ interface TournamentDao {
         PlayerEntity::class,
         TournamentEntity::class,
         TournamentTeamEntity::class,
+        TournamentFixtureEntity::class,
         SyncOutboxEntity::class,
         OrganizationSyncLinkEntity::class,
         OrganizationSyncOutboxEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class CricketDatabase : RoomDatabase() {
