@@ -497,7 +497,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         remoteTeams.forEach { document ->
             val teamId = document.id
             val link = syncDao.getLink(teamId, "TEAM")
-            if (link != null && link.ownerUid != accountId) return@forEach
+            if (link != null && (link.ownerUid != accountId || link.syncConflict)) return@forEach
             val local = teamDao.getTeam(teamId)
             if (local != null && (link?.ownerUid != accountId || ("TEAM:" + teamId) in pendingIds)) return@forEach
             val name = document.getString("name")?.takeIf { it.isNotBlank() } ?: return@forEach
@@ -519,7 +519,7 @@ class FirebaseOrganizationRepository @Inject constructor(
                 createdAt = document.getTimestamp("createdAt")?.toDate()?.time ?: now)
             database.withTransaction {
                 val currentLink = syncDao.getLink(teamId, "TEAM")
-                if (currentLink != null && currentLink.ownerUid != accountId) return@withTransaction
+                if (currentLink != null && (currentLink.ownerUid != accountId || currentLink.syncConflict)) return@withTransaction
                 if (syncDao.getPending(accountId).any { it.id == "TEAM:" + teamId }) return@withTransaction
                 val current = teamDao.getTeam(teamId)
                 if (current != null && currentLink?.ownerUid != accountId) return@withTransaction
@@ -545,7 +545,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         remoteTournaments.forEach { document ->
             val tournamentId = document.id
             val link = syncDao.getLink(tournamentId, "TOURNAMENT")
-            if (link != null && link.ownerUid != accountId) return@forEach
+            if (link != null && (link.ownerUid != accountId || link.syncConflict)) return@forEach
             val local = tournamentDao.getTournamentWithTeams(tournamentId)
             if (local != null && (link?.ownerUid != accountId || ("TOURNAMENT:" + tournamentId) in pendingIds)) return@forEach
             val name = document.getString("name")?.takeIf { it.isNotBlank() } ?: return@forEach
@@ -564,7 +564,7 @@ class FirebaseOrganizationRepository @Inject constructor(
                 createdAt = document.getTimestamp("createdAt")?.toDate()?.time ?: now)
             database.withTransaction {
                 val currentLink = syncDao.getLink(tournamentId, "TOURNAMENT")
-                if (currentLink != null && currentLink.ownerUid != accountId) return@withTransaction
+                if (currentLink != null && (currentLink.ownerUid != accountId || currentLink.syncConflict)) return@withTransaction
                 if (syncDao.getPending(accountId).any { it.id == "TOURNAMENT:" + tournamentId }) return@withTransaction
                 val current = tournamentDao.getTournamentWithTeams(tournamentId)
                 val conflict = tournamentDao.findTournamentByName(name)

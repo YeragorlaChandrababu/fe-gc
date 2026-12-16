@@ -87,7 +87,7 @@ class RoomTeamRepository @Inject constructor(
             require(dao.setCaptain(teamId, playerId) == 1) { "Could not update team captain" }
             enqueue = markTeamPending(teamId)
         }
-        if (enqueue) syncScheduler.enqueueForCurrentAccount()
+        if (enqueue) syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
 
     override suspend fun setViceCaptain(teamId: String, playerId: String) {
@@ -101,7 +101,7 @@ class RoomTeamRepository @Inject constructor(
             }
             enqueue = markTeamPending(teamId)
         }
-        if (enqueue) syncScheduler.enqueueForCurrentAccount()
+        if (enqueue) syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
 
     private suspend fun markTeamPending(teamId: String): Boolean {
