@@ -152,6 +152,13 @@ data class SyncOutboxEntity(
     val updatedAt: Long
 )
 
+
+@Entity(tableName = "organization_sync_links", primaryKeys = ["localId", "organizationType"], indices = [androidx.room.Index("ownerUid")])
+data class OrganizationSyncLinkEntity(val localId: String, val organizationType: String, val remoteId: String, val ownerUid: String, val lastSyncedRevision: Long, val linkedAt: Long, val lastSyncedAt: Long?)
+
+@Entity(tableName = "organization_sync_outbox", indices = [androidx.room.Index("updatedAt"), androidx.room.Index(value = ["ownerUid", "organizationType"])])
+data class OrganizationSyncOutboxEntity(@PrimaryKey val id: String, val localId: String, val organizationType: String, val ownerUid: String, val revision: Long, val updatedAt: Long)
+
 data class MatchWithData(
     @Embedded val match: MatchEntity,
     @Relation(
@@ -313,6 +320,35 @@ interface SyncOutboxDao {
     suspend fun hasPendingChanges(accountId: String): Boolean
 }
 
+
+@Dao
+interface OrganizationSyncDao {
+    @Query("SELECT * FROM organization_sync_links WHERE localId = :localId AND organizationType = :type LIMIT 1") suspend fun getLink(localId: String, type: String): OrganizationSyncLinkEntity?
+    @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE) suspend fun upsertLink(link: OrganizationSyncLinkEntity)
+    @Query("UPDATE organization_sync_outbox SET revision = revision + 1, updatedAt = :updatedAt WHERE id = :id AND ownerUid = :ownerUid") suspend fun incrementRevision(id: String, ownerUid: String, updatedAt: Long): Int
+    @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE) suspend fun insertPending(change: OrganizationSyncOutboxEntity): Long
+    @androidx.room.Transaction suspend fun markPendingIfLinked(localId: String, type: String, ownerUid: String, updatedAt: Long): Boolean {
+        val link = getLink(localId, type) ?: return false
+        if (link.ownerUid != ownerUid) return false
+        val id = type + ":" + localId
+        if (incrementRevision(id, ownerUid, updatedAt) == 0) insertPending(OrganizationSyncOutboxEntity(id, localId, type, ownerUid, 1, updatedAt))
+        return true
+    }
+    @androidx.room.Transaction suspend fun linkAndMarkPending(link: OrganizationSyncLinkEntity) {
+        val existing = getLink(link.localId, link.organizationType)
+        require(existing == null || existing.ownerUid == link.ownerUid) { "This local organization is already linked to another account" }
+        upsertLink(link)
+        val id = link.organizationType + ":" + link.localId
+        if (incrementRevision(id, link.ownerUid, link.linkedAt) == 0) insertPending(OrganizationSyncOutboxEntity(id, link.localId, link.organizationType, link.ownerUid, 1, link.linkedAt))
+    }
+    @Query("SELECT * FROM organization_sync_outbox WHERE ownerUid = :ownerUid ORDER BY updatedAt, id") suspend fun getPending(ownerUid: String): List<OrganizationSyncOutboxEntity>
+    @Query("DELETE FROM organization_sync_outbox WHERE id = :id AND revision = :revision AND ownerUid = :ownerUid") suspend fun deleteAcknowledged(id: String, revision: Long, ownerUid: String): Int
+    @Query("UPDATE organization_sync_links SET lastSyncedRevision = :revision, lastSyncedAt = :syncedAt WHERE localId = :localId AND organizationType = :type AND ownerUid = :ownerUid") suspend fun updateLastSynced(localId: String, type: String, ownerUid: String, revision: Long, syncedAt: Long): Int
+    @androidx.room.Transaction suspend fun acknowledge(change: OrganizationSyncOutboxEntity, syncedAt: Long) {
+        if (deleteAcknowledged(change.id, change.revision, change.ownerUid) == 1) updateLastSynced(change.localId, change.organizationType, change.ownerUid, change.revision, syncedAt)
+    }
+}
+
 @Dao
 interface TeamDao {
     @androidx.room.Transaction
@@ -321,6 +357,9 @@ interface TeamDao {
 
     @Query("SELECT * FROM teams WHERE id = :teamId")
     suspend fun getTeam(teamId: String): TeamEntity?
+    @androidx.room.Transaction
+    @Query("SELECT * FROM teams WHERE id = :teamId")
+    suspend fun getTeamWithPlayers(teamId: String): TeamWithPlayers?
 
     @Query("SELECT * FROM teams WHERE name = :name COLLATE NOCASE LIMIT 1")
     suspend fun findTeamByName(name: String): TeamEntity?
@@ -368,6 +407,9 @@ interface TournamentDao {
 
     @Query("SELECT * FROM tournaments WHERE name = :name COLLATE NOCASE LIMIT 1")
     suspend fun findTournamentByName(name: String): TournamentEntity?
+    @androidx.room.Transaction
+    @Query("SELECT * FROM tournaments WHERE id = :tournamentId")
+    suspend fun getTournamentWithTeams(tournamentId: String): TournamentWithTeams?
 
     @Query("SELECT * FROM teams WHERE id IN (:teamIds)")
     suspend fun getTeams(teamIds: List<String>): List<TeamEntity>
@@ -394,14 +436,17 @@ interface TournamentDao {
         PlayerEntity::class,
         TournamentEntity::class,
         TournamentTeamEntity::class,
-        SyncOutboxEntity::class
+        SyncOutboxEntity::class,
+        OrganizationSyncLinkEntity::class,
+        OrganizationSyncOutboxEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class CricketDatabase : RoomDatabase() {
     abstract fun matchDao(): MatchDao
     abstract fun syncOutboxDao(): SyncOutboxDao
+    abstract fun organizationSyncDao(): OrganizationSyncDao
     abstract fun teamDao(): TeamDao
     abstract fun tournamentDao(): TournamentDao
 }

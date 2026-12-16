@@ -41,3 +41,15 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         database.execSQL("ALTER TABLE `matches` ADD COLUMN `ownerUid` TEXT")
     }
 }
+
+
+/** Adds account-scoped organization links and a revision-safe offline outbox. */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("CREATE TABLE IF NOT EXISTS `organization_sync_links` (`localId` TEXT NOT NULL, `organizationType` TEXT NOT NULL, `remoteId` TEXT NOT NULL, `ownerUid` TEXT NOT NULL, `lastSyncedRevision` INTEGER NOT NULL, `linkedAt` INTEGER NOT NULL, `lastSyncedAt` INTEGER, PRIMARY KEY(`localId`, `organizationType`))")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_organization_sync_links_ownerUid` ON `organization_sync_links` (`ownerUid`)")
+        database.execSQL("CREATE TABLE IF NOT EXISTS `organization_sync_outbox` (`id` TEXT NOT NULL, `localId` TEXT NOT NULL, `organizationType` TEXT NOT NULL, `ownerUid` TEXT NOT NULL, `revision` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_organization_sync_outbox_updatedAt` ON `organization_sync_outbox` (`updatedAt`)")
+        database.execSQL("CREATE INDEX IF NOT EXISTS `index_organization_sync_outbox_ownerUid_organizationType` ON `organization_sync_outbox` (`ownerUid`, `organizationType`)")
+    }
+}
