@@ -66,6 +66,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     var invitingTeam by remember { mutableStateOf<TeamProfile?>(null) }
     var acceptingTeamInvite by remember { mutableStateOf(false) }
     var showInvitations by remember { mutableStateOf(false) }
+    var managingMembership by remember { mutableStateOf<com.fegc.gullycricket.domain.model.JoinedOrganization?>(null) }
     var playerToRemove by remember { mutableStateOf<PlayerProfile?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     val visibleTeams = teams.filter { team ->
@@ -114,6 +115,11 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                                 Text(joined.players.take(4).joinToString(" · ") { it.name } + if (joined.players.size > 4) " + ${joined.players.size - 4} more" else "", style = MaterialTheme.typography.bodySmall)
                             }
                             Text("Shared cloud roster · read-only on this device", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (joined.role in setOf("OWNER", "MANAGER")) {
+                                OutlinedButton(onClick = { managingMembership = joined }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Manage members")
+                                }
+                            }
                         }
                     }
                 }
@@ -160,6 +166,18 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
         }
     }
 
+    managingMembership?.let { organization ->
+        OrganizationMemberActionsDialog(
+            organizationName = organization.organizationName,
+            onDismiss = { managingMembership = null },
+            onSuspend = { userId -> viewModel.suspendMember(organization.organizationId, userId); managingMembership = null },
+            onRemove = { userId -> viewModel.removeMember(organization.organizationId, userId); managingMembership = null },
+            onReinvite = { userId ->
+                viewModel.invite(organization.organizationId, userId, TeamMemberRole.PLAYER)
+                managingMembership = null
+            }
+        )
+    }
     if (showInvitations) OrganizationInvitationsDialog(invitations, viewModel::acceptInboxInvitation) { showInvitations = false }
     if (acceptingTeamInvite) {
         AcceptInvitationDialog(

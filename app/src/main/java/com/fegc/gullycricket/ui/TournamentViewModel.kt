@@ -25,6 +25,8 @@ import com.fegc.gullycricket.domain.usecase.CreateTournamentUseCase
 import com.fegc.gullycricket.domain.usecase.PublishLocalTournamentUseCase
 import com.fegc.gullycricket.domain.usecase.InviteTournamentMemberUseCase
 import com.fegc.gullycricket.domain.usecase.AcceptTournamentInvitationUseCase
+import com.fegc.gullycricket.domain.usecase.SuspendOrganizationMemberUseCase
+import com.fegc.gullycricket.domain.usecase.RemoveOrganizationMemberUseCase
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -48,6 +50,8 @@ class TournamentViewModel @Inject constructor(
     private val publishLocalTournament: PublishLocalTournamentUseCase,
     private val inviteTournamentMember: InviteTournamentMemberUseCase,
     private val acceptTournamentInvitation: AcceptTournamentInvitationUseCase,
+    private val suspendMember: SuspendOrganizationMemberUseCase,
+    private val removeMember: RemoveOrganizationMemberUseCase,
     private val observeRegistrations: ObserveTournamentRegistrationsUseCase,
     private val reviewRegistrationUseCase: ReviewTeamRegistrationUseCase,
     observeMyInvitations: ObserveMyInvitationsUseCase,
@@ -187,6 +191,22 @@ class TournamentViewModel @Inject constructor(
             } catch (error: Exception) {
                 reportError("Could not invite tournament member", error)
             }
+        }
+    }
+
+    fun suspendMember(tournamentId: String, userId: String) {
+        viewModelScope.launch {
+            clearError()
+            try { suspendMember(OrganizationType.TOURNAMENT, tournamentId, userId) }
+            catch (error: Exception) { reportError("Could not suspend tournament member", error) }
+        }
+    }
+
+    fun removeMember(tournamentId: String, userId: String) {
+        viewModelScope.launch {
+            clearError()
+            try { removeMember(OrganizationType.TOURNAMENT, tournamentId, userId) }
+            catch (error: Exception) { reportError("Could not remove tournament member", error) }
         }
     }
 

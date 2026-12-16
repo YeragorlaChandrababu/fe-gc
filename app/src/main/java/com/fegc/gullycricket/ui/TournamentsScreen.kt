@@ -79,6 +79,7 @@ fun TournamentsScreen(
     var invitingTournament by remember { mutableStateOf<TournamentTable?>(null) }
     var acceptingTournamentInvite by remember { mutableStateOf(false) }
     var showInvitations by remember { mutableStateOf(false) }
+    var managingMembership by remember { mutableStateOf<com.fegc.gullycricket.domain.model.JoinedOrganization?>(null) }
     var reviewingTournament by remember { mutableStateOf<TournamentTable?>(null) }
 
     Scaffold(
@@ -115,6 +116,11 @@ fun TournamentsScreen(
                                 Text(joined.registrations.take(5).joinToString(" · ") { it.teamName }, style = MaterialTheme.typography.bodySmall)
                             }
                             Text("Shared cloud tournament · read-only on this device", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (joined.role in setOf("OWNER", "ORGANIZER")) {
+                                OutlinedButton(onClick = { managingMembership = joined }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Manage members")
+                                }
+                            }
                         }
                     }
                 }
@@ -176,6 +182,18 @@ fun TournamentsScreen(
             onDismiss = {
                 reviewingTournament = null
                 viewModel.closeRegistrationReview()
+            }
+        )
+    }
+    managingMembership?.let { organization ->
+        OrganizationMemberActionsDialog(
+            organizationName = organization.organizationName,
+            onDismiss = { managingMembership = null },
+            onSuspend = { userId -> viewModel.suspendMember(organization.organizationId, userId); managingMembership = null },
+            onRemove = { userId -> viewModel.removeMember(organization.organizationId, userId); managingMembership = null },
+            onReinvite = { userId ->
+                viewModel.invite(organization.organizationId, userId, TournamentMemberRole.PLAYER)
+                managingMembership = null
             }
         )
     }
