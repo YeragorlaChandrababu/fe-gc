@@ -31,6 +31,7 @@ fun OrganizationMemberActionsDialog(
     onSuspend: (String) -> Unit,
     onRemove: (String) -> Unit,
     onReinvite: (String) -> Unit,
+    onInvite: (String) -> Unit,
     onChangeRole: (String, String) -> Unit,
     availableRoles: List<String>
 ) {
@@ -83,7 +84,7 @@ fun OrganizationMemberActionsDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = valid, onClick = { onReinvite(userId.trim()) }) {
+            TextButton(enabled = valid, onClick = { onInvite(userId.trim()) }) {
                 Text("Invite as player")
             }
         },

@@ -265,7 +265,7 @@ service cloud.firestore {
         allow update: if (
             isTeamManager(teamId)
             && request.resource.data.userId == memberId
-            && request.resource.data.role in ["MANAGER", "CAPTAIN", "PLAYER"]
+            && ((request.resource.data.role == "MANAGER" && isTeamOwner(teamId)) || (request.resource.data.role in ["CAPTAIN", "PLAYER"] && isTeamManager(teamId)))
             && request.resource.data.status in ["INVITED", "ACTIVE", "SUSPENDED"]
             && (resource.data.status != "ACTIVE" || request.resource.data.status != "INVITED")
             && request.resource.data.createdAt == resource.data.createdAt
@@ -438,7 +438,7 @@ service cloud.firestore {
         allow update: if (
             isTournamentManager(tournamentId)
             && request.resource.data.userId == memberId
-            && request.resource.data.role in ["ORGANIZER", "SCORER", "PLAYER", "SPECTATOR"]
+            && ((request.resource.data.role == "ORGANIZER" && isTournamentOwner(tournamentId)) || (request.resource.data.role in ["SCORER", "PLAYER", "SPECTATOR"] && isTournamentManager(tournamentId)))
             && request.resource.data.status in ["INVITED", "ACTIVE", "SUSPENDED"]
             && (resource.data.status != "ACTIVE" || request.resource.data.status != "INVITED")
             && request.resource.data.createdAt == resource.data.createdAt
