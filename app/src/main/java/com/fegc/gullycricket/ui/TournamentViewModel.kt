@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fegc.gullycricket.domain.model.TournamentProfile
+import com.fegc.gullycricket.domain.model.MatchStatus
 import com.fegc.gullycricket.domain.model.PersistedTournamentFixture
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
 import com.fegc.gullycricket.domain.model.JoinedOrganization
@@ -94,7 +95,21 @@ class TournamentViewModel @Inject constructor(
     val error: StateFlow<String?> = _error
 
     init {
-        repository.observeFixtures().onEach { _fixtures.value = it }.catch { error -> reportError("Could not load fixture schedules", error) }.launchIn(viewModelScope)
+        combine(repository.observeFixtures(), matches.observeMatches()) { fixtures, matchList ->
+            val matchById = matchList.associateBy { it.id }
+            fixtures.map { fixture ->
+                val linkedMatch = fixture.matchId?.let(matchById::get)
+                when {
+                    linkedMatch?.status == MatchStatus.COMPLETED ->
+                        fixture.copy(status = com.fegc.gullycricket.domain.model.TournamentFixtureStatus.COMPLETED)
+                    linkedMatch != null && fixture.status != com.fegc.gullycricket.domain.model.TournamentFixtureStatus.CANCELLED ->
+                        fixture.copy(status = com.fegc.gullycricket.domain.model.TournamentFixtureStatus.LIVE)
+                    else -> fixture
+                }
+            }
+        }.onEach { _fixtures.value = it }
+            .catch { error -> reportError("Could not load fixture schedules", error) }
+            .launchIn(viewModelScope)
         observeLinkedTournamentIds().onEach { _publishedTournamentIds.value = it }
             .catch { error -> reportError("Could not load cloud tournament links", error) }
             .launchIn(viewModelScope)
@@ -154,6 +169,14 @@ class TournamentViewModel @Inject constructor(
                         overs = old?.overs ?: 5, matchId = old?.matchId
                     )
                 }
+                val linkedFixtures = existing.values.filter { it.matchId != null }
+                require(linkedFixtures.all { old ->
+                    rows.any { next ->
+                        next.id == old.id &&
+                            next.homeTeam.id == old.homeTeam.id &&
+                            next.awayTeam.id == old.awayTeam.id
+                    }
+                }) { "A fixture linked to a match cannot be removed or reassigned" }
                 repository.saveFixtures(tournament.id, rows)
             } catch (error: Exception) { reportError("Could not save fixture schedule", error) }
         }
