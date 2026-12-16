@@ -54,7 +54,8 @@ fun TournamentsScreen(
     viewModel: TournamentViewModel,
     teamViewModel: TeamViewModel,
     publicContentViewModel: PublicContentViewModel?,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onCreateFixture: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     val tables by viewModel.tables.collectAsStateWithLifecycle()
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
@@ -161,6 +162,7 @@ fun TournamentsScreen(
                             },
                             onPublishCloud = { viewModel.publish(table.tournament) },
                             onInvite = { invitingTournament = table },
+                            onCreateFixture = { fixture -> onCreateFixture(table.tournament.id, fixture.homeTeam.id, fixture.awayTeam.id) },
                             onReviewRegistrations = {
                                 reviewingTournament = table
                                 viewModel.openRegistrationReview(table.tournament.id)
@@ -251,6 +253,7 @@ private fun TournamentCard(
     onPublishCloud: () -> Unit,
     onInvite: () -> Unit,
     onReviewRegistrations: () -> Unit,
+    onCreateFixture: (com.fegc.gullycricket.domain.model.TournamentFixture) -> Unit,
     isCloudPublished: Boolean,
     isCloudPublishing: Boolean
 ) {
@@ -299,6 +302,9 @@ private fun TournamentCard(
                         Text(fixture.homeTeam.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         Text("vs", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(fixture.awayTeam.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = { onCreateFixture(fixture) }) {
+                            Text("Set up")
+                        }
                     }
                 }
             }

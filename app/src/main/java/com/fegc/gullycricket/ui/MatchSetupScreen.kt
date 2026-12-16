@@ -46,12 +46,15 @@ fun MatchSetupScreen(
     teamViewModel: TeamViewModel,
     tournamentViewModel: TournamentViewModel,
     onBack: () -> Unit,
-    onCreated: (String) -> Unit
+    onCreated: (String) -> Unit,
+    initialTournamentId: String? = null,
+    initialHomeTeamId: String? = null,
+    initialAwayTeamId: String? = null
 ) {
-    var homeTeam by remember { mutableStateOf("") }
-    var awayTeam by remember { mutableStateOf("") }
-    var homeTeamId by remember { mutableStateOf<String?>(null) }
-    var awayTeamId by remember { mutableStateOf<String?>(null) }
+    var homeTeam by remember(initialHomeTeamId) { mutableStateOf("") }
+    var awayTeam by remember(initialAwayTeamId) { mutableStateOf("") }
+    var homeTeamId by remember(initialHomeTeamId) { mutableStateOf(initialHomeTeamId) }
+    var awayTeamId by remember(initialAwayTeamId) { mutableStateOf(initialAwayTeamId) }
     var overs by remember { mutableStateOf("5") }
     var wickets by remember { mutableStateOf("10") }
     var striker by remember { mutableStateOf("") }
@@ -61,7 +64,7 @@ fun MatchSetupScreen(
     var ballType by remember { mutableStateOf(BallType.TENNIS) }
     var tossWonByHome by remember { mutableStateOf(true) }
     var tossDecision by remember { mutableStateOf(TossDecision.BAT) }
-    var tournamentId by remember { mutableStateOf<String?>(null) }
+    var tournamentId by remember(initialTournamentId) { mutableStateOf(initialTournamentId) }
     val error by viewModel.error.collectAsStateWithLifecycle()
     val snackbarHostState = rememberAppSnackbarHostState()
     ShowAppErrorSnackbar(error, snackbarHostState, viewModel::clearError)
@@ -69,6 +72,10 @@ fun MatchSetupScreen(
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val tournaments by tournamentViewModel.tables.collectAsStateWithLifecycle()
     val selectedTournament = tournaments.firstOrNull { it.tournament.id == tournamentId }?.tournament
+    val initialHomeTeam = teams.firstOrNull { it.id == initialHomeTeamId }
+    val initialAwayTeam = teams.firstOrNull { it.id == initialAwayTeamId }
+    if (homeTeam.isBlank() && initialHomeTeam != null) homeTeam = initialHomeTeam.name
+    if (awayTeam.isBlank() && initialAwayTeam != null) awayTeam = initialAwayTeam.name
     val selectableTeams = selectedTournament?.let { tournament ->
         teams.filter { team -> tournament.teams.any { it.id == team.id } }
     } ?: teams

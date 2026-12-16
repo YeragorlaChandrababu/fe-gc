@@ -162,6 +162,29 @@ fun GullyCricketApp() {
                     }
                 )
             }
+            composable(
+                route = "setup/{tournamentId}/{homeTeamId}/{awayTeamId}",
+                arguments = listOf(
+                    navArgument("tournamentId") { type = NavType.StringType },
+                    navArgument("homeTeamId") { type = NavType.StringType },
+                    navArgument("awayTeamId") { type = NavType.StringType }
+                )
+            ) { entry ->
+                MatchSetupScreen(
+                    viewModel = scoringViewModel,
+                    teamViewModel = hiltViewModel(),
+                    tournamentViewModel = hiltViewModel(),
+                    onBack = { navController.popBackStack() },
+                    onCreated = { matchId ->
+                        navController.navigate("score/$matchId") {
+                            popUpTo("home")
+                        }
+                    },
+                    initialTournamentId = entry.arguments?.getString("tournamentId"),
+                    initialHomeTeamId = entry.arguments?.getString("homeTeamId"),
+                    initialAwayTeamId = entry.arguments?.getString("awayTeamId")
+                )
+            }
             composable("teams") {
                 TeamsScreen(
                     viewModel = hiltViewModel(),
@@ -192,7 +215,10 @@ fun GullyCricketApp() {
                     viewModel = hiltViewModel(),
                     teamViewModel = hiltViewModel(),
                     publicContentViewModel = publicContentViewModel,
-                    onBack = { navController.popBackStack() }
+                    onBack = { navController.popBackStack() },
+                    onCreateFixture = { tournamentId, homeTeamId, awayTeamId ->
+                        navController.navigate("setup/$tournamentId/$homeTeamId/$awayTeamId")
+                    }
                 )
             }
             composable(
