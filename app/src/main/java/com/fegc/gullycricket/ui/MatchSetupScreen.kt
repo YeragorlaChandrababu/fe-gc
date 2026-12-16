@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,10 +73,14 @@ fun MatchSetupScreen(
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val tournaments by tournamentViewModel.tables.collectAsStateWithLifecycle()
     val selectedTournament = tournaments.firstOrNull { it.tournament.id == tournamentId }?.tournament
-    val initialHomeTeam = teams.firstOrNull { it.id == initialHomeTeamId }
-    val initialAwayTeam = teams.firstOrNull { it.id == initialAwayTeamId }
-    if (homeTeam.isBlank() && initialHomeTeam != null) homeTeam = initialHomeTeam.name
-    if (awayTeam.isBlank() && initialAwayTeam != null) awayTeam = initialAwayTeam.name
+    LaunchedEffect(teams, initialHomeTeamId, initialAwayTeamId) {
+        if (homeTeam.isBlank()) {
+            homeTeam = teams.firstOrNull { it.id == initialHomeTeamId }?.name.orEmpty()
+        }
+        if (awayTeam.isBlank()) {
+            awayTeam = teams.firstOrNull { it.id == initialAwayTeamId }?.name.orEmpty()
+        }
+    }
     val selectableTeams = selectedTournament?.let { tournament ->
         teams.filter { team -> tournament.teams.any { it.id == team.id } }
     } ?: teams
