@@ -104,7 +104,7 @@ class FirebaseUserProfileRepository @Inject constructor(
         buildMap {
             put("uid", userId)
             put("displayName", displayName)
-            photoUrl?.let { put("photoUrl", it) }
+            put("photoUrl", photoUrl.orEmpty())
             put("updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
         }
 

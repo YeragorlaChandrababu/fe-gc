@@ -115,6 +115,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             val listeners = mutableListOf<ListenerRegistration>()
             childListeners[key] = listeners
             val profileListeners = mutableMapOf<String, ListenerRegistration>()
+            val profileCache = mutableMapOf<String, Pair<String, String?>>()
             val organizationRef = firestore.collection(collection).document(organizationId)
             listeners += organizationRef.addSnapshotListener { snapshot, error ->
                 if (error != null) {
@@ -175,12 +176,15 @@ class FirebaseOrganizationRepository @Inject constructor(
                                 organizationType = type,
                                 userId = memberId,
                                 role = memberRole,
-                                status = status
+                                status = status,
+                                displayName = profileCache[memberId]?.first.orEmpty(),
+                                photoUrl = profileCache[memberId]?.second
                             )
                         }
                         val memberIds = memberships.map { it.userId }.toSet()
                         (profileListeners.keys - memberIds).forEach { removedId ->
                             profileListeners.remove(removedId)?.remove()
+                            profileCache.remove(removedId)
                         }
                         memberships.forEach { member ->
                             if (member.userId !in profileListeners) {
@@ -191,6 +195,7 @@ class FirebaseOrganizationRepository @Inject constructor(
                                         } else if (profile != null) {
                                             val displayName = profile.getString("displayName").orEmpty()
                                             val photoUrl = profile.getString("photoUrl")
+                                            profileCache[member.userId] = displayName to photoUrl
                                             update(key) { current ->
                                                 current.copy(memberships = current.memberships.map { existing ->
                                                     if (existing.userId == member.userId) existing.copy(
@@ -214,7 +219,11 @@ class FirebaseOrganizationRepository @Inject constructor(
             }
 
             listeners += object : ListenerRegistration {
-                override fun remove() { profileListeners.values.forEach { it.remove() }; profileListeners.clear() }
+                override fun remove() {
+                    profileListeners.values.forEach { it.remove() }
+                    profileListeners.clear()
+                    profileCache.clear()
+                }
             }
 
             if (type == OrganizationType.TEAM) {
