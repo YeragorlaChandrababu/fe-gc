@@ -11,13 +11,17 @@ import com.fegc.gullycricket.domain.model.TournamentFixtureStatus
 import com.fegc.gullycricket.domain.model.TournamentProfile
 import com.fegc.gullycricket.domain.model.TournamentTeam
 import com.fegc.gullycricket.domain.repository.TournamentRepository
+import com.fegc.gullycricket.data.sync.MatchSyncScheduler
+import com.google.firebase.auth.FirebaseAuth
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 class RoomTournamentRepository @Inject constructor(
-    private val database: CricketDatabase
+    private val database: CricketDatabase,
+    private val auth: FirebaseAuth,
+    private val syncScheduler: MatchSyncScheduler
 ) : TournamentRepository {
     private val dao = database.tournamentDao()
 
@@ -70,16 +74,29 @@ class RoomTournamentRepository @Inject constructor(
             dao.deleteFixtures(tournamentId)
             dao.upsertFixtures(fixtures.map { it.toEntity() })
         }
+        enqueueCloudSync(tournamentId)
     }
 
     override suspend fun updateFixture(fixture: PersistedTournamentFixture) {
         require(fixture.overs in 1..50) { "Overs must be between 1 and 50" }
         require(fixture.venue.length <= 120) { "Venue must be 120 characters or fewer" }
         require(dao.updateFixture(fixture.id, fixture.status.name, fixture.scheduledAtMillis, fixture.venue.trim(), fixture.overs) == 1) { "Fixture no longer exists" }
+        enqueueCloudSync(fixture.tournamentId)
     }
 
     override suspend fun linkFixtureMatch(fixtureId: String, matchId: String) {
         require(dao.linkFixtureMatch(fixtureId, matchId) == 1) { "Fixture already has a match or no longer exists" }
+        // Resolve the parent tournament for the organization outbox.
+        val tournamentId = database.tournamentDao().getTournamentIdForFixture(fixtureId)
+        if (tournamentId != null) enqueueCloudSync(tournamentId)
+    }
+
+    private suspend fun enqueueCloudSync(tournamentId: String) {
+        val accountId = auth.currentUser?.uid ?: return
+        val queued = database.organizationSyncDao().markPendingIfLinked(
+            tournamentId, "TOURNAMENT", accountId, System.currentTimeMillis(), UUID.randomUUID().toString()
+        )
+        if (queued) syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
 
     private fun TournamentFixtureEntity.toDomain() = PersistedTournamentFixture(

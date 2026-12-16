@@ -396,6 +396,43 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      match /fixtures/{fixtureId} {
+        function validFixture(data) {
+          return data.id == fixtureId
+            && data.tournamentId == tournamentId
+            && data.round is int && data.round >= 1
+            && data.matchNumber is int && data.matchNumber >= 1
+            && data.homeTeamId is string && data.homeTeamId.size() > 0
+            && data.awayTeamId is string && data.awayTeamId.size() > 0
+            && data.homeTeamId != data.awayTeamId
+            && data.homeTeamName is string && data.homeTeamName.size() > 0 && data.homeTeamName.size() <= 60
+            && data.awayTeamName is string && data.awayTeamName.size() > 0 && data.awayTeamName.size() <= 60
+            && data.status in ["SCHEDULED", "LIVE", "COMPLETED", "CANCELLED"]
+            && (data.scheduledAtMillis == null || data.scheduledAtMillis is int)
+            && data.venue is string && data.venue.size() <= 120
+            && data.overs is int && data.overs >= 1 && data.overs <= 50
+            && (data.matchId == null || (data.matchId is string && data.matchId.size() > 0))
+            && data.keys().hasOnly([
+              "id", "tournamentId", "round", "matchNumber", "homeTeamId", "homeTeamName",
+              "awayTeamId", "awayTeamName", "status", "scheduledAtMillis", "venue", "overs", "matchId"
+            ]);
+        }
+        allow get, list: if isActiveTournamentMember(tournamentId);
+        allow create: if isTournamentManager(tournamentId) && validFixture(request.resource.data);
+        allow update: if isTournamentManager(tournamentId)
+          && validFixture(request.resource.data)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.tournamentId == resource.data.tournamentId
+          && request.resource.data.round == resource.data.round
+          && request.resource.data.matchNumber == resource.data.matchNumber
+          && request.resource.data.homeTeamId == resource.data.homeTeamId
+          && request.resource.data.homeTeamName == resource.data.homeTeamName
+          && request.resource.data.awayTeamId == resource.data.awayTeamId
+          && request.resource.data.awayTeamName == resource.data.awayTeamName
+          && (resource.data.matchId == null || request.resource.data.matchId == resource.data.matchId);
+        allow delete: if isTournamentManager(tournamentId) && resource.data.matchId == null;
+      }
+
       match /registrations/{teamId} {
         allow get: if request.auth != null
           && (isTournamentManager(tournamentId)

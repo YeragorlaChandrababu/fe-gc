@@ -830,6 +830,58 @@ describe("user invitation inbox", () => {
   });
 });
 
+describe("tournament fixture schedule access", () => {
+  const fixture = {
+    id: "round-1-match-1", tournamentId: "fixture-cup",
+    round: 1, matchNumber: 1,
+    homeTeamId: "team-a", homeTeamName: "Rangers",
+    awayTeamId: "team-b", awayTeamName: "Warriors",
+    status: "SCHEDULED", scheduledAtMillis: null,
+    venue: "Central Ground", overs: 10, matchId: null,
+  };
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "tournaments/fixture-cup"), {
+        id: "fixture-cup", ownerId: "owner-a", name: "Fixture Cup",
+        isPublic: true, status: "REGISTRATION",
+      });
+      await setDoc(doc(db, "tournaments/fixture-cup/members/organizer-a"), {
+        userId: "organizer-a", role: "ORGANIZER", status: "ACTIVE",
+      });
+      await setDoc(doc(db, "tournaments/fixture-cup/members/player-a"), {
+        userId: "player-a", role: "PLAYER", status: "ACTIVE",
+      });
+    });
+  });
+
+  it("allows active members to read schedules but only organizers and owners to create them", async () => {
+    await assertSucceeds(getDocs(collection(userDb("player-a"), "tournaments/fixture-cup/fixtures")));
+    await assertSucceeds(setDoc(doc(userDb("organizer-a"), "tournaments/fixture-cup/fixtures/round-1-match-1"), fixture));
+    await assertFails(setDoc(doc(userDb("player-a"), "tournaments/fixture-cup/fixtures/round-1-match-2"), {
+      ...fixture, id: "round-1-match-2",
+    }));
+    await assertFails(getDocs(collection(userDb("outsider"), "tournaments/fixture-cup/fixtures")));
+  });
+
+  it("allows an organizer to update schedule details but prevents changing a fixture pairing", async () => {
+    const organizerDb = userDb("organizer-a");
+    const reference = doc(organizerDb, "tournaments/fixture-cup/fixtures/round-1-match-1");
+    await assertSucceeds(setDoc(reference, fixture));
+    await assertSucceeds(updateDoc(reference, { venue: "School Ground", scheduledAtMillis: 1790000000000 }));
+    await assertFails(updateDoc(reference, { awayTeamId: "team-c" }));
+  });
+
+  it("prevents deleting a fixture once it is linked to a match", async () => {
+    const organizerDb = userDb("organizer-a");
+    const reference = doc(organizerDb, "tournaments/fixture-cup/fixtures/round-1-match-1");
+    await assertSucceeds(setDoc(reference, fixture));
+    await assertSucceeds(updateDoc(reference, { matchId: "match-123" }));
+    await assertFails(deleteDoc(reference));
+  });
+});
+
 describe("shared tournament read access", () => {
   it("allows active members to read registration lists without granting write access", async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {

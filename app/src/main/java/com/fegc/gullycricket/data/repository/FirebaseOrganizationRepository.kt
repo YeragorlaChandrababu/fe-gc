@@ -7,6 +7,7 @@ import com.fegc.gullycricket.data.local.PlayerEntity
 import com.fegc.gullycricket.data.local.TeamEntity
 import com.fegc.gullycricket.data.local.TournamentEntity
 import com.fegc.gullycricket.data.local.TournamentTeamEntity
+import com.fegc.gullycricket.data.local.TournamentFixtureEntity
 import com.fegc.gullycricket.data.local.OrganizationSyncLinkEntity
 import com.fegc.gullycricket.data.sync.MatchSyncScheduler
 import com.fegc.gullycricket.domain.model.NewPlayer
@@ -982,6 +983,32 @@ class FirebaseOrganizationRepository @Inject constructor(
                     localId = tournamentId, organizationType = "TOURNAMENT", remoteId = tournamentId,
                     ownerUid = accountId, lastSyncedRevision = 0, linkedAt = now, lastSyncedAt = now, remoteVersion = remoteVersion))
             }
+            if (syncDao.getPending(accountId).none { it.id == "TOURNAMENT:" + tournamentId }) {
+                val remoteFixtures = firestore.collection(TOURNAMENTS).document(tournamentId)
+                    .collection(FIXTURES).get().await().documents
+                val validTeamIds = localTeamIds.toSet()
+                val restored = remoteFixtures.mapNotNull { fixture ->
+                    val homeId = fixture.getString("homeTeamId") ?: return@mapNotNull null
+                    val awayId = fixture.getString("awayTeamId") ?: return@mapNotNull null
+                    if (homeId !in validTeamIds || awayId !in validTeamIds || homeId == awayId) return@mapNotNull null
+                    val round = fixture.getLong("round")?.toInt()?.takeIf { it > 0 } ?: return@mapNotNull null
+                    val matchNumber = fixture.getLong("matchNumber")?.toInt()?.takeIf { it > 0 } ?: return@mapNotNull null
+                    TournamentFixtureEntity(
+                        id = fixture.id, tournamentId = tournamentId, round = round, matchNumber = matchNumber,
+                        homeTeamId = homeId, homeTeamName = fixture.getString("homeTeamName").orEmpty(),
+                        awayTeamId = awayId, awayTeamName = fixture.getString("awayTeamName").orEmpty(),
+                        status = fixture.getString("status") ?: "SCHEDULED",
+                        scheduledAtMillis = fixture.getLong("scheduledAtMillis"),
+                        venue = fixture.getString("venue").orEmpty(),
+                        overs = fixture.getLong("overs")?.toInt()?.takeIf { it in 1..50 } ?: 5,
+                        matchId = fixture.getString("matchId")
+                    )
+                }
+                database.withTransaction {
+                    tournamentDao.deleteFixtures(tournamentId)
+                    if (restored.isNotEmpty()) tournamentDao.upsertFixtures(restored)
+                }
+            }
         }
     }
 
@@ -1142,9 +1169,35 @@ class FirebaseOrganizationRepository @Inject constructor(
         }
         require(link.ownerUid == accountId) { "Cloud tournament belongs to another account" }
         val reference = firestore.collection(TOURNAMENTS).document(link.remoteId)
-        return claimRemoteVersion(reference, accountId, change, link, mapOf(
+        val claimed = claimRemoteVersion(reference, accountId, change, link, mapOf(
             "name" to local.tournament.name
-        )) != null
+        )) ?: return false
+
+        val fixtureCollection = reference.collection(FIXTURES)
+        val existing = fixtureCollection.get().await().documents.associateBy { it.id }
+        val localFixtures = database.tournamentDao().getFixtures(tournamentId)
+        val localIds = localFixtures.map { it.id }.toSet()
+        localFixtures.chunked(MAX_FIXTURES_PER_BATCH).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { fixture ->
+                batch.set(fixtureCollection.document(fixture.id), mapOf(
+                    "id" to fixture.id, "tournamentId" to tournamentId,
+                    "round" to fixture.round, "matchNumber" to fixture.matchNumber,
+                    "homeTeamId" to fixture.homeTeamId, "homeTeamName" to fixture.homeTeamName,
+                    "awayTeamId" to fixture.awayTeamId, "awayTeamName" to fixture.awayTeamName,
+                    "status" to fixture.status, "scheduledAtMillis" to fixture.scheduledAtMillis,
+                    "venue" to fixture.venue, "overs" to fixture.overs, "matchId" to fixture.matchId
+                ))
+            }
+            batch.commit().await()
+        }
+        existing.keys.filterNot { it in localIds }.toList().chunked(MAX_FIXTURES_PER_BATCH).forEach { staleIds ->
+            val batch = firestore.batch()
+            staleIds.forEach { id -> batch.delete(fixtureCollection.document(id)) }
+            batch.commit().await()
+        }
+        check(syncDao.updateRemoteVersion(tournamentId, "TOURNAMENT", accountId, claimed) == 1)
+        return true
     }
 
     private fun DocumentSnapshot.toPlayerProfile(): PlayerProfile? = try {
@@ -1197,6 +1250,8 @@ class FirebaseOrganizationRepository @Inject constructor(
         const val PUBLIC_PROFILES = "publicProfiles"
         const val PLAYERS = "players"
         const val REGISTRATIONS = "registrations"
+        const val FIXTURES = "fixtures"
+        const val MAX_FIXTURES_PER_BATCH = 400
         const val MAX_PLAYERS_PER_TEAM = 450
         const val MAX_TEAMS_PER_TOURNAMENT_BATCH = 8
     }
