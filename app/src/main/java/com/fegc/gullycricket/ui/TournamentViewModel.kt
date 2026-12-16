@@ -5,9 +5,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fegc.gullycricket.domain.model.TournamentProfile
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
+import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
+import com.fegc.gullycricket.domain.model.OrganizationType
 import com.fegc.gullycricket.domain.usecase.ObserveMyInvitationsUseCase
 import com.fegc.gullycricket.domain.usecase.AcceptOrganizationInvitationUseCase
 import com.fegc.gullycricket.domain.usecase.ObserveLinkedTournamentIdsUseCase
+import com.fegc.gullycricket.domain.usecase.ObserveOrganizationSyncConflictsUseCase
 import com.fegc.gullycricket.domain.model.TournamentTable
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.usecase.ObserveTournamentRegistrationsUseCase
@@ -46,13 +49,17 @@ class TournamentViewModel @Inject constructor(
     private val reviewRegistrationUseCase: ReviewTeamRegistrationUseCase,
     observeMyInvitations: ObserveMyInvitationsUseCase,
     private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase,
-    observeLinkedTournamentIds: ObserveLinkedTournamentIdsUseCase
+    observeLinkedTournamentIds: ObserveLinkedTournamentIdsUseCase,
+    observeOrganizationSyncConflicts: ObserveOrganizationSyncConflictsUseCase
 ) : ViewModel() {
     private val _tables = MutableStateFlow<List<TournamentTable>>(emptyList())
     val tables: StateFlow<List<TournamentTable>> = _tables
 
     private val _publishedTournamentIds = MutableStateFlow<Set<String>>(emptySet())
     val publishedTournamentIds: StateFlow<Set<String>> = _publishedTournamentIds
+
+    private val _syncConflicts = MutableStateFlow<List<OrganizationSyncConflict>>(emptyList())
+    val syncConflicts: StateFlow<List<OrganizationSyncConflict>> = _syncConflicts
 
     private val _publishingTournamentIds = MutableStateFlow<Set<String>>(emptySet())
     val publishingTournamentIds: StateFlow<Set<String>> = _publishingTournamentIds
@@ -70,6 +77,9 @@ class TournamentViewModel @Inject constructor(
     init {
         observeLinkedTournamentIds().onEach { _publishedTournamentIds.value = it }
             .catch { error -> reportError("Could not load cloud tournament links", error) }
+            .launchIn(viewModelScope)
+        observeOrganizationSyncConflicts().onEach { conflicts -> _syncConflicts.value = conflicts.filter { it.organizationType == OrganizationType.TOURNAMENT } }
+            .catch { error -> reportError("Could not load synchronization conflicts", error) }
             .launchIn(viewModelScope)
         observeMyInvitations().onEach { _invitations.value = it }.catch { error -> reportError("Could not load invitations", error) }.launchIn(viewModelScope)
         _selectedRegistrationTournamentId

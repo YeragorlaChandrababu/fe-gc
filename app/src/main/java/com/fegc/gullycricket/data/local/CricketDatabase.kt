@@ -341,6 +341,9 @@ interface OrganizationSyncDao {
         val id = link.organizationType + ":" + link.localId
         if (incrementRevision(id, link.ownerUid, link.linkedAt, operationToken) == 0) insertPending(OrganizationSyncOutboxEntity(id, link.localId, link.organizationType, link.ownerUid, 1, link.linkedAt, operationToken))
     }
+    @Query("SELECT * FROM organization_sync_links WHERE ownerUid = :ownerUid AND syncConflict = 1 ORDER BY localId")
+    fun observeConflicts(ownerUid: String): Flow<List<OrganizationSyncLinkEntity>>
+
     @Query("SELECT localId FROM organization_sync_links WHERE ownerUid = :ownerUid AND organizationType = :type ORDER BY localId")
     fun observeLinkedIds(ownerUid: String, type: String): Flow<List<String>>
 

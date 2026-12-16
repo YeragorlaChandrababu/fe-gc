@@ -189,3 +189,8 @@ class ObserveLinkedTeamIdsUseCase @Inject constructor(private val repository: Or
 class ObserveLinkedTournamentIdsUseCase @Inject constructor(private val repository: OrganizationRepository) {
     operator fun invoke(): Flow<Set<String>> = repository.observeLinkedOrganizationIds("TOURNAMENT")
 }
+
+
+class ObserveOrganizationSyncConflictsUseCase @Inject constructor(private val repository: OrganizationRepository) {
+    operator fun invoke(): Flow<List<OrganizationSyncConflict>> = repository.observeOrganizationSyncConflicts()
+}

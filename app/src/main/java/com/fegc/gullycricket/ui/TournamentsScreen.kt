@@ -60,6 +60,7 @@ fun TournamentsScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val invitations by viewModel.invitations.collectAsStateWithLifecycle()
     val publishedTournamentIds by viewModel.publishedTournamentIds.collectAsStateWithLifecycle()
+    val syncConflicts by viewModel.syncConflicts.collectAsStateWithLifecycle()
     val publishingTournamentIds by viewModel.publishingTournamentIds.collectAsStateWithLifecycle()
     val registrations by viewModel.registrations.collectAsStateWithLifecycle()
     val emptyPublicContentState = remember {
@@ -97,6 +98,7 @@ fun TournamentsScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            OrganizationSyncConflictBanner(syncConflicts)
             OutlinedButton(onClick = { showInvitations = true }, modifier = Modifier.fillMaxWidth()) { Text("My invitations (${invitations.size})") }
             OutlinedButton(
                 onClick = { acceptingTournamentInvite = true },

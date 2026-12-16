@@ -16,6 +16,7 @@ import com.fegc.gullycricket.domain.model.TeamRegistrationStatus
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.model.OrganizationMembership
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
+import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
 import com.fegc.gullycricket.domain.model.OrganizationType
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import com.fegc.gullycricket.domain.model.TeamProfile
@@ -487,6 +488,26 @@ class FirebaseOrganizationRepository @Inject constructor(
     }.flatMapLatest { accountId ->
         if (accountId.isNullOrBlank()) flowOf(emptySet())
         else database.organizationSyncDao().observeLinkedIds(accountId, organizationType).map { it.toSet() }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeOrganizationSyncConflicts(): Flow<List<OrganizationSyncConflict>> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth -> trySend(firebaseAuth.currentUser?.uid) }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }.flatMapLatest { accountId ->
+        if (accountId.isNullOrBlank()) flowOf(emptyList())
+        else database.organizationSyncDao().observeConflicts(accountId).map { links ->
+            links.mapNotNull { link ->
+                val type = runCatching { OrganizationType.valueOf(link.organizationType) }.getOrNull()
+                    ?: return@mapNotNull null
+                OrganizationSyncConflict(
+                    organizationId = link.localId,
+                    organizationType = type,
+                    remoteVersion = link.conflictRemoteVersion ?: link.remoteVersion
+                )
+            }
+        }
     }
 
     private suspend fun restoreOwnedTeams(accountId: String) {

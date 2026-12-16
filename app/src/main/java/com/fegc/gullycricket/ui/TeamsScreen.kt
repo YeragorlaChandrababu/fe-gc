@@ -56,6 +56,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     val error by viewModel.error.collectAsStateWithLifecycle()
     val invitations by viewModel.invitations.collectAsStateWithLifecycle()
     val publishedTeamIds by viewModel.publishedTeamIds.collectAsStateWithLifecycle()
+    val syncConflicts by viewModel.syncConflicts.collectAsStateWithLifecycle()
     val publishingTeamIds by viewModel.publishingTeamIds.collectAsStateWithLifecycle()
     val snackbarHostState = rememberAppSnackbarHostState()
     ShowAppErrorSnackbar(error, snackbarHostState, viewModel::clearError)
@@ -94,6 +95,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            OrganizationSyncConflictBanner(syncConflicts)
             OutlinedButton(onClick = { showInvitations = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("My invitations (${invitations.size})") }
             OutlinedButton(
                 onClick = { acceptingTeamInvite = true },

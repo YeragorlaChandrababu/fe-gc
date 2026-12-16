@@ -7,9 +7,12 @@ import com.fegc.gullycricket.domain.model.NewPlayer
 import com.fegc.gullycricket.domain.model.NewTeam
 import com.fegc.gullycricket.domain.model.TeamProfile
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
+import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
+import com.fegc.gullycricket.domain.model.OrganizationType
 import com.fegc.gullycricket.domain.usecase.ObserveMyInvitationsUseCase
 import com.fegc.gullycricket.domain.usecase.AcceptOrganizationInvitationUseCase
 import com.fegc.gullycricket.domain.usecase.ObserveLinkedTeamIdsUseCase
+import com.fegc.gullycricket.domain.usecase.ObserveOrganizationSyncConflictsUseCase
 import com.fegc.gullycricket.domain.repository.TeamRepository
 import com.fegc.gullycricket.domain.usecase.AddPlayerUseCase
 import com.fegc.gullycricket.domain.usecase.CreateTeamUseCase
@@ -36,13 +39,17 @@ class TeamViewModel @Inject constructor(
     private val acceptTeamInvitation: AcceptTeamInvitationUseCase,
     observeMyInvitations: ObserveMyInvitationsUseCase,
     private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase,
-    observeLinkedTeamIds: ObserveLinkedTeamIdsUseCase
+    observeLinkedTeamIds: ObserveLinkedTeamIdsUseCase,
+    observeOrganizationSyncConflicts: ObserveOrganizationSyncConflictsUseCase
 ) : ViewModel() {
     private val _teams = MutableStateFlow<List<TeamProfile>>(emptyList())
     val teams: StateFlow<List<TeamProfile>> = _teams
 
     private val _publishedTeamIds = MutableStateFlow<Set<String>>(emptySet())
     val publishedTeamIds: StateFlow<Set<String>> = _publishedTeamIds
+
+    private val _syncConflicts = MutableStateFlow<List<OrganizationSyncConflict>>(emptyList())
+    val syncConflicts: StateFlow<List<OrganizationSyncConflict>> = _syncConflicts
 
     private val _publishingTeamIds = MutableStateFlow<Set<String>>(emptySet())
     val publishingTeamIds: StateFlow<Set<String>> = _publishingTeamIds
@@ -56,6 +63,9 @@ class TeamViewModel @Inject constructor(
     init {
         observeLinkedTeamIds().onEach { _publishedTeamIds.value = it }
             .catch { error -> reportError("Could not load cloud team links", error) }
+            .launchIn(viewModelScope)
+        observeOrganizationSyncConflicts().onEach { conflicts -> _syncConflicts.value = conflicts.filter { it.organizationType == OrganizationType.TEAM } }
+            .catch { error -> reportError("Could not load synchronization conflicts", error) }
             .launchIn(viewModelScope)
         observeMyInvitations().onEach { _invitations.value = it }.catch { error -> reportError("Could not load invitations", error) }.launchIn(viewModelScope)
         repository.observeTeams()

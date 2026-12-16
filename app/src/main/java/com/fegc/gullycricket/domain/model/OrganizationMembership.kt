@@ -37,3 +37,10 @@ fun validateMemberUserId(value: String): String {
 
 
 data class OrganizationInvitation(val id: String, val organizationId: String, val organizationType: OrganizationType, val organizationName: String, val role: String)
+
+
+data class OrganizationSyncConflict(
+    val organizationId: String,
+    val organizationType: OrganizationType,
+    val remoteVersion: Long
+)
