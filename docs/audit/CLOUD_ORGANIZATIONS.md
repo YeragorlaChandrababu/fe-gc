@@ -59,3 +59,10 @@ The worker also restores owner-owned cloud teams (including player rosters) and 
 Direct cloud player additions and removals also increment the parent team's sync version in the same Firestore transaction. A stale client therefore detects roster changes made through either the offline-first local workflow or the direct cloud-management workflow. The v4-to-v5 Room migration backfills stable operation tokens for any pre-existing outbox rows.
 
 The Teams and Tournaments screens now show a conflict banner when automatic synchronization is paused. Explicit user actions to keep the local snapshot or replace it with the cloud snapshot are the next UI milestone; until then, conflicted local data and its outbox row remain preserved.
+
+
+## Cloud tournament fixture schedules
+
+Tournament fixtures are stored in the `tournaments/{tournamentId}/fixtures` subcollection. The account-scoped organization worker uploads owner-managed local fixture changes through the durable Room outbox and restores the cloud schedule to linked owner devices. Shared tournament screens subscribe to Firestore fixture snapshots so active members see schedule changes without waiting for the next periodic sync.
+
+Firestore rules allow active tournament members to read fixtures. Only the tournament owner and active organizers can create, edit, regenerate, or remove unlinked fixtures. Once a fixture is linked to a match, its team pairing and match link are immutable and the fixture cannot be deleted. Shared organizer edits increment the parent tournament sync version so a stale owner device detects concurrent cloud changes rather than silently overwriting them.

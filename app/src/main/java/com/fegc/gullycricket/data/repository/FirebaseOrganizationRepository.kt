@@ -511,6 +511,7 @@ class FirebaseOrganizationRepository @Inject constructor(
                 staleIds.forEach { id -> batch.delete(collection.document(id)) }
                 batch.commit().await()
             }
+        bumpTournamentFixtureVersion(tournamentId)
     }
 
     override suspend fun updateTournamentFixture(fixture: PersistedTournamentFixture) {
@@ -520,6 +521,21 @@ class FirebaseOrganizationRepository @Inject constructor(
         firestore.collection(TOURNAMENTS).document(fixture.tournamentId)
             .collection(FIXTURES).document(fixture.id)
             .set(fixture.toCloudMap()).await()
+        bumpTournamentFixtureVersion(fixture.tournamentId)
+    }
+
+    private suspend fun bumpTournamentFixtureVersion(tournamentId: String) {
+        val reference = firestore.collection(TOURNAMENTS).document(tournamentId)
+        firestore.runTransaction { transaction ->
+            val snapshot = transaction.get(reference)
+            require(snapshot.exists()) { "Tournament no longer exists in the cloud" }
+            val nextVersion = (snapshot.getLong("syncVersion") ?: 0L) + 1L
+            transaction.update(reference, mapOf(
+                "syncVersion" to nextVersion,
+                "lastSyncOperationId" to UUID.randomUUID().toString(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
+        }.await()
     }
 
     private fun PersistedTournamentFixture.toCloudMap(): Map<String, Any?> = mapOf(
