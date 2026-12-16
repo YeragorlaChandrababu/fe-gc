@@ -289,7 +289,9 @@ service cloud.firestore {
               "userId", "role", "status", "createdAt", "updatedAt"
             ])
           );
-        allow delete: if isTeamManager(teamId);
+        allow delete: if isTeamOwner(teamId)
+          || (isTeamManager(teamId) && resource.data.role != "OWNER"
+            && resource.data.role != "MANAGER");
       }
     }
 
