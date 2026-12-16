@@ -632,10 +632,14 @@ class FirebaseOrganizationRepository @Inject constructor(
                 "updatedAt" to FieldValue.serverTimestamp()
             ))
         }
-        remotePlayers.keys.filterNot { it in localPlayerIds }.forEach { playerId ->
-            batch.delete(reference.collection(PLAYERS).document(playerId))
-        }
         batch.commit().await()
+        remotePlayers.keys.filterNot { it in localPlayerIds }.toList().chunked(MAX_PLAYERS_PER_TEAM).forEach { stalePlayerIds ->
+            val deleteBatch = firestore.batch()
+            stalePlayerIds.forEach { playerId ->
+                deleteBatch.delete(reference.collection(PLAYERS).document(playerId))
+            }
+            deleteBatch.commit().await()
+        }
     }
 
     private suspend fun syncTournamentSnapshot(accountId: String, tournamentId: String) {
