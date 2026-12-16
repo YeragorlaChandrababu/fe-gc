@@ -468,6 +468,8 @@ interface TournamentDao {
     suspend fun insertTournamentTeams(teams: List<TournamentTeamEntity>)
     @Query("SELECT * FROM tournament_fixtures ORDER BY tournamentId, round, matchNumber")
     fun observeFixtures(): Flow<List<TournamentFixtureEntity>>
+    @Query("SELECT tournamentId FROM tournament_fixtures WHERE id = :fixtureId LIMIT 1")
+    suspend fun getTournamentIdForFixture(fixtureId: String): String?
     @Query("SELECT * FROM tournament_fixtures WHERE tournamentId = :tournamentId")
     suspend fun getFixtures(tournamentId: String): List<TournamentFixtureEntity>
     @Query("DELETE FROM tournament_fixtures WHERE tournamentId = :tournamentId")
