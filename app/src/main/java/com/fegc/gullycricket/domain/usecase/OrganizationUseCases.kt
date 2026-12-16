@@ -144,11 +144,12 @@ class ApplyTeamToTournamentUseCase @Inject constructor(
 class ReviewTeamRegistrationUseCase @Inject constructor(
     private val repository: OrganizationRepository
 ) {
-    suspend operator fun invoke(tournamentId: String, teamId: String, approved: Boolean) {
-        require(tournamentId.isNotBlank() && teamId.isNotBlank()) {
-            "Select a tournament and team"
-        }
-        repository.reviewTeamRegistration(tournamentId, teamId, approved)
+    suspend operator fun invoke(tournamentId: String, teamId: String, approved: Boolean, rejectionReason: String = "") {
+        require(tournamentId.isNotBlank() && teamId.isNotBlank()) { "Select a tournament and team" }
+        val reason = rejectionReason.trim()
+        require(approved || reason.isNotBlank()) { "Provide a reason when rejecting a registration" }
+        require(reason.length <= 240) { "Rejection reason must be 240 characters or fewer" }
+        repository.reviewTeamRegistration(tournamentId, teamId, approved, reason)
     }
 }
 

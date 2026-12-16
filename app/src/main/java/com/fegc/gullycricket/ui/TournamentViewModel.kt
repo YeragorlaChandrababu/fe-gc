@@ -161,11 +161,11 @@ class TournamentViewModel @Inject constructor(
         _registrations.value = emptyList()
     }
 
-    fun reviewRegistration(tournamentId: String, teamId: String, approved: Boolean) {
+    fun reviewRegistration(tournamentId: String, teamId: String, approved: Boolean, rejectionReason: String = "") {
         viewModelScope.launch {
             clearError()
             try {
-                reviewRegistrationUseCase(tournamentId, teamId, approved)
+                reviewRegistrationUseCase(tournamentId, teamId, approved, rejectionReason)
             } catch (error: Exception) {
                 reportError("Could not review team registration", error)
             }

@@ -27,7 +27,8 @@ data class TournamentTeamRegistration(
     val teamId: String,
     val teamName: String,
     val submittedBy: String,
-    val status: TeamRegistrationStatus
+    val status: TeamRegistrationStatus,
+    val rejectionReason: String = ""
 )
 
 fun validateOrganizationName(value: String, maxLength: Int = 60): String {

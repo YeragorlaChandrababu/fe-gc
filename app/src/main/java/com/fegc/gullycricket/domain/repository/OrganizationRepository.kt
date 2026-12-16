@@ -48,6 +48,7 @@ interface OrganizationRepository {
     suspend fun reviewTeamRegistration(
         tournamentId: String,
         teamId: String,
-        approved: Boolean
+        approved: Boolean,
+        rejectionReason: String = ""
     )
 }

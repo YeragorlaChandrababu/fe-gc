@@ -180,8 +180,8 @@ fun TournamentsScreen(
             registrations = registrations,
             selectedFilter = registrationFilter,
             onFilterChange = { registrationFilter = it },
-            onReview = { teamId, approved ->
-                viewModel.reviewRegistration(table.tournament.id, teamId, approved)
+            onReview = { teamId, approved, reason ->
+                viewModel.reviewRegistration(table.tournament.id, teamId, approved, reason)
             },
             onDismiss = {
                 reviewingTournament = null
@@ -371,9 +371,10 @@ private fun RegistrationReviewDialog(
     registrations: List<TournamentTeamRegistration>,
     selectedFilter: String,
     onFilterChange: (String) -> Unit,
-    onReview: (String, Boolean) -> Unit,
+    onReview: (String, Boolean, String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var rejectionReasons by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Registrations · $tournamentName") },
@@ -416,14 +417,20 @@ private fun RegistrationReviewDialog(
                                     "Submitted by ${item.submittedBy}",
                                     style = MaterialTheme.typography.bodySmall
                                 )
+                                if (item.status == TeamRegistrationStatus.REJECTED && item.rejectionReason.isNotBlank()) {
+                                    Text("Rejection reason: " + item.rejectionReason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                }
                                 if (item.status == TeamRegistrationStatus.PENDING) {
+                                    OutlinedTextField(
+                                        value = rejectionReasons[item.teamId].orEmpty(),
+                                        onValueChange = { value -> rejectionReasons = rejectionReasons + (item.teamId to value.take(240)) },
+                                        label = { Text("Reason for rejection") },
+                                        supportingText = { Text("Required to reject · 240 characters max") },
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton(onClick = { onReview(item.teamId, true) }) {
-                                            Text("Approve")
-                                        }
-                                        TextButton(onClick = { onReview(item.teamId, false) }) {
-                                            Text("Reject")
-                                        }
+                                        TextButton(onClick = { onReview(item.teamId, true, "") }) { Text("Approve") }
+                                        TextButton(enabled = rejectionReasons[item.teamId].orEmpty().isNotBlank(), onClick = { onReview(item.teamId, false, rejectionReasons[item.teamId].orEmpty()) }) { Text("Reject") }
                                     }
                                 }
                             }

@@ -739,7 +739,8 @@ class FirebaseOrganizationRepository @Inject constructor(
     override suspend fun reviewTeamRegistration(
         tournamentId: String,
         teamId: String,
-        approved: Boolean
+        approved: Boolean,
+        rejectionReason: String
     ) {
         requireSignedInUser()
         require(tournamentId.isNotBlank() && teamId.isNotBlank()) {
@@ -749,6 +750,9 @@ class FirebaseOrganizationRepository @Inject constructor(
         val reference = tournamentReference.collection(REGISTRATIONS).document(teamId)
         val event = tournamentReference.collection(AUDIT_LOGS).document()
         val actorId = requireSignedInUser()
+        val normalizedReason = rejectionReason.trim()
+        require(approved || normalizedReason.isNotBlank()) { "Provide a reason when rejecting a registration" }
+        require(normalizedReason.length <= 240) { "Rejection reason is too long" }
         firestore.runTransaction { transaction ->
             val snapshot = transaction.get(reference)
             require(snapshot.exists()) { "Team registration was not found" }
@@ -762,6 +766,7 @@ class FirebaseOrganizationRepository @Inject constructor(
                 reference,
                 mapOf(
                     "status" to nextStatus,
+                    "rejectionReason" to if (approved) "" else normalizedReason,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
@@ -1161,7 +1166,8 @@ class FirebaseOrganizationRepository @Inject constructor(
             teamId = requireNotNull(getString("teamId")),
             teamName = requireNotNull(getString("teamName")),
             submittedBy = requireNotNull(getString("submittedBy")),
-            status = TeamRegistrationStatus.valueOf(requireNotNull(getString("status")))
+            status = TeamRegistrationStatus.valueOf(requireNotNull(getString("status"))),
+            rejectionReason = getString("rejectionReason").orEmpty()
         )
     } catch (_: Exception) {
         null

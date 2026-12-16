@@ -424,10 +424,14 @@ service cloud.firestore {
           && request.resource.data.submittedBy == resource.data.submittedBy
           && resource.data.status == "PENDING"
           && request.resource.data.status in ["APPROVED", "REJECTED"]
+          && (request.resource.data.status != "REJECTED"
+            || (request.resource.data.rejectionReason is string
+              && request.resource.data.rejectionReason.size() > 0
+              && request.resource.data.rejectionReason.size() <= 240))
           && request.resource.data.updatedAt == request.time
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.keys().hasOnly([
-            "teamId", "teamName", "submittedBy", "status", "createdAt", "updatedAt"
+            "teamId", "teamName", "submittedBy", "status", "rejectionReason", "createdAt", "updatedAt"
           ])
         ) || (
           request.auth != null
