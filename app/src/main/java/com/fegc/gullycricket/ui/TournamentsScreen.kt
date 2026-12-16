@@ -497,7 +497,7 @@ private fun FixtureScheduleDialog(
         confirmButton = {
             Button(
                 onClick = { onSave(fixture.copy(scheduledAtMillis = if (dateTime.isBlank()) null else parsedTime, venue = venue.trim(), overs = overs.toInt())) },
-                enabled = (dateTime.isBlank() || parsedTime != null) && (overs.toIntOrNull() in 1..50)
+                enabled = (dateTime.isBlank() || parsedTime != null) && (overs.toIntOrNull()?.let { it in 1..50 } == true)
             ) { Text("Save schedule") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
