@@ -151,8 +151,13 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["syncVersion", "lastSyncOperationId"])
+          || (request.resource.data.syncVersion is int
+            && request.resource.data.syncVersion == (("syncVersion" in resource.data) ? resource.data.syncVersion : 0) + 1
+            && request.resource.data.lastSyncOperationId is string
+            && request.resource.data.lastSyncOperationId.size() > 0))
         && request.resource.data.keys().hasOnly([
-          "id", "ownerId", "name", "location", "colorHex", "captainId", "viceCaptainId", "logoUrl", "createdAt", "updatedAt"
+          "id", "ownerId", "name", "location", "colorHex", "captainId", "viceCaptainId", "logoUrl", "createdAt", "updatedAt", "syncVersion", "lastSyncOperationId"
         ]);
       allow update: if isTeamManager(teamId)
         && request.resource.data.id == teamId
@@ -307,8 +312,13 @@ service cloud.firestore {
         && request.resource.data.isPublic is bool
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["syncVersion", "lastSyncOperationId"])
+          || (request.resource.data.syncVersion is int
+            && request.resource.data.syncVersion == (("syncVersion" in resource.data) ? resource.data.syncVersion : 0) + 1
+            && request.resource.data.lastSyncOperationId is string
+            && request.resource.data.lastSyncOperationId.size() > 0))
         && request.resource.data.keys().hasOnly([
-          "id", "ownerId", "name", "isPublic", "status", "logoUrl", "createdAt", "updatedAt"
+          "id", "ownerId", "name", "isPublic", "status", "logoUrl", "createdAt", "updatedAt", "syncVersion", "lastSyncOperationId"
         ]);
       allow update: if isTournamentManager(tournamentId)
         && request.resource.data.id == tournamentId

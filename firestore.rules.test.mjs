@@ -357,6 +357,7 @@ describe("team membership and scoped roles", () => {
     logoUrl: null,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
+    syncVersion: 0,
   });
 
   it("creates a team and its owner membership atomically", async () => {
@@ -371,6 +372,18 @@ describe("team membership and scoped roles", () => {
     }));
     await assertSucceeds(getDoc(teamRef));
     await assertSucceeds(getDoc(doc(db, "teams/team-1/members/owner-a")));
+  });
+
+  it("accepts only the next cloud sync version and rejects stale writers", async () => {
+    const db = userDb("owner-a");
+    const ref = doc(db, "teams/team-1");
+    await assertSucceeds(setDoc(ref, team("owner-a")));
+    await assertSucceeds(updateDoc(ref, {
+      syncVersion: 1, lastSyncOperationId: "operation-1", updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(ref, {
+      syncVersion: 3, lastSyncOperationId: "stale-operation", updatedAt: serverTimestamp(),
+    }));
   });
 
   it("allows a team owner to invite a player but not assign owner role", async () => {
@@ -416,7 +429,7 @@ describe("tournament membership and scoped roles", () => {
   const tournament = (ownerId) => ({
     id: "cup-1", ownerId, name: "City Cup", isPublic: false,
     status: "REGISTRATION", logoUrl: null,
-    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(), syncVersion: 0,
   });
 
   it("creates a tournament with its owner membership", async () => {
@@ -430,6 +443,18 @@ describe("tournament membership and scoped roles", () => {
       });
     }));
     await assertSucceeds(getDoc(ref));
+  });
+
+  it("accepts only the next tournament sync version", async () => {
+    const db = userDb("organizer-a");
+    const ref = doc(db, "tournaments/cup-1");
+    await assertSucceeds(setDoc(ref, tournament("organizer-a")));
+    await assertSucceeds(updateDoc(ref, {
+      syncVersion: 1, lastSyncOperationId: "operation-1", updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(ref, {
+      syncVersion: 4, lastSyncOperationId: "stale-operation", updatedAt: serverTimestamp(),
+    }));
   });
 
   it("allows only tournament managers to invite scoped roles", async () => {
