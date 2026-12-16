@@ -26,6 +26,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.DocumentReference
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -164,7 +165,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             "location" to team.location.trim(), "colorHex" to team.colorHex.uppercase(),
             "captainId" to team.captainId, "viceCaptainId" to team.viceCaptainId,
             "logoUrl" to null, "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
+            "updatedAt" to FieldValue.serverTimestamp(), "syncVersion" to 0L
         ))
         batch.set(teamReference.collection(MEMBERS).document(uid), mapOf(
             "userId" to uid, "role" to TeamMemberRole.OWNER.name,
@@ -298,7 +299,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             "id" to tournament.id, "ownerId" to uid, "name" to tournament.name.trim(),
             "isPublic" to true, "status" to "REGISTRATION", "logoUrl" to null,
             "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
+            "updatedAt" to FieldValue.serverTimestamp(), "syncVersion" to 0L
         ))
         batch.set(tournamentReference.collection(MEMBERS).document(uid), mapOf(
             "userId" to uid, "role" to TournamentMemberRole.OWNER.name,
@@ -511,6 +512,7 @@ class FirebaseOrganizationRepository @Inject constructor(
                     battingStyle = player.getString("battingStyle").orEmpty(),
                     bowlingStyle = player.getString("bowlingStyle").orEmpty(), role = role.name)
             }
+            val remoteVersion = document.getLong("syncVersion") ?: 0L
             val entity = TeamEntity(id = teamId, name = name, location = document.getString("location").orEmpty(),
                 colorHex = document.getString("colorHex") ?: "#2E7D32", captainId = document.getString("captainId"),
                 viceCaptainId = document.getString("viceCaptainId"),
@@ -526,9 +528,9 @@ class FirebaseOrganizationRepository @Inject constructor(
                 if (current == null) teamDao.insertTeam(entity) else teamDao.updateTeam(entity)
                 teamDao.deletePlayersForTeam(teamId)
                 if (players.isNotEmpty()) teamDao.insertPlayers(players)
-                syncDao.upsertLink(currentLink?.copy(lastSyncedAt = now) ?: OrganizationSyncLinkEntity(
+                syncDao.upsertLink(currentLink?.copy(lastSyncedAt = now, remoteVersion = remoteVersion, syncConflict = false, conflictRemoteVersion = null) ?: OrganizationSyncLinkEntity(
                     localId = teamId, organizationType = "TEAM", remoteId = teamId, ownerUid = accountId,
-                    lastSyncedRevision = 0, linkedAt = now, lastSyncedAt = now))
+                    lastSyncedRevision = 0, linkedAt = now, lastSyncedAt = now, remoteVersion = remoteVersion))
             }
         }
     }
@@ -557,6 +559,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             val localTeamIds = ids.filter { it in available }
             if (localTeamIds.size < 2) return@forEach
             val now = System.currentTimeMillis()
+            val remoteVersion = document.getLong("syncVersion") ?: 0L
             val entity = TournamentEntity(id = tournamentId, name = name,
                 createdAt = document.getTimestamp("createdAt")?.toDate()?.time ?: now)
             database.withTransaction {
@@ -569,9 +572,9 @@ class FirebaseOrganizationRepository @Inject constructor(
                 if (current == null) tournamentDao.insertTournament(entity) else tournamentDao.updateTournament(entity)
                 tournamentDao.deleteTournamentTeams(tournamentId)
                 tournamentDao.insertTournamentTeams(localTeamIds.map { TournamentTeamEntity(tournamentId, it) })
-                syncDao.upsertLink(currentLink?.copy(lastSyncedAt = now) ?: OrganizationSyncLinkEntity(
+                syncDao.upsertLink(currentLink?.copy(lastSyncedAt = now, remoteVersion = remoteVersion, syncConflict = false, conflictRemoteVersion = null) ?: OrganizationSyncLinkEntity(
                     localId = tournamentId, organizationType = "TOURNAMENT", remoteId = tournamentId,
-                    ownerUid = accountId, lastSyncedRevision = 0, linkedAt = now, lastSyncedAt = now))
+                    ownerUid = accountId, lastSyncedRevision = 0, linkedAt = now, lastSyncedAt = now, remoteVersion = remoteVersion))
             }
         }
     }
@@ -583,7 +586,8 @@ class FirebaseOrganizationRepository @Inject constructor(
                 localId = localId, organizationType = type, remoteId = localId,
                 ownerUid = ownerUid, lastSyncedRevision = 0, linkedAt = now,
                 lastSyncedAt = null
-            )
+            ),
+            operationToken = UUID.randomUUID().toString()
         )
         syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
@@ -594,33 +598,76 @@ class FirebaseOrganizationRepository @Inject constructor(
         restoreOwnedTournaments(accountId)
         val syncDao = database.organizationSyncDao()
         syncDao.getPending(accountId).forEach { change ->
-            when (change.organizationType) {
-                "TEAM" -> syncTeamSnapshot(accountId, change.localId)
-                "TOURNAMENT" -> syncTournamentSnapshot(accountId, change.localId)
+            val uploaded = when (change.organizationType) {
+                "TEAM" -> syncTeamSnapshot(accountId, change)
+                "TOURNAMENT" -> syncTournamentSnapshot(accountId, change)
                 else -> error("Unsupported organization type: " + change.organizationType)
             }
-            syncDao.acknowledge(change, System.currentTimeMillis())
+            if (uploaded) syncDao.acknowledge(change, System.currentTimeMillis())
         }
     }
 
-    private suspend fun syncTeamSnapshot(accountId: String, teamId: String) {
+    private data class VersionClaim(val version: Long, val conflictRemoteVersion: Long? = null)
+
+    private suspend fun claimRemoteVersion(
+        reference: DocumentReference,
+        accountId: String,
+        change: com.fegc.gullycricket.data.local.OrganizationSyncOutboxEntity,
+        link: OrganizationSyncLinkEntity,
+        fields: Map<String, Any?>
+    ): Long? {
+        val claim = firestore.runTransaction { transaction ->
+            val remote = transaction.get(reference)
+            require(remote.exists() && remote.getString("ownerId") == accountId) {
+                "Cloud organization is missing or belongs to another account"
+            }
+            val remoteVersion = remote.getLong("syncVersion") ?: 0L
+            if (remote.getString("lastSyncOperationId") == change.operationToken) {
+                VersionClaim(remoteVersion)
+            } else if (remoteVersion != link.remoteVersion) {
+                VersionClaim(remoteVersion, remoteVersion)
+            } else {
+                val nextVersion = remoteVersion + 1L
+                transaction.update(reference, fields + mapOf(
+                    "syncVersion" to nextVersion,
+                    "lastSyncOperationId" to change.operationToken,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+                VersionClaim(nextVersion)
+            }
+        }.await()
+        val syncDao = database.organizationSyncDao()
+        if (claim.conflictRemoteVersion != null) {
+            syncDao.markConflict(change.localId, change.organizationType, accountId, claim.conflictRemoteVersion)
+            return null
+        }
+        check(syncDao.updateRemoteVersion(change.localId, change.organizationType, accountId, claim.version) == 1) {
+            "Cloud organization link changed during synchronization"
+        }
+        return claim.version
+    }
+
+    private suspend fun syncTeamSnapshot(
+        accountId: String,
+        change: com.fegc.gullycricket.data.local.OrganizationSyncOutboxEntity
+    ): Boolean {
+        val teamId = change.localId
         val local = requireNotNull(database.teamDao().getTeamWithPlayers(teamId)) {
             "Linked local team no longer exists"
         }
-        val reference = firestore.collection(TEAMS).document(teamId)
-        val remote = reference.get().await()
-        require(remote.exists() && remote.getString("ownerId") == accountId) {
-            "Cloud team is missing or belongs to another account"
-        }
+        val syncDao = database.organizationSyncDao()
+        val link = requireNotNull(syncDao.getLink(teamId, "TEAM")) { "Cloud team link was not found" }
+        require(link.ownerUid == accountId) { "Cloud team belongs to another account" }
+        val reference = firestore.collection(TEAMS).document(link.remoteId)
+        val claimedVersion = claimRemoteVersion(reference, accountId, change, link, mapOf(
+            "name" to local.team.name, "location" to local.team.location,
+            "colorHex" to local.team.colorHex, "captainId" to local.team.captainId,
+            "viceCaptainId" to local.team.viceCaptainId
+        )) ?: return false
+
         val remotePlayers = reference.collection(PLAYERS).get().await().documents.associateBy { it.id }
         val localPlayerIds = local.players.map { it.id }.toSet()
         val batch = firestore.batch()
-        batch.update(reference, mapOf(
-            "name" to local.team.name, "location" to local.team.location,
-            "colorHex" to local.team.colorHex, "captainId" to local.team.captainId,
-            "viceCaptainId" to local.team.viceCaptainId,
-            "updatedAt" to FieldValue.serverTimestamp()
-        ))
         local.players.forEach { player ->
             val previous = remotePlayers[player.id]
             batch.set(reference.collection(PLAYERS).document(player.id), mapOf(
@@ -640,21 +687,27 @@ class FirebaseOrganizationRepository @Inject constructor(
             }
             deleteBatch.commit().await()
         }
+        check(syncDao.updateRemoteVersion(teamId, "TEAM", accountId, claimedVersion) == 1)
+        return true
     }
 
-    private suspend fun syncTournamentSnapshot(accountId: String, tournamentId: String) {
+    private suspend fun syncTournamentSnapshot(
+        accountId: String,
+        change: com.fegc.gullycricket.data.local.OrganizationSyncOutboxEntity
+    ): Boolean {
+        val tournamentId = change.localId
         val local = requireNotNull(database.tournamentDao().getTournamentWithTeams(tournamentId)) {
             "Linked local tournament no longer exists"
         }
-        val reference = firestore.collection(TOURNAMENTS).document(tournamentId)
-        val remote = reference.get().await()
-        require(remote.exists() && remote.getString("ownerId") == accountId) {
-            "Cloud tournament is missing or belongs to another account"
+        val syncDao = database.organizationSyncDao()
+        val link = requireNotNull(syncDao.getLink(tournamentId, "TOURNAMENT")) {
+            "Cloud tournament link was not found"
         }
-        reference.update(mapOf(
-            "name" to local.tournament.name,
-            "updatedAt" to FieldValue.serverTimestamp()
-        )).await()
+        require(link.ownerUid == accountId) { "Cloud tournament belongs to another account" }
+        val reference = firestore.collection(TOURNAMENTS).document(link.remoteId)
+        return claimRemoteVersion(reference, accountId, change, link, mapOf(
+            "name" to local.tournament.name
+        )) != null
     }
 
     private fun DocumentSnapshot.toPlayerProfile(): PlayerProfile? = try {
