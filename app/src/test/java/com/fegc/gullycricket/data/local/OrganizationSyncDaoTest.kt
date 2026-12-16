@@ -31,7 +31,8 @@ class OrganizationSyncDaoTest {
                     lastSyncedRevision = 0,
                     linkedAt = 100L,
                     lastSyncedAt = null
-                )
+                ),
+                operationToken = "initial-token"
             )
 
             val firstRevision = dao.getPending("account-a").single()
@@ -40,15 +41,20 @@ class OrganizationSyncDaoTest {
             assertTrue(dao.observeLinkedIds("account-b", "TEAM").first().isEmpty())
 
             assertFalse(
-                dao.markPendingIfLinked("local-team-1", "TEAM", "account-b", 200L)
+                dao.markPendingIfLinked("local-team-1", "TEAM", "account-b", 200L, "wrong-account-token")
             )
             assertTrue(
-                dao.markPendingIfLinked("local-team-1", "TEAM", "account-a", 300L)
+                dao.markPendingIfLinked("local-team-1", "TEAM", "account-a", 300L, "revision-two-token")
             )
             val secondRevision = dao.getPending("account-a").single()
             assertEquals(2L, secondRevision.revision)
 
             dao.acknowledge(firstRevision, 400L)
+            assertEquals(2L, dao.getPending("account-a").single().revision)
+
+            assertEquals(1, dao.markConflict("local-team-1", "TEAM", "account-a", 7L))
+            assertTrue(dao.getPending("account-a").isEmpty())
+            assertEquals(1, dao.updateRemoteVersion("local-team-1", "TEAM", "account-a", 7L))
             assertEquals(2L, dao.getPending("account-a").single().revision)
 
             dao.acknowledge(secondRevision, 500L)

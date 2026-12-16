@@ -7,6 +7,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlinx.coroutines.runBlocking
@@ -88,7 +89,7 @@ class CricketDatabaseMigrationTest {
             CricketDatabase::class.java,
             databaseName
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
 
@@ -118,9 +119,20 @@ class CricketDatabaseMigrationTest {
                 assertEquals(setOf("organization_sync_links", "organization_sync_outbox"), tables)
             }
 
+            migratedDatabase.openHelper.writableDatabase.query("PRAGMA table_info(organization_sync_links)").use { cursor ->
+                val columns = mutableSetOf<String>()
+                while (cursor.moveToNext()) columns += cursor.getString(1)
+                assertTrue(columns.containsAll(setOf("remoteVersion", "syncConflict", "conflictRemoteVersion")))
+            }
+            migratedDatabase.openHelper.writableDatabase.query("PRAGMA table_info(organization_sync_outbox)").use { cursor ->
+                val columns = mutableSetOf<String>()
+                while (cursor.moveToNext()) columns += cursor.getString(1)
+                assertTrue(columns.contains("operationToken"))
+            }
+
             migratedDatabase.openHelper.writableDatabase.query("PRAGMA user_version").use {
                 assertEquals(true, it.moveToFirst())
-                assertEquals(4, it.getInt(0))
+                assertEquals(5, it.getInt(0))
             }
         } finally {
             migratedDatabase.close()

@@ -463,7 +463,7 @@ interface TournamentDao {
         OrganizationSyncLinkEntity::class,
         OrganizationSyncOutboxEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class CricketDatabase : RoomDatabase() {
