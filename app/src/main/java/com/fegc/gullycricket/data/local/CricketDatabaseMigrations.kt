@@ -53,3 +53,14 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         database.execSQL("CREATE INDEX IF NOT EXISTS `index_organization_sync_outbox_ownerUid_organizationType` ON `organization_sync_outbox` (`ownerUid`, `organizationType`)")
     }
 }
+
+
+/** Persists cloud versions, conflict state and stable outbox operation tokens. */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE organization_sync_links ADD COLUMN remoteVersion INTEGER NOT NULL DEFAULT 0")
+        database.execSQL("ALTER TABLE organization_sync_links ADD COLUMN syncConflict INTEGER NOT NULL DEFAULT 0")
+        database.execSQL("ALTER TABLE organization_sync_links ADD COLUMN conflictRemoteVersion INTEGER")
+        database.execSQL("ALTER TABLE organization_sync_outbox ADD COLUMN operationToken TEXT NOT NULL DEFAULT ''")
+    }
+}
