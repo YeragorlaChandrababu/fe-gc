@@ -50,7 +50,9 @@ fun MatchSetupScreen(
     onCreated: (String) -> Unit,
     initialTournamentId: String? = null,
     initialHomeTeamId: String? = null,
-    initialAwayTeamId: String? = null
+    initialAwayTeamId: String? = null,
+    initialOvers: Int = 5,
+    initialVenue: String = ""
 ) {
     var homeTeam by remember(initialHomeTeamId) { mutableStateOf("") }
     var awayTeam by remember(initialAwayTeamId) { mutableStateOf("") }
