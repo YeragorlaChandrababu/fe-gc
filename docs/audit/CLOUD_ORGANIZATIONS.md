@@ -42,3 +42,8 @@ The Teams screen can publish a local Room team and its roster to Firestore using
 The Tournaments screen can publish a local tournament after its teams have been published to the same account. The tournament, owner membership, and pending registrations are created together. To stay within Firestore's batched-write security-rule document-access limits, this client-side atomic publish currently supports up to eight teams. Larger tournament creation should move to a trusted backend workflow rather than relaxing client-side rules.
 
 Team and tournament member invitations are available from their respective management screens. Invitees need the organization ID and can accept only their own invitation; roles cannot be changed by the invitee.
+
+
+## Invitation inbox
+
+Team and tournament invitations are mirrored into the recipient's user-scoped invitation inbox in the same Firestore transaction as the membership invitation. Users can list only their own pending invitations. Accepting an invitation updates both the membership and inbox entry; the invitee cannot alter the assigned role or organization. Both management screens expose the live inbox.

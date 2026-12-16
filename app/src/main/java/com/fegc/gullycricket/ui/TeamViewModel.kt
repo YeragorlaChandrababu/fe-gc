@@ -6,6 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.fegc.gullycricket.domain.model.NewPlayer
 import com.fegc.gullycricket.domain.model.NewTeam
 import com.fegc.gullycricket.domain.model.TeamProfile
+import com.fegc.gullycricket.domain.model.OrganizationInvitation
+import com.fegc.gullycricket.domain.usecase.ObserveMyInvitationsUseCase
+import com.fegc.gullycricket.domain.usecase.AcceptOrganizationInvitationUseCase
 import com.fegc.gullycricket.domain.repository.TeamRepository
 import com.fegc.gullycricket.domain.usecase.AddPlayerUseCase
 import com.fegc.gullycricket.domain.usecase.CreateTeamUseCase
@@ -29,7 +32,9 @@ class TeamViewModel @Inject constructor(
     private val addPlayer: AddPlayerUseCase,
     private val publishLocalTeam: PublishLocalTeamUseCase,
     private val inviteTeamMember: InviteTeamMemberUseCase,
-    private val acceptTeamInvitation: AcceptTeamInvitationUseCase
+    private val acceptTeamInvitation: AcceptTeamInvitationUseCase,
+    observeMyInvitations: ObserveMyInvitationsUseCase,
+    private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase
 ) : ViewModel() {
     private val _teams = MutableStateFlow<List<TeamProfile>>(emptyList())
     val teams: StateFlow<List<TeamProfile>> = _teams
@@ -40,10 +45,14 @@ class TeamViewModel @Inject constructor(
     private val _publishingTeamIds = MutableStateFlow<Set<String>>(emptySet())
     val publishingTeamIds: StateFlow<Set<String>> = _publishingTeamIds
 
+    private val _invitations = MutableStateFlow<List<OrganizationInvitation>>(emptyList())
+    val invitations: StateFlow<List<OrganizationInvitation>> = _invitations
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
     init {
+        observeMyInvitations().onEach { _invitations.value = it }.catch { error -> reportError("Could not load invitations", error) }.launchIn(viewModelScope)
         repository.observeTeams()
             .onEach { _teams.value = it }
             .catch { error -> reportError("Could not load teams", error) }
@@ -86,6 +95,10 @@ class TeamViewModel @Inject constructor(
                 _publishingTeamIds.value = _publishingTeamIds.value - team.id
             }
         }
+    }
+
+    fun acceptInboxInvitation(invitation: OrganizationInvitation) {
+        viewModelScope.launch { clearError(); try { acceptOrganizationInvitation(invitation) } catch (error: Exception) { reportError("Could not accept invitation", error) } }
     }
 
     fun acceptInvitation(teamId: String) {

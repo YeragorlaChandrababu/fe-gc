@@ -1,6 +1,7 @@
 package com.fegc.gullycricket.domain.usecase
 
 import com.fegc.gullycricket.domain.model.NewPlayer
+import com.fegc.gullycricket.domain.model.OrganizationInvitation
 import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
@@ -165,5 +166,17 @@ class PublishLocalTournamentUseCase @Inject constructor(
     suspend operator fun invoke(tournament: TournamentProfile) {
         require(tournament.id.isNotBlank()) { "Tournament ID is required" }
         repository.publishLocalTournament(tournament)
+    }
+}
+
+
+class ObserveMyInvitationsUseCase @Inject constructor(private val repository: OrganizationRepository) {
+    operator fun invoke(): Flow<List<OrganizationInvitation>> = repository.observeMyInvitations()
+}
+
+class AcceptOrganizationInvitationUseCase @Inject constructor(private val repository: OrganizationRepository) {
+    suspend operator fun invoke(invitation: OrganizationInvitation) {
+        require(invitation.organizationId.isNotBlank()) { "Invitation is missing its organization ID" }
+        repository.acceptOrganizationInvitation(invitation)
     }
 }

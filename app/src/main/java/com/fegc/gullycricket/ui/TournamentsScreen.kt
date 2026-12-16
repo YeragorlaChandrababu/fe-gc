@@ -58,6 +58,7 @@ fun TournamentsScreen(
     val tables by viewModel.tables.collectAsStateWithLifecycle()
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val invitations by viewModel.invitations.collectAsStateWithLifecycle()
     val publishedTournamentIds by viewModel.publishedTournamentIds.collectAsStateWithLifecycle()
     val publishingTournamentIds by viewModel.publishingTournamentIds.collectAsStateWithLifecycle()
     val registrations by viewModel.registrations.collectAsStateWithLifecycle()
@@ -75,6 +76,7 @@ fun TournamentsScreen(
     var showCreate by remember { mutableStateOf(false) }
     var invitingTournament by remember { mutableStateOf<TournamentTable?>(null) }
     var acceptingTournamentInvite by remember { mutableStateOf(false) }
+    var showInvitations by remember { mutableStateOf(false) }
     var reviewingTournament by remember { mutableStateOf<TournamentTable?>(null) }
 
     Scaffold(
@@ -95,6 +97,7 @@ fun TournamentsScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            OutlinedButton(onClick = { showInvitations = true }, modifier = Modifier.fillMaxWidth()) { Text("My invitations (${invitations.size})") }
             OutlinedButton(
                 onClick = { acceptingTournamentInvite = true },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
@@ -155,6 +158,7 @@ fun TournamentsScreen(
             }
         )
     }
+    if (showInvitations) OrganizationInvitationsDialog(invitations, viewModel::acceptInboxInvitation) { showInvitations = false }
     if (acceptingTournamentInvite) {
         AcceptInvitationDialog(
             title = "Accept tournament invitation",

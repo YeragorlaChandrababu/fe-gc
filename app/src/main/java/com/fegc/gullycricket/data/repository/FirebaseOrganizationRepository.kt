@@ -7,6 +7,7 @@ import com.fegc.gullycricket.domain.model.PlayerRole
 import com.fegc.gullycricket.domain.model.TeamRegistrationStatus
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.model.OrganizationMembership
+import com.fegc.gullycricket.domain.model.OrganizationInvitation
 import com.fegc.gullycricket.domain.model.OrganizationType
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import com.fegc.gullycricket.domain.model.TeamProfile
@@ -28,6 +29,33 @@ class FirebaseOrganizationRepository @Inject constructor(
     private val auth: FirebaseAuth,
     private val firestore: FirebaseFirestore
 ) : OrganizationRepository {
+
+    override fun observeMyInvitations(): Flow<List<OrganizationInvitation>> = callbackFlow {
+        val uid = requireSignedInUser()
+        val registration = firestore.collection("userInvitations").document(uid).collection("items")
+            .whereEqualTo("status", MembershipStatus.INVITED.name)
+            .addSnapshotListener { snapshot, error ->
+                when {
+                    error != null -> close(error)
+                    snapshot == null -> close(IllegalStateException("Empty invitation snapshot"))
+                    else -> trySend(snapshot.documents.mapNotNull { document ->
+                        try { OrganizationInvitation(
+                            id = requireNotNull(document.getString("id")),
+                            organizationId = requireNotNull(document.getString("organizationId")),
+                            organizationType = OrganizationType.valueOf(requireNotNull(document.getString("organizationType"))),
+                            organizationName = requireNotNull(document.getString("organizationName")),
+                            role = requireNotNull(document.getString("role"))
+                        ) } catch (_: Exception) { null }
+                    })
+                }
+            }
+        awaitClose { registration.remove() }
+    }
+
+    override suspend fun acceptOrganizationInvitation(invitation: OrganizationInvitation) {
+        val collection = if (invitation.organizationType == OrganizationType.TEAM) TEAMS else TOURNAMENTS
+        acceptInvitation(collection, invitation.organizationId)
+    }
 
     override fun observeMyTeamMembership(teamId: String): Flow<OrganizationMembership?> =
         observeMembership("teams", teamId, OrganizationType.TEAM)
@@ -390,66 +418,46 @@ class FirebaseOrganizationRepository @Inject constructor(
         awaitClose { registration.remove() }
     }
 
-    private suspend fun writeInvitation(
-        collection: String,
-        organizationId: String,
-        userId: String,
-        role: String
-    ) {
-        requireSignedInUser()
+    private suspend fun writeInvitation(collection: String, organizationId: String, userId: String, role: String) {
+        val inviter = requireSignedInUser()
         require(organizationId.isNotBlank()) { "Organization ID is required" }
         require(userId.isNotBlank()) { "Member user ID is required" }
-        require(userId != auth.currentUser?.uid) { "You cannot invite yourself" }
-        val reference = firestore.collection(collection)
-            .document(organizationId)
-            .collection(MEMBERS)
-            .document(userId)
-        firestore.runTransaction { transaction ->
-            val existing = transaction.get(reference)
-            require(
-                !existing.exists() ||
-                    existing.getString("status") != MembershipStatus.ACTIVE.name
-            ) {
-                "This user is already an active member"
-            }
-            val invitation = mapOf(
-                "userId" to userId,
-                "role" to role,
-                "status" to MembershipStatus.INVITED.name,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (existing.exists()) {
-                transaction.update(reference, invitation)
-            } else {
-                transaction.set(
-                    reference,
-                    invitation + ("createdAt" to FieldValue.serverTimestamp())
-                )
-            }
+        require(userId != inviter) { "You cannot invite yourself" }
+        val type = if (collection == TEAMS) OrganizationType.TEAM else OrganizationType.TOURNAMENT
+        val parent = firestore.collection(collection).document(organizationId)
+        val member = parent.collection(MEMBERS).document(userId)
+        val inbox = firestore.collection("userInvitations").document(userId).collection("items").document(type.name + "_" + organizationId)
+        firestore.runTransaction { tx ->
+            val org = tx.get(parent)
+            val existing = tx.get(member)
+            val existingInbox = tx.get(inbox)
+            require(org.exists()) { "Organization was not found" }
+            require(!existing.exists() || existing.getString("status") != MembershipStatus.ACTIVE.name) { "This user is already an active member" }
+            val now = FieldValue.serverTimestamp()
+            val membership = mapOf("userId" to userId, "role" to role, "status" to MembershipStatus.INVITED.name, "updatedAt" to now)
+            if (existing.exists()) tx.update(member, membership) else tx.set(member, membership + ("createdAt" to now))
+            val item = mapOf("id" to type.name + "_" + organizationId, "organizationId" to organizationId,
+                "organizationType" to type.name, "organizationName" to requireNotNull(org.getString("name")),
+                "role" to role, "status" to MembershipStatus.INVITED.name, "updatedAt" to now)
+            tx.set(inbox, item + ("createdAt" to if (existingInbox.exists()) existingInbox.get("createdAt") else now))
         }.await()
     }
 
     private suspend fun acceptInvitation(collection: String, organizationId: String) {
         val uid = requireSignedInUser()
         require(organizationId.isNotBlank()) { "Organization ID is required" }
-        val reference = firestore.collection(collection)
-            .document(organizationId)
-            .collection(MEMBERS)
-            .document(uid)
-        firestore.runTransaction { transaction ->
-            val snapshot = transaction.get(reference)
-            require(snapshot.exists()) { "Invitation was not found" }
-            require(snapshot.getString("userId") == uid) { "Invitation belongs to another user" }
-            require(snapshot.getString("status") == MembershipStatus.INVITED.name) {
-                "Invitation is no longer pending"
-            }
-            transaction.update(
-                reference,
-                mapOf(
-                    "status" to MembershipStatus.ACTIVE.name,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
+        val type = if (collection == TEAMS) OrganizationType.TEAM else OrganizationType.TOURNAMENT
+        val member = firestore.collection(collection).document(organizationId).collection(MEMBERS).document(uid)
+        val inbox = firestore.collection("userInvitations").document(uid).collection("items").document(type.name + "_" + organizationId)
+        firestore.runTransaction { tx ->
+            val membership = tx.get(member)
+            val item = tx.get(inbox)
+            require(membership.exists()) { "Invitation was not found" }
+            require(membership.getString("userId") == uid) { "Invitation belongs to another user" }
+            require(membership.getString("status") == MembershipStatus.INVITED.name) { "Invitation is no longer pending" }
+            val update = mapOf("status" to MembershipStatus.ACTIVE.name, "updatedAt" to FieldValue.serverTimestamp())
+            tx.update(member, update)
+            if (item.exists()) tx.update(inbox, update)
         }.await()
     }
 

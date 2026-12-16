@@ -34,3 +34,6 @@ fun validateMemberUserId(value: String): String {
     require(normalized.length <= 128) { "User ID is too long" }
     return normalized
 }
+
+
+data class OrganizationInvitation(val id: String, val organizationId: String, val organizationType: OrganizationType, val organizationName: String, val role: String)

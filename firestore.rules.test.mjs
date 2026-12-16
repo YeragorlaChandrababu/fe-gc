@@ -670,3 +670,30 @@ describe("atomic local tournament publishing", () => {
     await assertSucceeds(batch.commit());
   });
 });
+
+
+describe("user invitation inbox", () => {
+  it("allows a team manager to atomically create a private invitation inbox item", async () => {
+    const db = userDb("manager-a");
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "teams/team-inbox"), { id: "team-inbox", ownerId: "manager-a", name: "Inbox XI", location: "", colorHex: "#2E7D32", createdAt: new Date(), updatedAt: new Date() });
+    });
+    const batch = writeBatch(db);
+    batch.set(doc(db, "teams/team-inbox/members/player-a"), { userId: "player-a", role: "PLAYER", status: "INVITED", createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    batch.set(doc(db, "userInvitations/player-a/items/TEAM_team-inbox"), { id: "TEAM_team-inbox", organizationId: "team-inbox", organizationType: "TEAM", organizationName: "Inbox XI", role: "PLAYER", status: "INVITED", createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(getDoc(doc(userDb("player-a"), "userInvitations/player-a/items/TEAM_team-inbox")));
+    await assertFails(getDoc(doc(userDb("other-user"), "userInvitations/player-a/items/TEAM_team-inbox")));
+  });
+  it("lets the invitee activate an inbox item without changing its role", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "userInvitations/player-a/items/TEAM_team-inbox"), { id: "TEAM_team-inbox", organizationId: "team-inbox", organizationType: "TEAM", organizationName: "Inbox XI", role: "PLAYER", status: "INVITED", createdAt: new Date(), updatedAt: new Date() });
+    });
+    await assertSucceeds(updateDoc(doc(userDb("player-a"), "userInvitations/player-a/items/TEAM_team-inbox"), { status: "ACTIVE", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(userDb("player-a"), "userInvitations/player-a/items/TEAM_team-inbox"), { status: "ACTIVE", role: "MANAGER", updatedAt: serverTimestamp() }));
+  });
+  it("rejects inbox writes from unrelated users", async () => {
+    await assertFails(setDoc(doc(userDb("attacker"), "userInvitations/victim/items/TEAM_x"), { id: "TEAM_x", organizationId: "x", organizationType: "TEAM", organizationName: "Fake", role: "MANAGER", status: "INVITED", createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+  });
+});

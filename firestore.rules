@@ -448,3 +448,48 @@ service cloud.firestore {
     }
   }
 }
+
+
+    match /userInvitations/{userId}/items/{invitationId} {
+      function canManageInvitation() {
+        return request.resource.data.organizationType == "TEAM"
+          ? isTeamManager(request.resource.data.organizationId)
+          : request.resource.data.organizationType == "TOURNAMENT"
+            && isTournamentManager(request.resource.data.organizationId);
+      }
+      allow get, list: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && canManageInvitation()
+        && request.resource.data.id == invitationId
+        && request.resource.data.organizationId is string
+        && request.resource.data.organizationId.size() > 0
+        && request.resource.data.organizationType in ["TEAM", "TOURNAMENT"]
+        && request.resource.data.organizationName is string
+        && request.resource.data.organizationName.size() > 0
+        && request.resource.data.role is string
+        && request.resource.data.status == "INVITED"
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly(["id", "organizationId", "organizationType", "organizationName", "role", "status", "createdAt", "updatedAt"]);
+      allow update: if (request.auth != null && canManageInvitation()
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.organizationId == resource.data.organizationId
+        && request.resource.data.organizationType == resource.data.organizationType
+        && request.resource.data.organizationName == resource.data.organizationName
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.status == "INVITED"
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly(["id", "organizationId", "organizationType", "organizationName", "role", "status", "createdAt", "updatedAt"]))
+        || (request.auth != null && request.auth.uid == userId
+        && resource.data.status == "INVITED"
+        && request.resource.data.status == "ACTIVE"
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.organizationId == resource.data.organizationId
+        && request.resource.data.organizationType == resource.data.organizationType
+        && request.resource.data.organizationName == resource.data.organizationName
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.keys().hasOnly(["id", "organizationId", "organizationType", "organizationName", "role", "status", "createdAt", "updatedAt"]));
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }

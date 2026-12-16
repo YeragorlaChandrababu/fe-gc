@@ -4,6 +4,9 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fegc.gullycricket.domain.model.TournamentProfile
+import com.fegc.gullycricket.domain.model.OrganizationInvitation
+import com.fegc.gullycricket.domain.usecase.ObserveMyInvitationsUseCase
+import com.fegc.gullycricket.domain.usecase.AcceptOrganizationInvitationUseCase
 import com.fegc.gullycricket.domain.model.TournamentTable
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.usecase.ObserveTournamentRegistrationsUseCase
@@ -39,7 +42,9 @@ class TournamentViewModel @Inject constructor(
     private val inviteTournamentMember: InviteTournamentMemberUseCase,
     private val acceptTournamentInvitation: AcceptTournamentInvitationUseCase,
     private val observeRegistrations: ObserveTournamentRegistrationsUseCase,
-    private val reviewRegistrationUseCase: ReviewTeamRegistrationUseCase
+    private val reviewRegistrationUseCase: ReviewTeamRegistrationUseCase,
+    observeMyInvitations: ObserveMyInvitationsUseCase,
+    private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase
 ) : ViewModel() {
     private val _tables = MutableStateFlow<List<TournamentTable>>(emptyList())
     val tables: StateFlow<List<TournamentTable>> = _tables
@@ -54,10 +59,14 @@ class TournamentViewModel @Inject constructor(
     private val _registrations = MutableStateFlow<List<TournamentTeamRegistration>>(emptyList())
     val registrations: StateFlow<List<TournamentTeamRegistration>> = _registrations
 
+    private val _invitations = MutableStateFlow<List<OrganizationInvitation>>(emptyList())
+    val invitations: StateFlow<List<OrganizationInvitation>> = _invitations
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
     init {
+        observeMyInvitations().onEach { _invitations.value = it }.catch { error -> reportError("Could not load invitations", error) }.launchIn(viewModelScope)
         _selectedRegistrationTournamentId
             .flatMapLatest { tournamentId ->
                 if (tournamentId.isNullOrBlank()) flowOf(emptyList())
@@ -128,6 +137,10 @@ class TournamentViewModel @Inject constructor(
                 reportError("Could not review team registration", error)
             }
         }
+    }
+
+    fun acceptInboxInvitation(invitation: OrganizationInvitation) {
+        viewModelScope.launch { clearError(); try { acceptOrganizationInvitation(invitation) } catch (error: Exception) { reportError("Could not accept invitation", error) } }
     }
 
     fun acceptInvitation(tournamentId: String) {

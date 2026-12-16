@@ -54,6 +54,7 @@ import com.fegc.gullycricket.domain.model.TeamMemberRole
 fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     val teams by viewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val invitations by viewModel.invitations.collectAsStateWithLifecycle()
     val publishedTeamIds by viewModel.publishedTeamIds.collectAsStateWithLifecycle()
     val publishingTeamIds by viewModel.publishingTeamIds.collectAsStateWithLifecycle()
     val snackbarHostState = rememberAppSnackbarHostState()
@@ -62,6 +63,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     var addingPlayerTo by remember { mutableStateOf<TeamProfile?>(null) }
     var invitingTeam by remember { mutableStateOf<TeamProfile?>(null) }
     var acceptingTeamInvite by remember { mutableStateOf(false) }
+    var showInvitations by remember { mutableStateOf(false) }
     var playerToRemove by remember { mutableStateOf<PlayerProfile?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     val visibleTeams = teams.filter { team ->
@@ -92,6 +94,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
+            OutlinedButton(onClick = { showInvitations = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("My invitations (${invitations.size})") }
             OutlinedButton(
                 onClick = { acceptingTeamInvite = true },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
@@ -134,6 +137,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
         }
     }
 
+    if (showInvitations) OrganizationInvitationsDialog(invitations, viewModel::acceptInboxInvitation) { showInvitations = false }
     if (acceptingTeamInvite) {
         AcceptInvitationDialog(
             title = "Accept team invitation",
