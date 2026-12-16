@@ -218,7 +218,9 @@ class FirebaseOrganizationRepository @Inject constructor(
     ) {
         requireSignedInUser()
         val collection = if (type == OrganizationType.TEAM) TEAMS else TOURNAMENTS
-        val member = firestore.collection(collection).document(organizationId).collection(MEMBERS).document(userId)
+        val organizationReference = firestore.collection(collection).document(organizationId)
+        val organizationName = organizationReference.get().await().getString("name").orEmpty()
+        val member = organizationReference.collection(MEMBERS).document(userId)
         val inbox = firestore.collection("userInvitations").document(userId).collection("items")
             .document(type.name + "_" + organizationId)
         firestore.runTransaction { transaction ->
@@ -238,7 +240,7 @@ class FirebaseOrganizationRepository @Inject constructor(
                 "id" to type.name + "_" + organizationId,
                 "organizationId" to organizationId,
                 "organizationType" to type.name,
-                "organizationName" to (firestore.collection(collection).document(organizationId).get().await().getString("name") ?: ""),
+                "organizationName" to organizationName,
                 "role" to (membership.getString("role") ?: "PLAYER"),
                 "status" to MembershipStatus.ACTIVE.name,
                 "createdAt" to FieldValue.serverTimestamp(),
