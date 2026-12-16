@@ -16,7 +16,8 @@ import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
 @Composable
 fun OrganizationSyncConflictBanner(
     conflicts: List<OrganizationSyncConflict>,
-    onKeepLocal: (OrganizationSyncConflict) -> Unit
+    onKeepLocal: (OrganizationSyncConflict) -> Unit,
+    onUseCloud: (OrganizationSyncConflict) -> Unit
 ) {
     if (conflicts.isEmpty()) return
     Card(
@@ -40,8 +41,13 @@ fun OrganizationSyncConflictBanner(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onErrorContainer
                 )
-                Button(onClick = { onKeepLocal(conflict) }) {
-                    Text("Keep local and sync")
+                androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onKeepLocal(conflict) }) {
+                        Text("Keep local")
+                    }
+                    androidx.compose.material3.OutlinedButton(onClick = { onUseCloud(conflict) }) {
+                        Text("Use cloud version")
+                    }
                 }
             }
         }

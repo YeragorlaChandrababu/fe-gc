@@ -95,7 +95,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
-            OrganizationSyncConflictBanner(syncConflicts, viewModel::resolveConflictKeepLocal)
+            OrganizationSyncConflictBanner(syncConflicts, viewModel::resolveConflictKeepLocal, viewModel::resolveConflictUseCloud)
             OutlinedButton(onClick = { showInvitations = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("My invitations (${invitations.size})") }
             OutlinedButton(
                 onClick = { acceptingTeamInvite = true },

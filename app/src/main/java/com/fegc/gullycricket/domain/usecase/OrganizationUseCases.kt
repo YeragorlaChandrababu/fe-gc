@@ -206,3 +206,14 @@ class ResolveOrganizationConflictKeepLocalUseCase @Inject constructor(
         repository.resolveOrganizationConflictKeepLocal(conflict)
     }
 }
+
+
+class ResolveOrganizationConflictUseCloudUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    suspend operator fun invoke(conflict: OrganizationSyncConflict) {
+        require(conflict.organizationId.isNotBlank()) { "Organization ID is missing" }
+        require(conflict.remoteVersion >= 0L) { "Remote version is invalid" }
+        repository.resolveOrganizationConflictUseCloud(conflict)
+    }
+}

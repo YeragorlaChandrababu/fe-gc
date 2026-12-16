@@ -14,6 +14,7 @@ import com.fegc.gullycricket.domain.usecase.AcceptOrganizationInvitationUseCase
 import com.fegc.gullycricket.domain.usecase.ObserveLinkedTeamIdsUseCase
 import com.fegc.gullycricket.domain.usecase.ObserveOrganizationSyncConflictsUseCase
 import com.fegc.gullycricket.domain.usecase.ResolveOrganizationConflictKeepLocalUseCase
+import com.fegc.gullycricket.domain.usecase.ResolveOrganizationConflictUseCloudUseCase
 import com.fegc.gullycricket.domain.repository.TeamRepository
 import com.fegc.gullycricket.domain.usecase.AddPlayerUseCase
 import com.fegc.gullycricket.domain.usecase.CreateTeamUseCase
@@ -42,7 +43,8 @@ class TeamViewModel @Inject constructor(
     private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase,
     observeLinkedTeamIds: ObserveLinkedTeamIdsUseCase,
     observeOrganizationSyncConflicts: ObserveOrganizationSyncConflictsUseCase,
-    private val resolveConflictKeepLocal: ResolveOrganizationConflictKeepLocalUseCase
+    private val resolveConflictKeepLocal: ResolveOrganizationConflictKeepLocalUseCase,
+    private val resolveConflictUseCloud: ResolveOrganizationConflictUseCloudUseCase
 ) : ViewModel() {
     private val _teams = MutableStateFlow<List<TeamProfile>>(emptyList())
     val teams: StateFlow<List<TeamProfile>> = _teams
@@ -170,6 +172,17 @@ class TeamViewModel @Inject constructor(
                 resolveConflictKeepLocal.invoke(conflict)
             } catch (error: Exception) {
                 reportError("Could not resume organization synchronization", error)
+            }
+        }
+    }
+
+    fun resolveConflictUseCloud(conflict: OrganizationSyncConflict) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                resolveConflictUseCloud.invoke(conflict)
+            } catch (error: Exception) {
+                reportError("Could not restore the cloud organization", error)
             }
         }
     }

@@ -25,6 +25,7 @@ interface OrganizationRepository {
     fun observeLinkedOrganizationIds(organizationType: String): Flow<Set<String>>
     fun observeOrganizationSyncConflicts(): Flow<List<OrganizationSyncConflict>>
     suspend fun resolveOrganizationConflictKeepLocal(conflict: OrganizationSyncConflict)
+    suspend fun resolveOrganizationConflictUseCloud(conflict: OrganizationSyncConflict)
     suspend fun publishLocalTournament(tournament: TournamentProfile)
     suspend fun inviteTeamMember(teamId: String, userId: String, role: TeamMemberRole)
     suspend fun acceptTeamInvitation(teamId: String)

@@ -350,6 +350,17 @@ interface OrganizationSyncDao {
     @Query("SELECT pending.* FROM organization_sync_outbox AS pending LEFT JOIN organization_sync_links AS links ON links.localId = pending.localId AND links.organizationType = pending.organizationType AND links.ownerUid = pending.ownerUid WHERE pending.ownerUid = :ownerUid AND COALESCE(links.syncConflict, 0) = 0 ORDER BY pending.updatedAt, pending.id") suspend fun getPending(ownerUid: String): List<OrganizationSyncOutboxEntity>
     @Query("UPDATE organization_sync_links SET syncConflict = 1, conflictRemoteVersion = :remoteVersion WHERE localId = :localId AND organizationType = :type AND ownerUid = :ownerUid") suspend fun markConflict(localId: String, type: String, ownerUid: String, remoteVersion: Long): Int
     @Query("UPDATE organization_sync_links SET remoteVersion = :remoteVersion, syncConflict = 0, conflictRemoteVersion = NULL WHERE localId = :localId AND organizationType = :type AND ownerUid = :ownerUid") suspend fun updateRemoteVersion(localId: String, type: String, ownerUid: String, remoteVersion: Long): Int
+    @Query("DELETE FROM organization_sync_outbox WHERE id = :id AND ownerUid = :ownerUid")
+    suspend fun deletePendingForOrganization(id: String, ownerUid: String): Int
+
+    @androidx.room.Transaction
+    suspend fun discardConflictAndPending(localId: String, type: String, ownerUid: String, remoteVersion: Long): Boolean {
+        val link = getLink(localId, type) ?: return false
+        if (link.ownerUid != ownerUid || !link.syncConflict || link.conflictRemoteVersion != remoteVersion) return false
+        deletePendingForOrganization(type + ":" + localId, ownerUid)
+        return updateRemoteVersion(localId, type, ownerUid, remoteVersion) == 1
+    }
+
     @Query("DELETE FROM organization_sync_outbox WHERE id = :id AND revision = :revision AND ownerUid = :ownerUid") suspend fun deleteAcknowledged(id: String, revision: Long, ownerUid: String): Int
     @Query("UPDATE organization_sync_links SET lastSyncedRevision = :revision, lastSyncedAt = :syncedAt WHERE localId = :localId AND organizationType = :type AND ownerUid = :ownerUid") suspend fun updateLastSynced(localId: String, type: String, ownerUid: String, revision: Long, syncedAt: Long): Int
     @androidx.room.Transaction suspend fun acknowledge(change: OrganizationSyncOutboxEntity, syncedAt: Long) {

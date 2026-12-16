@@ -670,6 +670,20 @@ class FirebaseOrganizationRepository @Inject constructor(
         syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
 
+    override suspend fun resolveOrganizationConflictUseCloud(conflict: OrganizationSyncConflict) {
+        val accountId = requireSignedInUser()
+        val type = conflict.organizationType.name
+        val syncDao = database.organizationSyncDao()
+        val link = requireNotNull(syncDao.getLink(conflict.organizationId, type)) {
+            "Cloud organization link was not found"
+        }
+        require(link.ownerUid == accountId) { "Only the owning account can resolve this conflict" }
+        check(syncDao.discardConflictAndPending(
+            conflict.organizationId, type, accountId, conflict.remoteVersion
+        )) { "This conflict is no longer current. Refresh synchronization status." }
+        syncScheduler.enqueueOrganizationsForCurrentAccount()
+    }
+
     private data class VersionClaim(val version: Long, val conflictRemoteVersion: Long? = null)
 
     private suspend fun claimRemoteVersion(
