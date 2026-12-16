@@ -423,15 +423,18 @@ service cloud.firestore {
           && validFixture(request.resource.data)
           && request.resource.data.id == resource.data.id
           && request.resource.data.tournamentId == resource.data.tournamentId
-          && (resource.data.matchId == null || (
-            request.resource.data.round == resource.data.round
-            && request.resource.data.matchNumber == resource.data.matchNumber
-            && request.resource.data.homeTeamId == resource.data.homeTeamId
-            && request.resource.data.homeTeamName == resource.data.homeTeamName
-            && request.resource.data.awayTeamId == resource.data.awayTeamId
-            && request.resource.data.awayTeamName == resource.data.awayTeamName
-            && request.resource.data.matchId == resource.data.matchId
-          ));
+          && (
+            (resource.data.matchId == null && request.resource.data.matchId == null)
+            || (
+              request.resource.data.round == resource.data.round
+              && request.resource.data.matchNumber == resource.data.matchNumber
+              && request.resource.data.homeTeamId == resource.data.homeTeamId
+              && request.resource.data.homeTeamName == resource.data.homeTeamName
+              && request.resource.data.awayTeamId == resource.data.awayTeamId
+              && request.resource.data.awayTeamName == resource.data.awayTeamName
+              && (resource.data.matchId == null || request.resource.data.matchId == resource.data.matchId)
+            )
+          );
         allow delete: if isTournamentManager(tournamentId) && resource.data.matchId == null;
       }
 

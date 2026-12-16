@@ -865,7 +865,7 @@ describe("tournament fixture schedule access", () => {
     await assertFails(getDocs(collection(userDb("outsider"), "tournaments/fixture-cup/fixtures")));
   });
 
-  it("allows an organizer to update schedule details but prevents changing a fixture pairing", async () => {
+  it("allows fixture regeneration until match linkage, then locks the pairing", async () => {
     const organizerDb = userDb("organizer-a");
     const reference = doc(organizerDb, "tournaments/fixture-cup/fixtures/round-1-match-1");
     await assertSucceeds(setDoc(reference, fixture));
