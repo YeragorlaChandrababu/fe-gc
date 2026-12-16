@@ -26,6 +26,9 @@ import javax.inject.Inject
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 class FirebaseOrganizationRepository @Inject constructor(
@@ -468,6 +471,15 @@ class FirebaseOrganizationRepository @Inject constructor(
         }.await()
     }
 
+
+    override fun observeLinkedOrganizationIds(organizationType: String): Flow<Set<String>> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth -> trySend(firebaseAuth.currentUser?.uid) }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }.flatMapLatest { accountId ->
+        if (accountId.isNullOrBlank()) flowOf(emptySet())
+        else database.organizationSyncDao().observeLinkedIds(accountId, organizationType).map { it.toSet() }
+    }
 
     private suspend fun linkLocalOrganization(localId: String, type: String, ownerUid: String) {
         val now = System.currentTimeMillis()
