@@ -128,7 +128,8 @@ class FirebaseOrganizationRepository @Inject constructor(
             "colorHex" to colorHex,
             "logoUrl" to null,
             "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
+            "updatedAt" to FieldValue.serverTimestamp(),
+            "syncVersion" to 0L
         )
         val ownerMembership = mapOf(
             "userId" to uid,
@@ -213,13 +214,22 @@ class FirebaseOrganizationRepository @Inject constructor(
     }
 
     override suspend fun addCloudPlayer(player: NewPlayer): String {
-        requireSignedInUser()
+        val uid = requireSignedInUser()
         require(player.teamId.isNotBlank()) { "Team ID is required" }
         val id = UUID.randomUUID().toString()
-        val reference = firestore.collection(TEAMS).document(player.teamId)
-            .collection(PLAYERS).document(id)
-        reference.set(
-            mapOf(
+        val teamReference = firestore.collection(TEAMS).document(player.teamId)
+        val playerReference = teamReference.collection(PLAYERS).document(id)
+        val operationToken = UUID.randomUUID().toString()
+        firestore.runTransaction { transaction ->
+            val team = transaction.get(teamReference)
+            require(team.exists()) { "Team was not found" }
+            val version = team.getLong("syncVersion") ?: 0L
+            transaction.update(teamReference, mapOf(
+                "syncVersion" to version + 1L,
+                "lastSyncOperationId" to operationToken,
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
+            transaction.set(playerReference, mapOf(
                 "id" to id,
                 "teamId" to player.teamId,
                 "name" to player.name.trim(),
@@ -230,16 +240,30 @@ class FirebaseOrganizationRepository @Inject constructor(
                 "role" to player.role.name,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
-            )
-        ).await()
+            ))
+        }.await()
         return id
     }
 
     override suspend fun removeCloudPlayer(teamId: String, playerId: String) {
         requireSignedInUser()
         require(teamId.isNotBlank() && playerId.isNotBlank()) { "Team and player IDs are required" }
-        firestore.collection(TEAMS).document(teamId)
-            .collection(PLAYERS).document(playerId).delete().await()
+        val teamReference = firestore.collection(TEAMS).document(teamId)
+        val playerReference = teamReference.collection(PLAYERS).document(playerId)
+        val operationToken = UUID.randomUUID().toString()
+        firestore.runTransaction { transaction ->
+            val team = transaction.get(teamReference)
+            val player = transaction.get(playerReference)
+            require(team.exists()) { "Team was not found" }
+            require(player.exists()) { "Player was not found" }
+            val version = team.getLong("syncVersion") ?: 0L
+            transaction.update(teamReference, mapOf(
+                "syncVersion" to version + 1L,
+                "lastSyncOperationId" to operationToken,
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
+            transaction.delete(playerReference)
+        }.await()
     }
 
     override suspend fun createCloudTournament(name: String, isPublic: Boolean): String {
@@ -253,7 +277,8 @@ class FirebaseOrganizationRepository @Inject constructor(
             "status" to "REGISTRATION",
             "logoUrl" to null,
             "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
+            "updatedAt" to FieldValue.serverTimestamp(),
+            "syncVersion" to 0L
         )
         val ownerMembership = mapOf(
             "userId" to uid,
