@@ -52,10 +52,13 @@ fun MatchSetupScreen(
     initialHomeTeamId: String? = null,
     initialAwayTeamId: String? = null,
     initialOvers: Int = 5,
-    initialVenue: String = ""
+    initialVenue: String = "",
+    initialHomeTeamName: String? = null,
+    initialAwayTeamName: String? = null
 ) {
-    var homeTeam by remember(initialHomeTeamId) { mutableStateOf("") }
-    var awayTeam by remember(initialAwayTeamId) { mutableStateOf("") }
+    val isSharedFixture = initialHomeTeamName != null && initialAwayTeamName != null
+    var homeTeam by remember(initialHomeTeamId, initialHomeTeamName) { mutableStateOf(initialHomeTeamName.orEmpty()) }
+    var awayTeam by remember(initialAwayTeamId, initialAwayTeamName) { mutableStateOf(initialAwayTeamName.orEmpty()) }
     var homeTeamId by remember(initialHomeTeamId) { mutableStateOf(initialHomeTeamId) }
     var awayTeamId by remember(initialAwayTeamId) { mutableStateOf(initialAwayTeamId) }
     var overs by remember(initialOvers) { mutableStateOf(initialOvers.toString()) }
@@ -75,15 +78,11 @@ fun MatchSetupScreen(
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val tournaments by tournamentViewModel.tables.collectAsStateWithLifecycle()
     val selectedTournament = tournaments.firstOrNull { it.tournament.id == tournamentId }?.tournament
-    LaunchedEffect(teams, initialHomeTeamId, initialAwayTeamId) {
-        if (homeTeam.isBlank()) {
-            homeTeam = teams.firstOrNull { it.id == initialHomeTeamId }?.name.orEmpty()
-        }
-        if (awayTeam.isBlank()) {
-            awayTeam = teams.firstOrNull { it.id == initialAwayTeamId }?.name.orEmpty()
-        }
+    LaunchedEffect(teams, initialHomeTeamId, initialAwayTeamId, initialHomeTeamName, initialAwayTeamName) {
+        if (homeTeam.isBlank()) homeTeam = initialHomeTeamName ?: teams.firstOrNull { it.id == initialHomeTeamId }?.name.orEmpty()
+        if (awayTeam.isBlank()) awayTeam = initialAwayTeamName ?: teams.firstOrNull { it.id == initialAwayTeamId }?.name.orEmpty()
     }
-    val selectableTeams = selectedTournament?.let { tournament ->
+    val selectableTeams = if (isSharedFixture) emptyList() else selectedTournament?.let { tournament ->
         teams.filter { team -> tournament.teams.any { it.id == team.id } }
     } ?: teams
     val battingTeamId = if (tossWonByHome == (tossDecision == TossDecision.BAT)) {
@@ -122,14 +121,11 @@ fun MatchSetupScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            SavedTeamChips(
+            if (!isSharedFixture) SavedTeamChips(
                 title = "Choose saved Team A",
                 teams = selectableTeams,
                 selectedTeamId = homeTeamId,
-                onSelect = { team ->
-                    homeTeam = team.name
-                    homeTeamId = team.id
-                }
+                onSelect = { team -> homeTeam = team.name; homeTeamId = team.id }
             )
             OutlinedTextField(
                 value = awayTeam,
@@ -141,14 +137,11 @@ fun MatchSetupScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            SavedTeamChips(
+            if (!isSharedFixture) SavedTeamChips(
                 title = "Choose saved Team B",
                 teams = selectableTeams,
                 selectedTeamId = awayTeamId,
-                onSelect = { team ->
-                    awayTeam = team.name
-                    awayTeamId = team.id
-                }
+                onSelect = { team -> awayTeam = team.name; awayTeamId = team.id }
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
@@ -289,9 +282,9 @@ fun MatchSetupScreen(
                             ballType = ballType,
                             tossWinner = if (tossWonByHome) homeTeam else awayTeam,
                             tossDecision = tossDecision,
-                            homeTeamId = homeTeamId,
-                            awayTeamId = awayTeamId,
-                            tournamentId = tournamentId
+                            homeTeamId = if (isSharedFixture) null else homeTeamId,
+                            awayTeamId = if (isSharedFixture) null else awayTeamId,
+                            tournamentId = if (isSharedFixture) null else tournamentId
                         ),
                         onCreated
                     )

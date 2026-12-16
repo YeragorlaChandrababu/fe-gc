@@ -25,6 +25,7 @@ interface OrganizationRepository {
     fun observeTournamentFixtures(tournamentId: String): Flow<List<PersistedTournamentFixture>>
     suspend fun saveTournamentFixtures(tournamentId: String, fixtures: List<PersistedTournamentFixture>)
     suspend fun updateTournamentFixture(fixture: PersistedTournamentFixture)
+    suspend fun linkTournamentFixtureMatch(tournamentId: String, fixtureId: String, matchId: String)
     suspend fun createCloudTeam(name: String, location: String, colorHex: String): String
     suspend fun publishLocalTeam(team: TeamProfile)
     suspend fun syncLinkedOrganizations(accountId: String)

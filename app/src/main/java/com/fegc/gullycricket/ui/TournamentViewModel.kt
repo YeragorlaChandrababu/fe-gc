@@ -220,6 +220,23 @@ class TournamentViewModel @Inject constructor(
         }
     }
 
+    fun linkSharedTournamentFixtureMatch(
+        tournamentId: String,
+        fixtureId: String,
+        matchId: String,
+        onLinked: () -> Unit
+    ) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                organizationRepository.linkTournamentFixtureMatch(tournamentId, fixtureId, matchId)
+                onLinked()
+            } catch (error: Exception) {
+                reportError("Match was created, but the shared fixture could not be linked: ${error.message}", error)
+            }
+        }
+    }
+
     fun updateSharedTournamentFixture(fixture: PersistedTournamentFixture) {
         viewModelScope.launch {
             clearError()

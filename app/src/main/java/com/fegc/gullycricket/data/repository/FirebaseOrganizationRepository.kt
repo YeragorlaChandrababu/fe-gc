@@ -524,6 +524,32 @@ class FirebaseOrganizationRepository @Inject constructor(
         bumpTournamentFixtureVersion(fixture.tournamentId)
     }
 
+    override suspend fun linkTournamentFixtureMatch(tournamentId: String, fixtureId: String, matchId: String) {
+        requireSignedInUser()
+        require(tournamentId.isNotBlank() && fixtureId.isNotBlank() && matchId.isNotBlank()) {
+            "Tournament, fixture and match IDs are required"
+        }
+        val tournamentRef = firestore.collection(TOURNAMENTS).document(tournamentId)
+        val fixtureRef = tournamentRef.collection(FIXTURES).document(fixtureId)
+        firestore.runTransaction { transaction ->
+            val fixture = transaction.get(fixtureRef)
+            require(fixture.exists()) { "Fixture no longer exists" }
+            require(fixture.getString("tournamentId") == tournamentId) { "Fixture belongs to another tournament" }
+            val existingMatchId = fixture.getString("matchId")
+            require(existingMatchId == null || existingMatchId == matchId) {
+                "This fixture is already linked to another match"
+            }
+            val tournament = transaction.get(tournamentRef)
+            require(tournament.exists()) { "Tournament no longer exists" }
+            transaction.update(fixtureRef, "matchId", matchId)
+            transaction.update(tournamentRef, mapOf(
+                "syncVersion" to ((tournament.getLong("syncVersion") ?: 0L) + 1L),
+                "lastSyncOperationId" to UUID.randomUUID().toString(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
+        }.await()
+    }
+
     private suspend fun bumpTournamentFixtureVersion(tournamentId: String) {
         val reference = firestore.collection(TOURNAMENTS).document(tournamentId)
         firestore.runTransaction { transaction ->

@@ -214,6 +214,42 @@ fun GullyCricketApp() {
                     initialVenue = selectedFixture?.venue.orEmpty()
                 )
             }
+            composable(
+                route = "setup-shared-fixture/{fixtureId}/{tournamentId}",
+                arguments = listOf(
+                    navArgument("fixtureId") { type = NavType.StringType },
+                    navArgument("tournamentId") { type = NavType.StringType }
+                )
+            ) { entry ->
+                val tournamentViewModel: TournamentViewModel = hiltViewModel()
+                val fixtureId = entry.arguments?.getString("fixtureId").orEmpty()
+                val tournamentId = entry.arguments?.getString("tournamentId").orEmpty()
+                val sharedFixtures by tournamentViewModel.observeSharedTournamentFixtures(tournamentId)
+                    .collectAsStateWithLifecycle(emptyList())
+                val fixture = sharedFixtures.firstOrNull { it.id == fixtureId }
+                if (fixture == null) {
+                    CloudUnavailableScreen(
+                        title = "Fixture unavailable",
+                        onBack = { navController.popBackStack() }
+                    )
+                } else {
+                    MatchSetupScreen(
+                        viewModel = scoringViewModel,
+                        teamViewModel = hiltViewModel(),
+                        tournamentViewModel = tournamentViewModel,
+                        onBack = { navController.popBackStack() },
+                        onCreated = { matchId ->
+                            tournamentViewModel.linkSharedTournamentFixtureMatch(tournamentId, fixtureId, matchId) {
+                                navController.navigate("score/$matchId") { popUpTo("home") }
+                            }
+                        },
+                        initialOvers = fixture.overs,
+                        initialVenue = fixture.venue,
+                        initialHomeTeamName = fixture.homeTeam.name,
+                        initialAwayTeamName = fixture.awayTeam.name
+                    )
+                }
+            }
             composable("teams") {
                 TeamsScreen(
                     viewModel = hiltViewModel(),
@@ -250,6 +286,9 @@ fun GullyCricketApp() {
                     },
                     onCreateScheduledFixture = { fixture ->
                         navController.navigate("setup-fixture/${fixture.id}/${fixture.tournamentId}/${fixture.homeTeam.id}/${fixture.awayTeam.id}")
+                    },
+                    onCreateSharedFixture = { fixture ->
+                        navController.navigate("setup-shared-fixture/${fixture.id}/${fixture.tournamentId}")
                     }
                 )
             }

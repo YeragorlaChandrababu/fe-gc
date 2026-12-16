@@ -56,7 +56,8 @@ fun TournamentsScreen(
     publicContentViewModel: PublicContentViewModel?,
     onBack: () -> Unit,
     onCreateFixture: (String, String, String) -> Unit = { _, _, _ -> },
-    onCreateScheduledFixture: (com.fegc.gullycricket.domain.model.PersistedTournamentFixture) -> Unit = {}
+    onCreateScheduledFixture: (com.fegc.gullycricket.domain.model.PersistedTournamentFixture) -> Unit = {},
+    onCreateSharedFixture: (com.fegc.gullycricket.domain.model.PersistedTournamentFixture) -> Unit = {}
 ) {
     val tables by viewModel.tables.collectAsStateWithLifecycle()
     val savedFixtures by viewModel.fixtures.collectAsStateWithLifecycle()
@@ -114,7 +115,8 @@ fun TournamentsScreen(
                     SharedTournamentCard(
                         joined = joined,
                         viewModel = viewModel,
-                        onManageMembers = { managingMembership = joined }
+                        onManageMembers = { managingMembership = joined },
+                        onCreateFixture = onCreateSharedFixture
                     )
                 }
             }
@@ -240,7 +242,8 @@ fun TournamentsScreen(
 private fun SharedTournamentCard(
     joined: com.fegc.gullycricket.domain.model.JoinedOrganization,
     viewModel: TournamentViewModel,
-    onManageMembers: () -> Unit
+    onManageMembers: () -> Unit,
+    onCreateFixture: (com.fegc.gullycricket.domain.model.PersistedTournamentFixture) -> Unit
 ) {
     val fixtureFlow = remember(joined.organizationId) {
         viewModel.observeSharedTournamentFixtures(joined.organizationId)
@@ -283,7 +286,14 @@ private fun SharedTournamentCard(
                             )
                         }
                         if (canManageFixtures) {
-                            TextButton(onClick = { editingFixture = fixture }) { Text("Edit") }
+                            Column(horizontalAlignment = Alignment.End) {
+                                TextButton(onClick = { editingFixture = fixture }) { Text("Edit") }
+                                if (fixture.matchId == null && fixture.status == com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED) {
+                                    TextButton(onClick = { onCreateFixture(fixture) }) { Text("Start match") }
+                                } else if (fixture.matchId != null) {
+                                    Text("Match linked", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
                         }
                     }
                 }
