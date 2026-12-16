@@ -1,7 +1,12 @@
 package com.fegc.gullycricket.data.repository
 
 import com.fegc.gullycricket.domain.model.MembershipStatus
+import androidx.room.withTransaction
 import com.fegc.gullycricket.data.local.CricketDatabase
+import com.fegc.gullycricket.data.local.PlayerEntity
+import com.fegc.gullycricket.data.local.TeamEntity
+import com.fegc.gullycricket.data.local.TournamentEntity
+import com.fegc.gullycricket.data.local.TournamentTeamEntity
 import com.fegc.gullycricket.data.local.OrganizationSyncLinkEntity
 import com.fegc.gullycricket.data.sync.MatchSyncScheduler
 import com.fegc.gullycricket.domain.model.NewPlayer
@@ -497,6 +502,8 @@ class FirebaseOrganizationRepository @Inject constructor(
 
     override suspend fun syncLinkedOrganizations(accountId: String) {
         require(auth.currentUser?.uid == accountId) { "Account changed before organization sync" }
+        restoreOwnedTeams(accountId)
+        restoreOwnedTournaments(accountId)
         val syncDao = database.organizationSyncDao()
         syncDao.getPending(accountId).forEach { change ->
             when (change.organizationType) {
