@@ -278,6 +278,29 @@ private fun TournamentCard(
                     }
                 )
             }
+            var showAllFixtures by remember(table.tournament.id) { mutableStateOf(false) }
+            val fixtures = remember(table.tournament.teams) {
+                generateRoundRobinFixtures(table.tournament.teams)
+            }
+            Text("FIXTURES · ROUND ROBIN", style = MaterialTheme.typography.labelLarge)
+            Text("${fixtures.size} matches · ${fixtures.maxOfOrNull { it.round } ?: 0} rounds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            fixtures.take(if (showAllFixtures) fixtures.size else 4).groupBy { it.round }.forEach { (round, roundFixtures) ->
+                Text("Round $round", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                roundFixtures.forEach { fixture ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("#${fixture.matchNumber}", modifier = Modifier.width(36.dp), style = MaterialTheme.typography.labelSmall)
+                        Text(fixture.homeTeam.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text("vs", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(fixture.awayTeam.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            if (fixtures.size > 4) {
+                TextButton(onClick = { showAllFixtures = !showAllFixtures }) {
+                    Text(if (showAllFixtures) "Show fewer fixtures" else "Show all ${fixtures.size} fixtures")
+                }
+            }
+            HorizontalDivider()
             Text("LEAGUE STANDINGS", style = MaterialTheme.typography.labelLarge)
             HorizontalDivider()
             table.standings.forEachIndexed { index, standing ->

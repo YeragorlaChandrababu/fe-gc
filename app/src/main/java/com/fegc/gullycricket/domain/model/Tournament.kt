@@ -93,3 +93,50 @@ private fun com.fegc.gullycricket.domain.scoring.InningsState.ballsForNetRunRate
 } else {
     legalBalls
 }
+
+
+data class TournamentFixture(
+    val round: Int,
+    val matchNumber: Int,
+    val homeTeam: TournamentTeam,
+    val awayTeam: TournamentTeam
+)
+
+/**
+ * Builds a single round-robin schedule using the circle method.
+ * Every team meets every other team exactly once; odd team counts receive a bye.
+ */
+fun generateRoundRobinFixtures(teams: List<TournamentTeam>): List<TournamentFixture> {
+    require(teams.size >= 2) { "A round-robin tournament needs at least two teams" }
+    require(teams.all { it.id.isNotBlank() && it.name.isNotBlank() }) {
+        "Every team must have an ID and a name"
+    }
+    require(teams.map { it.id }.distinct().size == teams.size) {
+        "A team can only appear once in a tournament"
+    }
+
+    val rotation = teams.toMutableList()
+    if (rotation.size % 2 != 0) rotation.add(null as TournamentTeam?)
+    val fixtures = mutableListOf<TournamentFixture>()
+    val rounds = rotation.size - 1
+    var matchNumber = 1
+
+    repeat(rounds) { roundIndex ->
+        for (pairIndex in 0 until rotation.size / 2) {
+            val first = rotation[pairIndex]
+            val second = rotation[rotation.lastIndex - pairIndex]
+            if (first != null && second != null) {
+                val home = if ((roundIndex + pairIndex) % 2 == 0) first else second
+                val away = if (home.id == first.id) second else first
+                fixtures += TournamentFixture(roundIndex + 1, matchNumber++, home, away)
+            }
+        }
+        val fixed = rotation.first()
+        val moving = rotation.drop(1).toMutableList()
+        moving.add(0, moving.removeAt(moving.lastIndex))
+        rotation.clear()
+        rotation.add(fixed)
+        rotation.addAll(moving)
+    }
+    return fixtures
+}
