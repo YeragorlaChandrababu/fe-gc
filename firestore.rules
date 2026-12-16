@@ -292,6 +292,17 @@ service cloud.firestore {
         );
     }
 
+    function isActiveTournamentMember(tournamentId) {
+      return request.auth != null
+        && (
+          get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerId == request.auth.uid
+          || (
+            exists(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid))
+            && get(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid)).data.status == "ACTIVE"
+          )
+        );
+    }
+
     match /tournaments/{tournamentId} {
       allow get: if resource.data.isPublic == true
         || (request.auth != null
@@ -337,7 +348,7 @@ service cloud.firestore {
           && (isTournamentManager(tournamentId)
             || resource.data.submittedBy == request.auth.uid
             || isTeamManager(teamId));
-        allow list: if isTournamentManager(tournamentId);
+        allow list: if isActiveTournamentMember(tournamentId);
         allow create: if request.auth != null
           && isActiveTeamMember(teamId)
           && isTeamManager(teamId)

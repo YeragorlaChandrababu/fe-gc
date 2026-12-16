@@ -109,7 +109,12 @@ fun TournamentsScreen(
                         Column(Modifier.padding(12.dp)) {
                             Text(joined.organizationName, style = MaterialTheme.typography.titleSmall)
                             Text("Role: " + joined.role.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall)
-                            Text("Shared tournament · managed by its organizer", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            joined.tournamentStatus?.let { Text("Status: " + it.lowercase().replace('_', ' ').replaceFirstChar { value -> value.uppercase() }, style = MaterialTheme.typography.bodySmall) }
+                            Text("${joined.registrations.size} registered teams", style = MaterialTheme.typography.bodySmall)
+                            if (joined.registrations.isNotEmpty()) {
+                                Text(joined.registrations.take(5).joinToString(" · ") { it.teamName }, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("Shared cloud tournament · read-only on this device", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

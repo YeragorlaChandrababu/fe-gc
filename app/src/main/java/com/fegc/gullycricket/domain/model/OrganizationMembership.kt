@@ -50,5 +50,11 @@ data class JoinedOrganization(
     val organizationId: String,
     val organizationType: OrganizationType,
     val organizationName: String,
-    val role: String
+    val role: String,
+    val location: String = "",
+    val colorHex: String = "#2E7D32",
+    val logoUrl: String? = null,
+    val players: List<PlayerProfile> = emptyList(),
+    val tournamentStatus: String? = null,
+    val registrations: List<TournamentTeamRegistration> = emptyList()
 )

@@ -722,3 +722,28 @@ describe("user invitation inbox", () => {
     await assertFails(setDoc(doc(userDb("attacker"), "userInvitations/victim/items/TEAM_x"), { id: "TEAM_x", organizationId: "x", organizationType: "TEAM", organizationName: "Fake", role: "MANAGER", status: "INVITED", createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
   });
 });
+
+describe("shared tournament read access", () => {
+  it("allows active members to read registration lists without granting write access", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "tournaments/shared-cup"), {
+        id: "shared-cup", ownerId: "organizer-a", name: "Shared Cup",
+        isPublic: false, status: "REGISTRATION",
+      });
+      await setDoc(doc(db, "tournaments/shared-cup/members/player-b"), {
+        userId: "player-b", role: "SPECTATOR", status: "ACTIVE",
+      });
+      await setDoc(doc(db, "tournaments/shared-cup/registrations/team-1"), {
+        teamId: "team-1", teamName: "Harriers", submittedBy: "team-owner",
+        status: "APPROVED",
+      });
+    });
+    const memberDb = userDb("player-b");
+    await assertSucceeds(getDocs(collection(memberDb, "tournaments/shared-cup/registrations")));
+    await assertFails(setDoc(doc(memberDb, "tournaments/shared-cup/registrations/team-2"), {
+      teamId: "team-2", teamName: "Rangers", submittedBy: "player-b",
+      status: "PENDING", createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+  });
+});

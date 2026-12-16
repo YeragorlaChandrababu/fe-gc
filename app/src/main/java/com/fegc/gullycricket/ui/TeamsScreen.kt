@@ -104,9 +104,16 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                 joinedTeams.forEach { joined ->
                     Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
                         Column(Modifier.padding(12.dp)) {
-                            Text(joined.organizationName, style = MaterialTheme.typography.titleSmall)
-                            Text("Role: " + joined.role.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall)
-                            Text("Shared team · managed by its owner", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(12.dp).clip(CircleShape).background(parseTeamColor(joined.colorHex) ?: MaterialTheme.colorScheme.primary))
+                                Text(joined.organizationName, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp))
+                            }
+                            if (joined.location.isNotBlank()) Text(joined.location, style = MaterialTheme.typography.bodySmall)
+                            Text("${joined.players.size} players · Role: " + joined.role.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall)
+                            if (joined.players.isNotEmpty()) {
+                                Text(joined.players.take(4).joinToString(" · ") { it.name } + if (joined.players.size > 4) " + ${joined.players.size - 4} more" else "", style = MaterialTheme.typography.bodySmall)
+                            }
+                            Text("Shared cloud roster · read-only on this device", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }

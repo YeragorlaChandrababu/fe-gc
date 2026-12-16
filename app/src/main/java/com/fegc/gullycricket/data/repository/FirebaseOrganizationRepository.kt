@@ -29,6 +29,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.ListenerRegistration
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -71,25 +72,114 @@ class FirebaseOrganizationRepository @Inject constructor(
 
     override fun observeMyOrganizations(): Flow<List<JoinedOrganization>> = callbackFlow {
         val uid = requireSignedInUser()
-        val registration = firestore.collection("userInvitations").document(uid).collection("items")
+        val joined = linkedMapOf<String, JoinedOrganization>()
+        val childListeners = mutableMapOf<String, MutableList<ListenerRegistration>>()
+
+        fun publish() {
+            trySend(joined.values.sortedBy { it.organizationName.lowercase() })
+        }
+
+        fun update(key: String, transform: (JoinedOrganization) -> JoinedOrganization) {
+            val current = joined[key] ?: return
+            joined[key] = transform(current)
+            publish()
+        }
+
+        fun removeOrganization(key: String) {
+            childListeners.remove(key)?.forEach { it.remove() }
+            joined.remove(key)
+            publish()
+        }
+
+        fun attachOrganization(document: DocumentSnapshot) {
+            val organizationId = document.getString("organizationId") ?: return
+            val type = runCatching {
+                OrganizationType.valueOf(requireNotNull(document.getString("organizationType")))
+            }.getOrNull() ?: return
+            val key = type.name + ":" + organizationId
+            val role = document.getString("role") ?: return
+            if (key in childListeners) {
+                update(key) { it.copy(role = role) }
+                return
+            }
+
+            val collection = if (type == OrganizationType.TEAM) TEAMS else TOURNAMENTS
+            val base = JoinedOrganization(
+                organizationId = organizationId,
+                organizationType = type,
+                organizationName = document.getString("organizationName").orEmpty(),
+                role = role
+            )
+            joined[key] = base
+            val listeners = mutableListOf<ListenerRegistration>()
+            childListeners[key] = listeners
+            val organizationRef = firestore.collection(collection).document(organizationId)
+            listeners += organizationRef.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                } else if (snapshot == null || !snapshot.exists()) {
+                    removeOrganization(key)
+                } else {
+                    update(key) { current ->
+                        current.copy(
+                            organizationName = snapshot.getString("name") ?: current.organizationName,
+                            location = snapshot.getString("location").orEmpty(),
+                            colorHex = snapshot.getString("colorHex") ?: current.colorHex,
+                            logoUrl = snapshot.getString("logoUrl"),
+                            tournamentStatus = snapshot.getString("status")
+                        )
+                    }
+                }
+            }
+
+            if (type == OrganizationType.TEAM) {
+                listeners += organizationRef.collection(PLAYERS).addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        close(error)
+                    } else if (snapshot != null) {
+                        val players = snapshot.documents.mapNotNull { it.toPlayerProfile() }
+                        update(key) { it.copy(players = players) }
+                    }
+                }
+            } else {
+                listeners += organizationRef.collection(REGISTRATIONS).addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        close(error)
+                    } else if (snapshot != null) {
+                        val registrations = snapshot.documents.mapNotNull { it.toTeamRegistration() }
+                        update(key) { it.copy(registrations = registrations) }
+                    }
+                }
+            }
+            publish()
+        }
+
+        val inboxListener = firestore.collection("userInvitations").document(uid)
+            .collection("items")
             .whereEqualTo("status", MembershipStatus.ACTIVE.name)
             .addSnapshotListener { snapshot, error ->
                 when {
                     error != null -> close(error)
                     snapshot == null -> close(IllegalStateException("Empty joined organizations snapshot"))
-                    else -> trySend(snapshot.documents.mapNotNull { document ->
-                        try {
-                            JoinedOrganization(
-                                organizationId = requireNotNull(document.getString("organizationId")),
-                                organizationType = OrganizationType.valueOf(requireNotNull(document.getString("organizationType"))),
-                                organizationName = requireNotNull(document.getString("organizationName")),
-                                role = requireNotNull(document.getString("role"))
-                            )
-                        } catch (_: Exception) { null }
-                    }.sortedBy { it.organizationName.lowercase() })
+                    else -> {
+                        val activeDocuments = snapshot.documents
+                        val desiredKeys = activeDocuments.mapNotNull { item ->
+                            val id = item.getString("organizationId") ?: return@mapNotNull null
+                            val type = item.getString("organizationType") ?: return@mapNotNull null
+                            type + ":" + id
+                        }.toSet()
+                        (childListeners.keys - desiredKeys).forEach(::removeOrganization)
+                        activeDocuments.forEach(::attachOrganization)
+                        publish()
+                    }
                 }
             }
-        awaitClose { registration.remove() }
+
+        awaitClose {
+            inboxListener.remove()
+            childListeners.values.flatten().forEach { it.remove() }
+            childListeners.clear()
+        }
     }
 
     override suspend fun acceptOrganizationInvitation(invitation: OrganizationInvitation) {
