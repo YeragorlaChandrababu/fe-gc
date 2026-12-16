@@ -58,6 +58,7 @@ fun TournamentsScreen(
     onCreateFixture: (String, String, String) -> Unit = { _, _, _ -> }
 ) {
     val tables by viewModel.tables.collectAsStateWithLifecycle()
+    val savedFixtures by viewModel.fixtures.collectAsStateWithLifecycle()
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val invitations by viewModel.invitations.collectAsStateWithLifecycle()
@@ -163,6 +164,9 @@ fun TournamentsScreen(
                             onPublishCloud = { viewModel.publish(table.tournament) },
                             onInvite = { invitingTournament = table },
                             onCreateFixture = { fixture -> onCreateFixture(table.tournament.id, fixture.homeTeam.id, fixture.awayTeam.id) },
+                            savedFixtures = savedFixtures.filter { it.tournamentId == table.tournament.id },
+                            onSaveFixtures = { viewModel.saveGeneratedFixtures(table.tournament, it) },
+                            onUpdateFixture = viewModel::updateFixture,
                             onReviewRegistrations = {
                                 reviewingTournament = table
                                 viewModel.openRegistrationReview(table.tournament.id)
@@ -254,6 +258,9 @@ private fun TournamentCard(
     onInvite: () -> Unit,
     onReviewRegistrations: () -> Unit,
     onCreateFixture: (com.fegc.gullycricket.domain.model.TournamentFixture) -> Unit,
+    savedFixtures: List<com.fegc.gullycricket.domain.model.PersistedTournamentFixture>,
+    onSaveFixtures: (List<com.fegc.gullycricket.domain.model.TournamentFixture>) -> Unit,
+    onUpdateFixture: (com.fegc.gullycricket.domain.model.PersistedTournamentFixture) -> Unit,
     isCloudPublished: Boolean,
     isCloudPublishing: Boolean
 ) {
@@ -293,6 +300,37 @@ private fun TournamentCard(
                 FilterChip(selected = doubleRoundRobin, onClick = { doubleRoundRobin = true; showAllFixtures = false }, label = { Text("Home & away") })
             }
             Text("FIXTURES · ${if (doubleRoundRobin) "DOUBLE" else "SINGLE"} ROUND ROBIN", style = MaterialTheme.typography.labelLarge)
+            OutlinedButton(
+                onClick = { onSaveFixtures(fixtures) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (savedFixtures.isEmpty()) "Save fixture schedule" else "Refresh generated schedule") }
+            if (savedFixtures.isNotEmpty()) {
+                Text("SAVED FIXTURES", style = MaterialTheme.typography.labelLarge)
+                savedFixtures.forEach { saved ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Round ${saved.round} · Match #${saved.matchNumber}", style = MaterialTheme.typography.labelMedium)
+                            Text("${saved.homeTeam.name} vs ${saved.awayTeam.name}", style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                "${saved.status.name} · ${saved.overs} overs" +
+                                    (saved.venue.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") +
+                                    (saved.scheduledAtMillis?.let { " · " + java.text.SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(java.util.Date(it)) } ?: " · Date not set"),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                com.fegc.gullycricket.domain.model.TournamentFixtureStatus.entries.forEach { status ->
+                                    FilterChip(
+                                        selected = saved.status == status,
+                                        onClick = { onUpdateFixture(saved.copy(status = status)) },
+                                        label = { Text(status.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Text("${fixtures.size} matches · ${fixtures.maxOfOrNull { it.round } ?: 0} rounds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             fixtures.take(if (showAllFixtures) fixtures.size else 4).groupBy { it.round }.forEach { (round, roundFixtures) ->
                 Text("Round $round", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
