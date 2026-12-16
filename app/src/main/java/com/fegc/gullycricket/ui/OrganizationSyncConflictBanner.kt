@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,7 +14,10 @@ import androidx.compose.ui.unit.dp
 import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
 
 @Composable
-fun OrganizationSyncConflictBanner(conflicts: List<OrganizationSyncConflict>) {
+fun OrganizationSyncConflictBanner(
+    conflicts: List<OrganizationSyncConflict>,
+    onKeepLocal: (OrganizationSyncConflict) -> Unit
+) {
     if (conflicts.isEmpty()) return
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -26,10 +30,20 @@ fun OrganizationSyncConflictBanner(conflicts: List<OrganizationSyncConflict>) {
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
             Text(
-                text = "A newer cloud version was found. Your local edits are preserved and have not been uploaded. Resolve this conflict before syncing again.",
+                text = "A newer cloud version was found. Your local edits are preserved. Choosing Keep local explicitly replaces the newer cloud snapshot on the next sync.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
+            conflicts.forEach { conflict ->
+                Text(
+                    text = "${conflict.organizationType.name.lowercase().replaceFirstChar { it.uppercase() }} · ${conflict.organizationId} · cloud v${conflict.remoteVersion}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+                Button(onClick = { onKeepLocal(conflict) }) {
+                    Text("Keep local and sync")
+                }
+            }
         }
     }
 }

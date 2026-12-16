@@ -98,7 +98,7 @@ fun TournamentsScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
-            OrganizationSyncConflictBanner(syncConflicts)
+            OrganizationSyncConflictBanner(syncConflicts, viewModel::resolveConflictKeepLocal)
             OutlinedButton(onClick = { showInvitations = true }, modifier = Modifier.fillMaxWidth()) { Text("My invitations (${invitations.size})") }
             OutlinedButton(
                 onClick = { acceptingTournamentInvite = true },

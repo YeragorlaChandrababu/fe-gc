@@ -13,6 +13,7 @@ import com.fegc.gullycricket.domain.usecase.ObserveMyInvitationsUseCase
 import com.fegc.gullycricket.domain.usecase.AcceptOrganizationInvitationUseCase
 import com.fegc.gullycricket.domain.usecase.ObserveLinkedTeamIdsUseCase
 import com.fegc.gullycricket.domain.usecase.ObserveOrganizationSyncConflictsUseCase
+import com.fegc.gullycricket.domain.usecase.ResolveOrganizationConflictKeepLocalUseCase
 import com.fegc.gullycricket.domain.repository.TeamRepository
 import com.fegc.gullycricket.domain.usecase.AddPlayerUseCase
 import com.fegc.gullycricket.domain.usecase.CreateTeamUseCase
@@ -40,7 +41,8 @@ class TeamViewModel @Inject constructor(
     observeMyInvitations: ObserveMyInvitationsUseCase,
     private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase,
     observeLinkedTeamIds: ObserveLinkedTeamIdsUseCase,
-    observeOrganizationSyncConflicts: ObserveOrganizationSyncConflictsUseCase
+    observeOrganizationSyncConflicts: ObserveOrganizationSyncConflictsUseCase,
+    private val resolveConflictKeepLocal: ResolveOrganizationConflictKeepLocalUseCase
 ) : ViewModel() {
     private val _teams = MutableStateFlow<List<TeamProfile>>(emptyList())
     val teams: StateFlow<List<TeamProfile>> = _teams
@@ -158,6 +160,17 @@ class TeamViewModel @Inject constructor(
     fun setViceCaptain(teamId: String, playerId: String) {
         updateLeadership("Could not set vice-captain") {
             repository.setViceCaptain(teamId, playerId)
+        }
+    }
+
+    fun resolveConflictKeepLocal(conflict: OrganizationSyncConflict) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                resolveConflictKeepLocal.invoke(conflict)
+            } catch (error: Exception) {
+                reportError("Could not resume organization synchronization", error)
+            }
         }
     }
 

@@ -11,6 +11,7 @@ import com.fegc.gullycricket.domain.usecase.ObserveMyInvitationsUseCase
 import com.fegc.gullycricket.domain.usecase.AcceptOrganizationInvitationUseCase
 import com.fegc.gullycricket.domain.usecase.ObserveLinkedTournamentIdsUseCase
 import com.fegc.gullycricket.domain.usecase.ObserveOrganizationSyncConflictsUseCase
+import com.fegc.gullycricket.domain.usecase.ResolveOrganizationConflictKeepLocalUseCase
 import com.fegc.gullycricket.domain.model.TournamentTable
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.usecase.ObserveTournamentRegistrationsUseCase
@@ -50,7 +51,8 @@ class TournamentViewModel @Inject constructor(
     observeMyInvitations: ObserveMyInvitationsUseCase,
     private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase,
     observeLinkedTournamentIds: ObserveLinkedTournamentIdsUseCase,
-    observeOrganizationSyncConflicts: ObserveOrganizationSyncConflictsUseCase
+    observeOrganizationSyncConflicts: ObserveOrganizationSyncConflictsUseCase,
+    private val resolveConflictKeepLocal: ResolveOrganizationConflictKeepLocalUseCase
 ) : ViewModel() {
     private val _tables = MutableStateFlow<List<TournamentTable>>(emptyList())
     val tables: StateFlow<List<TournamentTable>> = _tables
@@ -176,6 +178,17 @@ class TournamentViewModel @Inject constructor(
                 inviteTournamentMember(tournamentId, userId, role)
             } catch (error: Exception) {
                 reportError("Could not invite tournament member", error)
+            }
+        }
+    }
+
+    fun resolveConflictKeepLocal(conflict: OrganizationSyncConflict) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                resolveConflictKeepLocal.invoke(conflict)
+            } catch (error: Exception) {
+                reportError("Could not resume organization synchronization", error)
             }
         }
     }

@@ -195,3 +195,14 @@ class ObserveLinkedTournamentIdsUseCase @Inject constructor(private val reposito
 class ObserveOrganizationSyncConflictsUseCase @Inject constructor(private val repository: OrganizationRepository) {
     operator fun invoke(): Flow<List<OrganizationSyncConflict>> = repository.observeOrganizationSyncConflicts()
 }
+
+
+class ResolveOrganizationConflictKeepLocalUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    suspend operator fun invoke(conflict: OrganizationSyncConflict) {
+        require(conflict.organizationId.isNotBlank()) { "Organization ID is missing" }
+        require(conflict.remoteVersion >= 0L) { "Remote version is invalid" }
+        repository.resolveOrganizationConflictKeepLocal(conflict)
+    }
+}
