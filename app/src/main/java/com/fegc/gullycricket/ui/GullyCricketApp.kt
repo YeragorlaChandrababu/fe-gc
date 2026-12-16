@@ -31,6 +31,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun GullyCricketApp() {
@@ -195,10 +196,12 @@ fun GullyCricketApp() {
                 )
             ) { entry ->
                 val tournamentViewModel: TournamentViewModel = hiltViewModel()
+                val savedFixtures by tournamentViewModel.fixtures.collectAsStateWithLifecycle()
+                val selectedFixture = savedFixtures.firstOrNull { it.id == entry.arguments?.getString("fixtureId") }
                 MatchSetupScreen(
                     viewModel = scoringViewModel,
                     teamViewModel = hiltViewModel(),
-                    tournamentViewModel = hiltViewModel(),
+                    tournamentViewModel = tournamentViewModel,
                     onBack = { navController.popBackStack() },
                     onCreated = { matchId ->
                         entry.arguments?.getString("fixtureId")?.let { tournamentViewModel.linkFixtureMatch(it, matchId) }
@@ -206,7 +209,9 @@ fun GullyCricketApp() {
                     },
                     initialTournamentId = entry.arguments?.getString("tournamentId"),
                     initialHomeTeamId = entry.arguments?.getString("homeTeamId"),
-                    initialAwayTeamId = entry.arguments?.getString("awayTeamId")
+                    initialAwayTeamId = entry.arguments?.getString("awayTeamId"),
+                    initialOvers = selectedFixture?.overs ?: 5,
+                    initialVenue = selectedFixture?.venue.orEmpty()
                 )
             }
             composable("teams") {

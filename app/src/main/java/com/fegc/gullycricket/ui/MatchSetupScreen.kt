@@ -56,12 +56,12 @@ fun MatchSetupScreen(
     var awayTeam by remember(initialAwayTeamId) { mutableStateOf("") }
     var homeTeamId by remember(initialHomeTeamId) { mutableStateOf(initialHomeTeamId) }
     var awayTeamId by remember(initialAwayTeamId) { mutableStateOf(initialAwayTeamId) }
-    var overs by remember { mutableStateOf("5") }
+    var overs by remember(initialOvers) { mutableStateOf(initialOvers.toString()) }
     var wickets by remember { mutableStateOf("10") }
     var striker by remember { mutableStateOf("") }
     var nonStriker by remember { mutableStateOf("") }
     var bowler by remember { mutableStateOf("") }
-    var venue by remember { mutableStateOf("") }
+    var venue by remember(initialVenue) { mutableStateOf(initialVenue) }
     var ballType by remember { mutableStateOf(BallType.TENNIS) }
     var tossWonByHome by remember { mutableStateOf(true) }
     var tossDecision by remember { mutableStateOf(TossDecision.BAT) }

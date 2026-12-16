@@ -268,6 +268,7 @@ private fun TournamentCard(
     isCloudPublishing: Boolean
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    var fixtureFilter by remember { mutableStateOf("ALL") }
     var editingFixture by remember { mutableStateOf<com.fegc.gullycricket.domain.model.PersistedTournamentFixture?>(null) }
     Card(Modifier.fillMaxWidth()) {
         Column(
@@ -309,8 +310,15 @@ private fun TournamentCard(
                 modifier = Modifier.fillMaxWidth()
             ) { Text(if (savedFixtures.isEmpty()) "Save fixture schedule" else "Refresh generated schedule") }
             if (savedFixtures.isNotEmpty()) {
-                Text("SAVED FIXTURES", style = MaterialTheme.typography.labelLarge)
-                savedFixtures.forEach { saved ->
+                Text("MATCH CENTRE", style = MaterialTheme.typography.labelLarge)
+                val fixtureFilters = listOf("ALL", "SCHEDULED", "LIVE", "COMPLETED", "CANCELLED")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    fixtureFilters.forEach { filter ->
+                        FilterChip(selected = fixtureFilter == filter, onClick = { fixtureFilter = filter }, label = { Text(filter.lowercase().replaceFirstChar { it.uppercase() }) })
+                    }
+                }
+                Text("SAVED FIXTURES · ${savedFixtures.size}", style = MaterialTheme.typography.labelLarge)
+                savedFixtures.filter { fixtureFilter == "ALL" || it.status.name == fixtureFilter }.forEach { saved ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Round ${saved.round} · Match #${saved.matchNumber}", style = MaterialTheme.typography.labelMedium)
