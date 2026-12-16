@@ -75,7 +75,7 @@ class RoomTeamRepository @Inject constructor(
             require(dao.deletePlayer(playerId) == 1) { "Player was not found" }
             enqueue = markTeamPending(player.teamId)
         }
-        if (enqueue) syncScheduler.enqueueForCurrentAccount()
+        if (enqueue) syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
 
     override suspend fun setCaptain(teamId: String, playerId: String) {
@@ -113,7 +113,7 @@ class RoomTeamRepository @Inject constructor(
         }
         return syncDao.markPendingIfLinked(
             localId = teamId, type = "TEAM", ownerUid = link.ownerUid,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(), operationToken = UUID.randomUUID().toString()
         )
     }
 
