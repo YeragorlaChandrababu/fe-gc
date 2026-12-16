@@ -585,7 +585,7 @@ class FirebaseOrganizationRepository @Inject constructor(
                 lastSyncedAt = null
             )
         )
-        syncScheduler.enqueueForCurrentAccount()
+        syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
 
     override suspend fun syncLinkedOrganizations(accountId: String) {

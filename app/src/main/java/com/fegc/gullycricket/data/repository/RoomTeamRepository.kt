@@ -63,7 +63,7 @@ class RoomTeamRepository @Inject constructor(
             ))
             enqueue = markTeamPending(teamId)
         }
-        if (enqueue) syncScheduler.enqueueForCurrentAccount()
+        if (enqueue) syncScheduler.enqueueOrganizationsForCurrentAccount()
         return id
     }
 

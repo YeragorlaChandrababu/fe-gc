@@ -29,6 +29,7 @@ interface MatchSyncScheduler {
     fun startObservingAuth()
     fun currentAccountId(): String?
     fun enqueueForCurrentAccount()
+    fun enqueueOrganizationsForCurrentAccount() = Unit
 }
 
 @Singleton
@@ -69,7 +70,11 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
     override fun currentAccountId(): String? = firebaseAuth.currentUser?.uid
 
     override fun enqueueForCurrentAccount() {
-        currentAccountId()?.let { accountId -> enqueueOneTime(accountId); enqueueOrganizationOneTime(accountId) }
+        currentAccountId()?.let(::enqueueOneTime)
+    }
+
+    override fun enqueueOrganizationsForCurrentAccount() {
+        currentAccountId()?.let(::enqueueOrganizationOneTime)
     }
 
     private fun scheduleForAccount(accountId: String) {
