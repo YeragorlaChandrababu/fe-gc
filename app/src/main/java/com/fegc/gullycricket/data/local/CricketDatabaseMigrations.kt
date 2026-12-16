@@ -62,5 +62,6 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         database.execSQL("ALTER TABLE organization_sync_links ADD COLUMN syncConflict INTEGER NOT NULL DEFAULT 0")
         database.execSQL("ALTER TABLE organization_sync_links ADD COLUMN conflictRemoteVersion INTEGER")
         database.execSQL("ALTER TABLE organization_sync_outbox ADD COLUMN operationToken TEXT NOT NULL DEFAULT ''")
+        database.execSQL("UPDATE organization_sync_outbox SET operationToken = id || ':' || revision || ':' || updatedAt || ':' || ownerUid WHERE operationToken = ''")
     }
 }
