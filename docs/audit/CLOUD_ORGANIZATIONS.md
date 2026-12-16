@@ -55,3 +55,7 @@ A dedicated account-scoped WorkManager worker drains the Room organization outbo
 
 
 The worker also restores owner-owned cloud teams (including player rosters) and public tournaments with their registered teams into Room on another device. It skips a remote snapshot when a local edit is pending, when a same-name local record would collide, or when the organization link belongs to a different account. Organization sync is currently owner-scoped; mirroring organizations for invited non-owner members and explicit multi-device conflict resolution remain follow-up work. Concurrent owner edits currently use a latest-successful-upload-wins policy.
+
+Direct cloud player additions and removals also increment the parent team's sync version in the same Firestore transaction. A stale client therefore detects roster changes made through either the offline-first local workflow or the direct cloud-management workflow. The v4-to-v5 Room migration backfills stable operation tokens for any pre-existing outbox rows.
+
+The Teams and Tournaments screens now show a conflict banner when automatic synchronization is paused. Explicit user actions to keep the local snapshot or replace it with the cloud snapshot are the next UI milestone; until then, conflicted local data and its outbox row remain preserved.
