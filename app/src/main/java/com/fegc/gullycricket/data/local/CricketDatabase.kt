@@ -382,6 +382,15 @@ interface TeamDao {
     @Insert
     suspend fun insertTeam(team: TeamEntity)
 
+    @androidx.room.Update
+    suspend fun updateTeam(team: TeamEntity): Int
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun insertPlayers(players: List<PlayerEntity>)
+
+    @Query("DELETE FROM players WHERE teamId = :teamId")
+    suspend fun deletePlayersForTeam(teamId: String)
+
     @Insert
     suspend fun insertPlayer(player: PlayerEntity)
 
@@ -425,6 +434,15 @@ interface TournamentDao {
 
     @Insert
     suspend fun insertTournament(tournament: TournamentEntity)
+
+    @androidx.room.Update
+    suspend fun updateTournament(tournament: TournamentEntity): Int
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun upsertTournamentTeams(teams: List<TournamentTeamEntity>)
+
+    @Query("DELETE FROM tournament_teams WHERE tournamentId = :tournamentId")
+    suspend fun deleteTournamentTeams(tournamentId: String)
 
     @Insert
     suspend fun insertTournamentTeams(teams: List<TournamentTeamEntity>)
