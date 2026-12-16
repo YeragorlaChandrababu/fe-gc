@@ -189,7 +189,7 @@ service cloud.firestore {
           && request.resource.data.actorId == request.auth.uid
           && request.resource.data.targetUserId is string
           && request.resource.data.targetUserId.size() > 0
-          && request.resource.data.action in ["ROLE_CHANGED", "MEMBER_REINSTATED", "MEMBER_REMOVED", "MEMBER_SUSPENDED"]
+          && request.resource.data.action in ["ROLE_CHANGED", "MEMBER_REINSTATED", "MEMBER_REMOVED", "MEMBER_SUSPENDED", "REGISTRATION_APPROVED", "REGISTRATION_REJECTED"]
           && request.resource.data.createdAt == request.time
           && request.resource.data.keys().hasOnly(["action", "actorId", "targetUserId", "previousRole", "newRole", "previousStatus", "newStatus", "createdAt"]);
         allow update, delete: if false;
@@ -375,7 +375,7 @@ service cloud.firestore {
           && request.resource.data.actorId == request.auth.uid
           && request.resource.data.targetUserId is string
           && request.resource.data.targetUserId.size() > 0
-          && request.resource.data.action in ["ROLE_CHANGED", "MEMBER_REINSTATED", "MEMBER_REMOVED", "MEMBER_SUSPENDED"]
+          && request.resource.data.action in ["ROLE_CHANGED", "MEMBER_REINSTATED", "MEMBER_REMOVED", "MEMBER_SUSPENDED", "REGISTRATION_APPROVED", "REGISTRATION_REJECTED"]
           && request.resource.data.createdAt == request.time
           && request.resource.data.keys().hasOnly(["action", "actorId", "targetUserId", "previousRole", "newRole", "previousStatus", "newStatus", "createdAt"]);
         allow update, delete: if false;

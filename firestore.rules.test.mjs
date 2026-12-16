@@ -668,7 +668,7 @@ describe("tournament team registration workflow", () => {
     ));
   });
 
-  it("allows tournament organizers to approve a pending registration", async () => {
+  it("allows tournament organizers to record immutable registration review history", async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const admin = ctx.firestore();
       await setDoc(doc(admin, "tournaments/cup-1"), tournament);
@@ -679,10 +679,19 @@ describe("tournament team registration workflow", () => {
         ...registration, createdAt: new Date(), updatedAt: new Date(),
       });
     });
+    const db = userDb("organizer-a");
     await assertSucceeds(updateDoc(
-      doc(userDb("organizer-a"), "tournaments/cup-1/registrations/team-1"),
+      doc(db, "tournaments/cup-1/registrations/team-1"),
       { status: "APPROVED", updatedAt: serverTimestamp() },
     ));
+    const event = doc(db, "tournaments/cup-1/auditLogs/review-1");
+    await assertSucceeds(setDoc(event, {
+      action: "REGISTRATION_APPROVED", actorId: "organizer-a",
+      targetUserId: "team-owner", previousRole: "", newRole: "",
+      previousStatus: "PENDING", newStatus: "APPROVED",
+      createdAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(event, { action: "REGISTRATION_REJECTED" }));
   });
 
   it("prevents a non-member or private tournament from accepting applications", async () => {

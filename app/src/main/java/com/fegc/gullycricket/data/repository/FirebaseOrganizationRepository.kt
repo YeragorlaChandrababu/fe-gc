@@ -701,22 +701,33 @@ class FirebaseOrganizationRepository @Inject constructor(
         require(tournamentId.isNotBlank() && teamId.isNotBlank()) {
             "Tournament and team IDs are required"
         }
-        val reference = firestore.collection(TOURNAMENTS).document(tournamentId)
-            .collection(REGISTRATIONS).document(teamId)
+        val tournamentReference = firestore.collection(TOURNAMENTS).document(tournamentId)
+        val reference = tournamentReference.collection(REGISTRATIONS).document(teamId)
+        val event = tournamentReference.collection(AUDIT_LOGS).document()
+        val actorId = requireSignedInUser()
         firestore.runTransaction { transaction ->
             val snapshot = transaction.get(reference)
             require(snapshot.exists()) { "Team registration was not found" }
-            require(snapshot.getString("status") == TeamRegistrationStatus.PENDING.name) {
+            val previousStatus = snapshot.getString("status")
+            require(previousStatus == TeamRegistrationStatus.PENDING.name) {
                 "Only pending registrations can be reviewed"
             }
+            val nextStatus = if (approved) TeamRegistrationStatus.APPROVED.name
+                else TeamRegistrationStatus.REJECTED.name
             transaction.update(
                 reference,
                 mapOf(
-                    "status" to if (approved) TeamRegistrationStatus.APPROVED.name
-                    else TeamRegistrationStatus.REJECTED.name,
+                    "status" to nextStatus,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
+            transaction.set(event, auditPayload(
+                action = if (approved) "REGISTRATION_APPROVED" else "REGISTRATION_REJECTED",
+                actorId = actorId,
+                targetUserId = snapshot.getString("submittedBy").orEmpty(),
+                previousStatus = previousStatus.orEmpty(),
+                newStatus = nextStatus
+            ))
         }.await()
     }
 
