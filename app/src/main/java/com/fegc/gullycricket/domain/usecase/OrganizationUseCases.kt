@@ -262,3 +262,22 @@ class ReinstateOrganizationMemberUseCase @Inject constructor(
         repository.reinstateOrganizationMember(type, organizationId, validateMemberUserId(userId))
     }
 }
+
+
+class UpdateOrganizationMemberRoleUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    suspend operator fun invoke(
+        type: com.fegc.gullycricket.domain.model.OrganizationType,
+        organizationId: String,
+        userId: String,
+        role: String
+    ) {
+        require(organizationId.isNotBlank() && userId.isNotBlank()) { "Organization and member are required" }
+        val allowed = if (type == com.fegc.gullycricket.domain.model.OrganizationType.TEAM)
+            setOf("MANAGER", "CAPTAIN", "PLAYER")
+        else setOf("ORGANIZER", "SCORER", "PLAYER", "SPECTATOR")
+        require(role in allowed) { "Select a valid role" }
+        repository.updateOrganizationMemberRole(type, organizationId, validateMemberUserId(userId), role)
+    }
+}

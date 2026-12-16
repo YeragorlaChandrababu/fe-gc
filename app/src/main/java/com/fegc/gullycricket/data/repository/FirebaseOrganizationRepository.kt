@@ -211,6 +211,32 @@ class FirebaseOrganizationRepository @Inject constructor(
         }
     }
 
+    override suspend fun updateOrganizationMemberRole(
+        type: OrganizationType,
+        organizationId: String,
+        userId: String,
+        role: String
+    ) {
+        requireSignedInUser()
+        val allowedRoles = if (type == OrganizationType.TEAM)
+            setOf("MANAGER", "CAPTAIN", "PLAYER")
+        else setOf("ORGANIZER", "SCORER", "PLAYER", "SPECTATOR")
+        require(role in allowedRoles) { "Invalid member role" }
+        val collection = if (type == OrganizationType.TEAM) TEAMS else TOURNAMENTS
+        val member = firestore.collection(collection).document(organizationId).collection(MEMBERS).document(userId)
+        val inbox = firestore.collection("userInvitations").document(userId).collection("items")
+            .document(type.name + "_" + organizationId)
+        firestore.runTransaction { transaction ->
+            val membership = transaction.get(member)
+            val invitation = transaction.get(inbox)
+            require(membership.exists()) { "Member was not found" }
+            require(membership.getString("role") != "OWNER") { "Owner role cannot be changed" }
+            require(membership.getString("status") != MembershipStatus.SUSPENDED.name) { "Reinstate this member before changing their role" }
+            transaction.update(member, mapOf("role" to role, "updatedAt" to FieldValue.serverTimestamp()))
+            if (invitation.exists()) transaction.update(inbox, mapOf("role" to role, "updatedAt" to FieldValue.serverTimestamp()))
+        }.await()
+    }
+
     override suspend fun reinstateOrganizationMember(
         type: OrganizationType,
         organizationId: String,

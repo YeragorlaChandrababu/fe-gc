@@ -30,7 +30,9 @@ fun OrganizationMemberActionsDialog(
     onDismiss: () -> Unit,
     onSuspend: (String) -> Unit,
     onRemove: (String) -> Unit,
-    onReinvite: (String) -> Unit
+    onReinvite: (String) -> Unit,
+    onChangeRole: (String, String) -> Unit,
+    availableRoles: List<String>
 ) {
     var userId by remember { mutableStateOf("") }
     val valid = userId.trim().isNotBlank() && userId.trim().length <= 128
@@ -54,13 +56,19 @@ fun OrganizationMemberActionsDialog(
                             }
                             Text(member.status.name.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
                             if (member.role != "OWNER") {
-                                TextButton(onClick = {
-                                    if (member.status == MembershipStatus.SUSPENDED) onReinvite(member.userId)
-                                    else onSuspend(member.userId)
-                                }) {
-                                    Text(if (member.status == MembershipStatus.SUSPENDED) "Reinstate" else "Suspend")
+                                Column {
+                                    availableRoles.filter { it != member.role }.forEach { role ->
+                                        TextButton(
+                                            enabled = member.status == MembershipStatus.ACTIVE,
+                                            onClick = { onChangeRole(member.userId, role) }
+                                        ) { Text("Set $role") }
+                                    }
+                                    TextButton(onClick = {
+                                        if (member.status == MembershipStatus.SUSPENDED) onReinvite(member.userId)
+                                        else onSuspend(member.userId)
+                                    }) { Text(if (member.status == MembershipStatus.SUSPENDED) "Reinstate" else "Suspend") }
+                                    TextButton(onClick = { onRemove(member.userId) }) { Text("Remove") }
                                 }
-                                TextButton(onClick = { onRemove(member.userId) }) { Text("Remove") }
                             }
                         }
                     }

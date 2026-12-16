@@ -28,6 +28,7 @@ import com.fegc.gullycricket.domain.usecase.AcceptTournamentInvitationUseCase
 import com.fegc.gullycricket.domain.usecase.SuspendOrganizationMemberUseCase
 import com.fegc.gullycricket.domain.usecase.RemoveOrganizationMemberUseCase
 import com.fegc.gullycricket.domain.usecase.ReinstateOrganizationMemberUseCase
+import com.fegc.gullycricket.domain.usecase.UpdateOrganizationMemberRoleUseCase
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -54,6 +55,7 @@ class TournamentViewModel @Inject constructor(
     private val suspendOrganizationMember: SuspendOrganizationMemberUseCase,
     private val removeOrganizationMember: RemoveOrganizationMemberUseCase,
     private val reinstateOrganizationMember: ReinstateOrganizationMemberUseCase,
+    private val updateOrganizationMemberRole: UpdateOrganizationMemberRoleUseCase,
     private val observeRegistrations: ObserveTournamentRegistrationsUseCase,
     private val reviewRegistrationUseCase: ReviewTeamRegistrationUseCase,
     observeMyInvitations: ObserveMyInvitationsUseCase,
@@ -201,6 +203,14 @@ class TournamentViewModel @Inject constructor(
             clearError()
             try { suspendOrganizationMember(OrganizationType.TOURNAMENT, tournamentId, userId) }
             catch (error: Exception) { reportError("Could not suspend tournament member", error) }
+        }
+    }
+
+    fun updateMemberRole(organizationId: String, userId: String, role: String) {
+        viewModelScope.launch {
+            clearError()
+            try { updateOrganizationMemberRole(OrganizationType.TOURNAMENT, organizationId, userId, role) }
+            catch (error: Exception) { reportError("Could not update member role", error) }
         }
     }
 

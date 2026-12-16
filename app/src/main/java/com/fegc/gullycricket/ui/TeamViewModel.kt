@@ -25,6 +25,7 @@ import com.fegc.gullycricket.domain.usecase.AcceptTeamInvitationUseCase
 import com.fegc.gullycricket.domain.usecase.SuspendOrganizationMemberUseCase
 import com.fegc.gullycricket.domain.usecase.RemoveOrganizationMemberUseCase
 import com.fegc.gullycricket.domain.usecase.ReinstateOrganizationMemberUseCase
+import com.fegc.gullycricket.domain.usecase.UpdateOrganizationMemberRoleUseCase
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -46,6 +47,7 @@ class TeamViewModel @Inject constructor(
     private val suspendOrganizationMember: SuspendOrganizationMemberUseCase,
     private val removeOrganizationMember: RemoveOrganizationMemberUseCase,
     private val reinstateOrganizationMember: ReinstateOrganizationMemberUseCase,
+    private val updateOrganizationMemberRole: UpdateOrganizationMemberRoleUseCase,
     observeMyInvitations: ObserveMyInvitationsUseCase,
     private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase,
     observeLinkedTeamIds: ObserveLinkedTeamIdsUseCase,
@@ -159,6 +161,14 @@ class TeamViewModel @Inject constructor(
             clearError()
             try { suspendOrganizationMember(OrganizationType.TEAM, teamId, userId) }
             catch (error: Exception) { reportError("Could not suspend team member", error) }
+        }
+    }
+
+    fun updateMemberRole(organizationId: String, userId: String, role: String) {
+        viewModelScope.launch {
+            clearError()
+            try { updateOrganizationMemberRole(OrganizationType.TEAM, organizationId, userId, role) }
+            catch (error: Exception) { reportError("Could not update member role", error) }
         }
     }
 

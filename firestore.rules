@@ -109,6 +109,16 @@ service cloud.firestore {
       allow delete: if ownsProfile();
     }
 
+    function isTeamOwner(teamId) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/teams/$(teamId)).data.ownerId == request.auth.uid;
+    }
+
+    function isTournamentOwner(tournamentId) {
+      return request.auth != null
+        && get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerId == request.auth.uid;
+    }
+
     function isTeamManager(teamId) {
       return request.auth != null
         && (
@@ -244,7 +254,7 @@ service cloud.firestore {
         ) || (
           isTeamManager(teamId)
           && request.resource.data.userId == memberId
-          && request.resource.data.role in ["MANAGER", "CAPTAIN", "PLAYER"]
+          && ((request.resource.data.role == "MANAGER" && isTeamOwner(teamId)) || (request.resource.data.role in ["CAPTAIN", "PLAYER"] && isTeamManager(teamId)))
           && request.resource.data.status == "INVITED"
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time
@@ -417,7 +427,7 @@ service cloud.firestore {
         ) || (
           isTournamentManager(tournamentId)
           && request.resource.data.userId == memberId
-          && request.resource.data.role in ["ORGANIZER", "SCORER", "PLAYER", "SPECTATOR"]
+          && ((request.resource.data.role == "ORGANIZER" && isTournamentOwner(tournamentId)) || (request.resource.data.role in ["SCORER", "PLAYER", "SPECTATOR"] && isTournamentManager(tournamentId)))
           && request.resource.data.status == "INVITED"
           && request.resource.data.createdAt == request.time
           && request.resource.data.updatedAt == request.time
