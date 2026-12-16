@@ -3,6 +3,7 @@ package com.fegc.gullycricket.domain.repository
 import com.fegc.gullycricket.domain.model.NewPlayer
 import com.fegc.gullycricket.domain.model.OrganizationMembership
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
+import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
 import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import com.fegc.gullycricket.domain.model.TeamProfile

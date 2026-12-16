@@ -162,6 +162,7 @@ service cloud.firestore {
         && request.resource.data.location is string
         && request.resource.data.location.size() <= 80
         && request.resource.data.colorHex.matches("^#[0-9A-Fa-f]{6}$")
+        && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["syncVersion", "lastSyncOperationId"])
           || (request.resource.data.syncVersion is int
