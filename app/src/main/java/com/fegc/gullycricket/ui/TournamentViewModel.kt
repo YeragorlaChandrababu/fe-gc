@@ -23,6 +23,7 @@ import com.fegc.gullycricket.domain.usecase.ReviewTeamRegistrationUseCase
 import com.fegc.gullycricket.domain.model.calculateTournamentStandings
 import com.fegc.gullycricket.domain.repository.MatchRepository
 import com.fegc.gullycricket.domain.repository.TournamentRepository
+import com.fegc.gullycricket.domain.repository.OrganizationRepository
 import com.fegc.gullycricket.domain.usecase.CreateTournamentUseCase
 import com.fegc.gullycricket.domain.usecase.PublishLocalTournamentUseCase
 import com.fegc.gullycricket.domain.usecase.InviteTournamentMemberUseCase
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -50,6 +52,7 @@ import kotlinx.coroutines.launch
 class TournamentViewModel @Inject constructor(
     repository: TournamentRepository,
     matches: MatchRepository,
+    private val organizationRepository: OrganizationRepository,
     private val createTournament: CreateTournamentUseCase,
     private val publishLocalTournament: PublishLocalTournamentUseCase,
     private val inviteTournamentMember: InviteTournamentMemberUseCase,
@@ -188,6 +191,41 @@ class TournamentViewModel @Inject constructor(
     }
     fun linkFixtureMatch(fixtureId: String, matchId: String) {
         viewModelScope.launch { clearError(); try { repository.linkFixtureMatch(fixtureId, matchId) } catch (error: Exception) { reportError("Could not link fixture match", error) } }
+    }
+
+    fun observeSharedTournamentFixtures(tournamentId: String) =
+        organizationRepository.observeTournamentFixtures(tournamentId)
+
+    fun saveSharedTournamentFixtures(tournamentId: String, generated: List<com.fegc.gullycricket.domain.model.TournamentFixture>) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                val existing = organizationRepository.observeTournamentFixtures(tournamentId).first()
+                    .associateBy { it.round to it.matchNumber }
+                val fixtures = generated.map { item ->
+                    val old = existing[item.round to item.matchNumber]?.takeIf {
+                        it.homeTeam.id == item.homeTeam.id && it.awayTeam.id == item.awayTeam.id
+                    }
+                    PersistedTournamentFixture(
+                        id = old?.id ?: "$tournamentId:${item.round}:${item.matchNumber}",
+                        tournamentId = tournamentId, round = item.round, matchNumber = item.matchNumber,
+                        homeTeam = item.homeTeam, awayTeam = item.awayTeam,
+                        status = old?.status ?: com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED,
+                        scheduledAtMillis = old?.scheduledAtMillis, venue = old?.venue.orEmpty(),
+                        overs = old?.overs ?: 5, matchId = old?.matchId
+                    )
+                }
+                organizationRepository.saveTournamentFixtures(tournamentId, fixtures)
+            } catch (error: Exception) { reportError("Could not save shared tournament fixtures", error) }
+        }
+    }
+
+    fun updateSharedTournamentFixture(fixture: PersistedTournamentFixture) {
+        viewModelScope.launch {
+            clearError()
+            try { organizationRepository.updateTournamentFixture(fixture) }
+            catch (error: Exception) { reportError("Could not update shared fixture", error) }
+        }
     }
 
     fun publish(tournament: TournamentProfile) {

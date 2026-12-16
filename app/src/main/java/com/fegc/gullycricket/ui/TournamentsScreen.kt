@@ -111,23 +111,11 @@ fun TournamentsScreen(
             if (joinedTournaments.isNotEmpty()) {
                 Text("Tournaments shared with me", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
                 joinedTournaments.forEach { joined ->
-                    Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
-                        Column(Modifier.padding(12.dp)) {
-                            Text(joined.organizationName, style = MaterialTheme.typography.titleSmall)
-                            Text("Role: " + joined.role.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall)
-                            joined.tournamentStatus?.let { Text("Status: " + it.lowercase().replace('_', ' ').replaceFirstChar { value -> value.uppercase() }, style = MaterialTheme.typography.bodySmall) }
-                            Text("${joined.registrations.size} registered teams", style = MaterialTheme.typography.bodySmall)
-                            if (joined.registrations.isNotEmpty()) {
-                                Text(joined.registrations.take(5).joinToString(" · ") { it.teamName }, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text("Shared cloud tournament · read-only on this device", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (joined.role in setOf("OWNER", "ORGANIZER")) {
-                                OutlinedButton(onClick = { managingMembership = joined }, modifier = Modifier.fillMaxWidth()) {
-                                    Text("Manage members")
-                                }
-                            }
-                        }
-                    }
+                    SharedTournamentCard(
+                        joined = joined,
+                        viewModel = viewModel,
+                        onManageMembers = { managingMembership = joined }
+                    )
                 }
             }
             OutlinedButton(
@@ -243,6 +231,90 @@ fun TournamentsScreen(
             onCreate = { name, teamIds ->
                 viewModel.create(name, teamIds)
                 showCreate = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun SharedTournamentCard(
+    joined: com.fegc.gullycricket.domain.model.JoinedOrganization,
+    viewModel: TournamentViewModel,
+    onManageMembers: () -> Unit
+) {
+    val fixtureFlow = remember(joined.organizationId) {
+        viewModel.observeSharedTournamentFixtures(joined.organizationId)
+    }
+    val fixtures by fixtureFlow.collectAsStateWithLifecycle(emptyList())
+    var editingFixture by remember(joined.organizationId) {
+        mutableStateOf<com.fegc.gullycricket.domain.model.PersistedTournamentFixture?>(null)
+    }
+    val canManageFixtures = joined.role in setOf("OWNER", "ORGANIZER")
+    val approvedTeams = joined.registrations
+        .filter { it.status == TeamRegistrationStatus.APPROVED }
+        .map { com.fegc.gullycricket.domain.model.TournamentTeam(it.teamId, it.teamName) }
+
+    Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(joined.organizationName, style = MaterialTheme.typography.titleSmall)
+            Text("Role: " + joined.role.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall)
+            joined.tournamentStatus?.let {
+                Text("Status: " + it.lowercase().replace('_', ' ').replaceFirstChar { value -> value.uppercase() }, style = MaterialTheme.typography.bodySmall)
+            }
+            Text("${joined.registrations.size} registered teams", style = MaterialTheme.typography.bodySmall)
+            if (joined.registrations.isNotEmpty()) {
+                Text(joined.registrations.take(5).joinToString(" · ") { it.teamName }, style = MaterialTheme.typography.bodySmall)
+            }
+            HorizontalDivider()
+            Text("FIXTURES · ${fixtures.size}", style = MaterialTheme.typography.labelLarge)
+            if (fixtures.isEmpty()) {
+                Text("No fixture schedule published yet.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                fixtures.sortedWith(compareBy({ it.round }, { it.matchNumber })).forEach { fixture ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text("R${fixture.round} · ${fixture.homeTeam.name} vs ${fixture.awayTeam.name}", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                "${fixture.status.name} · " +
+                                    (fixture.scheduledAtMillis?.let { java.text.SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(java.util.Date(it)) } ?: "Date TBD") +
+                                    (fixture.venue.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (canManageFixtures) {
+                            TextButton(onClick = { editingFixture = fixture }) { Text("Edit") }
+                        }
+                    }
+                }
+            }
+            if (canManageFixtures) {
+                OutlinedButton(
+                    onClick = {
+                        viewModel.saveSharedTournamentFixtures(
+                            joined.organizationId,
+                            com.fegc.gullycricket.domain.model.generateRoundRobinFixtures(approvedTeams)
+                        )
+                    },
+                    enabled = approvedTeams.size >= 2,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (fixtures.isEmpty()) "Generate fixture schedule" else "Refresh fixture schedule") }
+                OutlinedButton(onClick = onManageMembers, modifier = Modifier.fillMaxWidth()) {
+                    Text("Manage members")
+                }
+                Text("Organizer controls · changes sync to the cloud", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            } else {
+                Text("Shared cloud tournament · view only", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    editingFixture?.let { fixture ->
+        FixtureScheduleDialog(
+            fixture = fixture,
+            onDismiss = { editingFixture = null },
+            onSave = { updated ->
+                viewModel.updateSharedTournamentFixture(updated)
+                editingFixture = null
             }
         )
     }

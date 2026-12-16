@@ -24,6 +24,9 @@ import com.fegc.gullycricket.domain.model.OrganizationType
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import com.fegc.gullycricket.domain.model.TeamProfile
 import com.fegc.gullycricket.domain.model.TournamentProfile
+import com.fegc.gullycricket.domain.model.PersistedTournamentFixture
+import com.fegc.gullycricket.domain.model.TournamentFixtureStatus
+import com.fegc.gullycricket.domain.model.TournamentTeam
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import com.fegc.gullycricket.domain.repository.OrganizationRepository
 import com.google.firebase.auth.FirebaseAuth
@@ -456,6 +459,93 @@ class FirebaseOrganizationRepository @Inject constructor(
                 }
             }
         awaitClose { registration.remove() }
+    }
+
+    override fun observeTournamentFixtures(tournamentId: String): Flow<List<PersistedTournamentFixture>> = callbackFlow {
+        require(tournamentId.isNotBlank()) { "Tournament ID is required" }
+        requireSignedInUser()
+        val registration = firestore.collection(TOURNAMENTS).document(tournamentId)
+            .collection(FIXTURES).addSnapshotListener { snapshot, error ->
+                when {
+                    error != null -> close(error)
+                    snapshot == null -> close(IllegalStateException("Empty tournament fixture snapshot"))
+                    else -> trySend(snapshot.documents.mapNotNull { it.toTournamentFixture(tournamentId) })
+                }
+            }
+        awaitClose { registration.remove() }
+    }
+
+    override suspend fun saveTournamentFixtures(
+        tournamentId: String,
+        fixtures: List<PersistedTournamentFixture>
+    ) {
+        requireSignedInUser()
+        require(tournamentId.isNotBlank() && fixtures.all { it.tournamentId == tournamentId }) {
+            "Fixture tournament mismatch"
+        }
+        require(fixtures.map { it.id }.distinct().size == fixtures.size) { "Duplicate fixture IDs" }
+        require(fixtures.all { it.round > 0 && it.matchNumber > 0 && it.homeTeam.id.isNotBlank() &&
+            it.awayTeam.id.isNotBlank() && it.homeTeam.id != it.awayTeam.id && it.overs in 1..50 &&
+            it.venue.length <= 120 }) { "Fixture details are invalid" }
+        val collection = firestore.collection(TOURNAMENTS).document(tournamentId).collection(FIXTURES)
+        val existing = collection.get().await().documents.associateBy { it.id }
+        existing.values.filter { it.getString("matchId") != null }.forEach { saved ->
+            val next = fixtures.firstOrNull { it.id == saved.id }
+            require(next != null &&
+                next.homeTeam.id == saved.getString("homeTeamId") &&
+                next.awayTeam.id == saved.getString("awayTeamId") &&
+                next.matchId == saved.getString("matchId")) {
+                "A fixture linked to a match cannot be removed or reassigned"
+            }
+        }
+        fixtures.chunked(MAX_FIXTURES_PER_BATCH).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { fixture ->
+                batch.set(collection.document(fixture.id), fixture.toCloudMap())
+            }
+            batch.commit().await()
+        }
+        existing.keys.filterNot { id -> fixtures.any { it.id == id } }
+            .toList().chunked(MAX_FIXTURES_PER_BATCH).forEach { staleIds ->
+                val batch = firestore.batch()
+                staleIds.forEach { id -> batch.delete(collection.document(id)) }
+                batch.commit().await()
+            }
+    }
+
+    override suspend fun updateTournamentFixture(fixture: PersistedTournamentFixture) {
+        requireSignedInUser()
+        require(fixture.id.isNotBlank() && fixture.tournamentId.isNotBlank()) { "Fixture ID is required" }
+        require(fixture.overs in 1..50 && fixture.venue.length <= 120) { "Fixture settings are invalid" }
+        firestore.collection(TOURNAMENTS).document(fixture.tournamentId)
+            .collection(FIXTURES).document(fixture.id)
+            .set(fixture.toCloudMap()).await()
+    }
+
+    private fun PersistedTournamentFixture.toCloudMap(): Map<String, Any?> = mapOf(
+        "id" to id, "tournamentId" to tournamentId, "round" to round, "matchNumber" to matchNumber,
+        "homeTeamId" to homeTeam.id, "homeTeamName" to homeTeam.name,
+        "awayTeamId" to awayTeam.id, "awayTeamName" to awayTeam.name,
+        "status" to status.name, "scheduledAtMillis" to scheduledAtMillis,
+        "venue" to venue.trim(), "overs" to overs, "matchId" to matchId
+    )
+
+    private fun DocumentSnapshot.toTournamentFixture(tournamentId: String): PersistedTournamentFixture? = try {
+        val homeId = requireNotNull(getString("homeTeamId"))
+        val awayId = requireNotNull(getString("awayTeamId"))
+        PersistedTournamentFixture(
+            id = requireNotNull(getString("id")), tournamentId = tournamentId,
+            round = requireNotNull(getLong("round")).toInt(),
+            matchNumber = requireNotNull(getLong("matchNumber")).toInt(),
+            homeTeam = TournamentTeam(homeId, requireNotNull(getString("homeTeamName"))),
+            awayTeam = TournamentTeam(awayId, requireNotNull(getString("awayTeamName"))),
+            status = runCatching { TournamentFixtureStatus.valueOf(getString("status").orEmpty()) }
+                .getOrDefault(TournamentFixtureStatus.SCHEDULED),
+            scheduledAtMillis = getLong("scheduledAtMillis"), venue = getString("venue").orEmpty(),
+            overs = getLong("overs")?.toInt() ?: 5, matchId = getString("matchId")
+        )
+    } catch (_: Exception) {
+        null
     }
 
     override suspend fun createCloudTeam(
