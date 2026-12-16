@@ -183,6 +183,18 @@ service cloud.firestore {
         ]);
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
 
+      match /auditLogs/{eventId} {
+        allow get, list: if isTeamManager(teamId);
+        allow create: if isTeamManager(teamId)
+          && request.resource.data.actorId == request.auth.uid
+          && request.resource.data.targetUserId is string
+          && request.resource.data.targetUserId.size() > 0
+          && request.resource.data.action in ["ROLE_CHANGED", "MEMBER_REINSTATED", "MEMBER_REMOVED", "MEMBER_SUSPENDED"]
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(["action", "actorId", "targetUserId", "previousRole", "newRole", "previousStatus", "newStatus", "createdAt"]);
+        allow update, delete: if false;
+      }
+
       match /players/{playerId} {
         allow get, list: if isActiveTeamMember(teamId);
         allow create: if isTeamManager(teamId)
@@ -356,6 +368,18 @@ service cloud.firestore {
           "id", "ownerId", "name", "isPublic", "status", "logoUrl", "createdAt", "updatedAt", "syncVersion", "lastSyncOperationId"
         ]);
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
+
+      match /auditLogs/{eventId} {
+        allow get, list: if isTournamentManager(tournamentId);
+        allow create: if isTournamentManager(tournamentId)
+          && request.resource.data.actorId == request.auth.uid
+          && request.resource.data.targetUserId is string
+          && request.resource.data.targetUserId.size() > 0
+          && request.resource.data.action in ["ROLE_CHANGED", "MEMBER_REINSTATED", "MEMBER_REMOVED", "MEMBER_SUSPENDED"]
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(["action", "actorId", "targetUserId", "previousRole", "newRole", "previousStatus", "newStatus", "createdAt"]);
+        allow update, delete: if false;
+      }
 
       match /registrations/{teamId} {
         allow get: if request.auth != null

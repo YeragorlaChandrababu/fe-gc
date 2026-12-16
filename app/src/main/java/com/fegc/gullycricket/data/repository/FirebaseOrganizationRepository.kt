@@ -15,6 +15,7 @@ import com.fegc.gullycricket.domain.model.PlayerRole
 import com.fegc.gullycricket.domain.model.TeamRegistrationStatus
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.model.OrganizationMembership
+import com.fegc.gullycricket.domain.model.OrganizationAuditEvent
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
 import com.fegc.gullycricket.domain.model.JoinedOrganization
 import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
@@ -138,6 +139,26 @@ class FirebaseOrganizationRepository @Inject constructor(
                 role in setOf(TournamentMemberRole.OWNER.name, TournamentMemberRole.ORGANIZER.name)
             }
             if (canManageMembers) {
+                listeners += organizationRef.collection(AUDIT_LOGS)
+                    .orderBy("createdAt", com.google.firebase.firestore.Query.Direction.DESCENDING)
+                    .limit(30).addSnapshotListener { snapshot, error ->
+                        if (error != null) close(error)
+                        else if (snapshot != null) {
+                            val events = snapshot.documents.map { event ->
+                                OrganizationAuditEvent(
+                                    id = event.id, action = event.getString("action").orEmpty(),
+                                    actorId = event.getString("actorId").orEmpty(),
+                                    targetUserId = event.getString("targetUserId").orEmpty(),
+                                    previousRole = event.getString("previousRole").orEmpty(),
+                                    newRole = event.getString("newRole").orEmpty(),
+                                    previousStatus = event.getString("previousStatus").orEmpty(),
+                                    newStatus = event.getString("newStatus").orEmpty(),
+                                    createdAtMillis = event.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                                )
+                            }
+                            update(key) { it.copy(auditEvents = events) }
+                        }
+                    }
                 listeners += organizationRef.collection(MEMBERS).addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         close(error)
@@ -232,8 +253,11 @@ class FirebaseOrganizationRepository @Inject constructor(
             require(membership.exists()) { "Member was not found" }
             require(membership.getString("role") != "OWNER") { "Owner role cannot be changed" }
             require(membership.getString("status") != MembershipStatus.SUSPENDED.name) { "Reinstate this member before changing their role" }
+            val previousRole = membership.getString("role").orEmpty()
+            val event = firestore.collection(collection).document(organizationId).collection(AUDIT_LOGS).document()
             transaction.update(member, mapOf("role" to role, "updatedAt" to FieldValue.serverTimestamp()))
             if (invitation.exists()) transaction.update(inbox, mapOf("role" to role, "updatedAt" to FieldValue.serverTimestamp()))
+            transaction.set(event, auditPayload("ROLE_CHANGED", requireSignedInUser(), userId, previousRole, role))
         }.await()
     }
 
@@ -255,9 +279,15 @@ class FirebaseOrganizationRepository @Inject constructor(
             require(membership.exists() && membership.getString("status") == MembershipStatus.SUSPENDED.name) {
                 "Only suspended members can be reinstated"
             }
+            val previousRole = membership.getString("role").orEmpty()
+            val event = organizationReference.collection(AUDIT_LOGS).document()
             transaction.update(member, mapOf(
                 "status" to MembershipStatus.ACTIVE.name,
                 "updatedAt" to FieldValue.serverTimestamp()
+            ))
+            transaction.set(event, auditPayload(
+                "MEMBER_REINSTATED", requireSignedInUser(), userId,
+                previousRole, previousRole, MembershipStatus.SUSPENDED.name, MembershipStatus.ACTIVE.name
             ))
             if (invitation.exists()) transaction.update(inbox, mapOf(
                 "status" to MembershipStatus.ACTIVE.name,
@@ -311,9 +341,12 @@ class FirebaseOrganizationRepository @Inject constructor(
             val membership = transaction.get(member)
             val invitation = transaction.get(inbox)
             require(membership.exists()) { "Organization membership was not found" }
-            require(membership.getString("role") !=
+            val previousRole = membership.getString("role").orEmpty()
+            val previousStatus = membership.getString("status").orEmpty()
+            require(previousRole !=
                 if (type == OrganizationType.TEAM) TeamMemberRole.OWNER.name else TournamentMemberRole.OWNER.name
             ) { "The organization owner cannot be removed" }
+            val event = firestore.collection(collection).document(organizationId).collection(AUDIT_LOGS).document()
             if (remove) {
                 transaction.delete(member)
                 if (invitation.exists()) transaction.delete(inbox)
@@ -327,6 +360,11 @@ class FirebaseOrganizationRepository @Inject constructor(
                     "updatedAt" to FieldValue.serverTimestamp()
                 ))
             }
+            transaction.set(event, auditPayload(
+                if (remove) "MEMBER_REMOVED" else "MEMBER_SUSPENDED",
+                requireSignedInUser(), userId, previousRole, if (remove) "" else previousRole,
+                previousStatus, if (remove) "" else status?.name.orEmpty()
+            ))
         }.await()
     }
 
@@ -1074,6 +1112,17 @@ class FirebaseOrganizationRepository @Inject constructor(
         null
     }
 
+    private fun auditPayload(
+        action: String, actorId: String, targetUserId: String,
+        previousRole: String = "", newRole: String = "",
+        previousStatus: String = "", newStatus: String = ""
+    ): Map<String, Any> = mapOf(
+        "action" to action, "actorId" to actorId, "targetUserId" to targetUserId,
+        "previousRole" to previousRole, "newRole" to newRole,
+        "previousStatus" to previousStatus, "newStatus" to newStatus,
+        "createdAt" to FieldValue.serverTimestamp()
+    )
+
     private fun requireSignedInUser(): String =
         requireNotNull(auth.currentUser?.uid?.takeIf(String::isNotBlank)) {
             "Sign in to manage teams and tournaments"
@@ -1083,6 +1132,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         const val TEAMS = "teams"
         const val TOURNAMENTS = "tournaments"
         const val MEMBERS = "members"
+        const val AUDIT_LOGS = "auditLogs"
         const val PLAYERS = "players"
         const val REGISTRATIONS = "registrations"
         const val MAX_PLAYERS_PER_TEAM = 450

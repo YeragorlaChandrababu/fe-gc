@@ -21,12 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fegc.gullycricket.domain.model.OrganizationMembership
+import com.fegc.gullycricket.domain.model.OrganizationAuditEvent
 import com.fegc.gullycricket.domain.model.MembershipStatus
 
 @Composable
 fun OrganizationMemberActionsDialog(
     organizationName: String,
     members: List<OrganizationMembership>,
+    auditEvents: List<OrganizationAuditEvent>,
     onDismiss: () -> Unit,
     onSuspend: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -72,6 +74,20 @@ fun OrganizationMemberActionsDialog(
                                 }
                             }
                         }
+                    }
+                }
+                Text("Recent activity", style = MaterialTheme.typography.titleSmall)
+                if (auditEvents.isEmpty()) Text("No member activity recorded yet.", style = MaterialTheme.typography.bodySmall)
+                else auditEvents.take(8).forEach { event ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(event.action.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.bodyMedium)
+                        Text("${event.targetUserId} · by ${event.actorId}", style = MaterialTheme.typography.labelSmall)
+                        val changes = listOf(
+                            event.previousRole.takeIf { it.isNotBlank() }?.let { "$it → ${event.newRole.ifBlank { "removed" }}" },
+                            event.previousStatus.takeIf { it.isNotBlank() }?.let { "$it → ${event.newStatus.ifBlank { "removed" }}" }
+                        ).filterNotNull().joinToString(" · ")
+                        if (changes.isNotBlank()) Text(changes, style = MaterialTheme.typography.labelSmall)
                     }
                 }
                 OutlinedTextField(

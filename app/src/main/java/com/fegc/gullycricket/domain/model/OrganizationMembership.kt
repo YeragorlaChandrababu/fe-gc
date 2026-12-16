@@ -6,6 +6,13 @@ enum class TeamMemberRole { OWNER, MANAGER, CAPTAIN, PLAYER }
 enum class TournamentMemberRole { OWNER, ORGANIZER, SCORER, PLAYER, SPECTATOR }
 enum class TeamRegistrationStatus { PENDING, APPROVED, REJECTED }
 
+data class OrganizationAuditEvent(
+    val id: String, val action: String, val actorId: String, val targetUserId: String,
+    val previousRole: String = "", val newRole: String = "",
+    val previousStatus: String = "", val newStatus: String = "",
+    val createdAtMillis: Long = 0L
+)
+
 data class OrganizationMembership(
     val organizationId: String,
     val organizationType: OrganizationType,
@@ -57,5 +64,6 @@ data class JoinedOrganization(
     val players: List<PlayerProfile> = emptyList(),
     val tournamentStatus: String? = null,
     val registrations: List<TournamentTeamRegistration> = emptyList(),
-    val memberships: List<OrganizationMembership> = emptyList()
+    val memberships: List<OrganizationMembership> = emptyList(),
+    val auditEvents: List<OrganizationAuditEvent> = emptyList()
 )
