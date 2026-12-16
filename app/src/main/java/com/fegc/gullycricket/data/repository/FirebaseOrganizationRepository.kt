@@ -725,7 +725,7 @@ class FirebaseOrganizationRepository @Inject constructor(
                 "updatedAt" to FieldValue.serverTimestamp()
             ))
         }
-        batch.commit().await()
+        if (local.players.isNotEmpty()) batch.commit().await()
         remotePlayers.keys.filterNot { it in localPlayerIds }.toList().chunked(MAX_PLAYERS_PER_TEAM).forEach { stalePlayerIds ->
             val deleteBatch = firestore.batch()
             stalePlayerIds.forEach { playerId ->
