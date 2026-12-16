@@ -115,8 +115,8 @@ fun generateRoundRobinFixtures(teams: List<TournamentTeam>): List<TournamentFixt
         "A team can only appear once in a tournament"
     }
 
-    val rotation = teams.toMutableList()
-    if (rotation.size % 2 != 0) rotation.add(null as TournamentTeam?)
+    val rotation: MutableList<TournamentTeam?> = teams.toMutableList()
+    if (rotation.size % 2 != 0) rotation.add(null)
     val fixtures = mutableListOf<TournamentFixture>()
     val rounds = rotation.size - 1
     var matchNumber = 1
