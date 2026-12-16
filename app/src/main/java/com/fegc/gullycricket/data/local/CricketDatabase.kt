@@ -154,10 +154,10 @@ data class SyncOutboxEntity(
 
 
 @Entity(tableName = "organization_sync_links", primaryKeys = ["localId", "organizationType"], indices = [androidx.room.Index("ownerUid")])
-data class OrganizationSyncLinkEntity(val localId: String, val organizationType: String, val remoteId: String, val ownerUid: String, val lastSyncedRevision: Long, val linkedAt: Long, val lastSyncedAt: Long?)
+data class OrganizationSyncLinkEntity(val localId: String, val organizationType: String, val remoteId: String, val ownerUid: String, val lastSyncedRevision: Long, val linkedAt: Long, val lastSyncedAt: Long?, @androidx.room.ColumnInfo(defaultValue = "0") val remoteVersion: Long = 0L, @androidx.room.ColumnInfo(defaultValue = "0") val syncConflict: Boolean = false, val conflictRemoteVersion: Long? = null)
 
 @Entity(tableName = "organization_sync_outbox", indices = [androidx.room.Index("updatedAt"), androidx.room.Index(value = ["ownerUid", "organizationType"])])
-data class OrganizationSyncOutboxEntity(@PrimaryKey val id: String, val localId: String, val organizationType: String, val ownerUid: String, val revision: Long, val updatedAt: Long)
+data class OrganizationSyncOutboxEntity(@PrimaryKey val id: String, val localId: String, val organizationType: String, val ownerUid: String, val revision: Long, val updatedAt: Long, @androidx.room.ColumnInfo(defaultValue = "''") val operationToken: String = "")
 
 data class MatchWithData(
     @Embedded val match: MatchEntity,
@@ -325,26 +325,28 @@ interface SyncOutboxDao {
 interface OrganizationSyncDao {
     @Query("SELECT * FROM organization_sync_links WHERE localId = :localId AND organizationType = :type LIMIT 1") suspend fun getLink(localId: String, type: String): OrganizationSyncLinkEntity?
     @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE) suspend fun upsertLink(link: OrganizationSyncLinkEntity)
-    @Query("UPDATE organization_sync_outbox SET revision = revision + 1, updatedAt = :updatedAt WHERE id = :id AND ownerUid = :ownerUid") suspend fun incrementRevision(id: String, ownerUid: String, updatedAt: Long): Int
+    @Query("UPDATE organization_sync_outbox SET revision = revision + 1, updatedAt = :updatedAt, operationToken = :operationToken WHERE id = :id AND ownerUid = :ownerUid") suspend fun incrementRevision(id: String, ownerUid: String, updatedAt: Long, operationToken: String): Int
     @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.IGNORE) suspend fun insertPending(change: OrganizationSyncOutboxEntity): Long
-    @androidx.room.Transaction suspend fun markPendingIfLinked(localId: String, type: String, ownerUid: String, updatedAt: Long): Boolean {
+    @androidx.room.Transaction suspend fun markPendingIfLinked(localId: String, type: String, ownerUid: String, updatedAt: Long, operationToken: String): Boolean {
         val link = getLink(localId, type) ?: return false
         if (link.ownerUid != ownerUid) return false
         val id = type + ":" + localId
-        if (incrementRevision(id, ownerUid, updatedAt) == 0) insertPending(OrganizationSyncOutboxEntity(id, localId, type, ownerUid, 1, updatedAt))
+        if (incrementRevision(id, ownerUid, updatedAt, operationToken) == 0) insertPending(OrganizationSyncOutboxEntity(id, localId, type, ownerUid, 1, updatedAt, operationToken))
         return true
     }
-    @androidx.room.Transaction suspend fun linkAndMarkPending(link: OrganizationSyncLinkEntity) {
+    @androidx.room.Transaction suspend fun linkAndMarkPending(link: OrganizationSyncLinkEntity, operationToken: String) {
         val existing = getLink(link.localId, link.organizationType)
         require(existing == null || existing.ownerUid == link.ownerUid) { "This local organization is already linked to another account" }
         upsertLink(link)
         val id = link.organizationType + ":" + link.localId
-        if (incrementRevision(id, link.ownerUid, link.linkedAt) == 0) insertPending(OrganizationSyncOutboxEntity(id, link.localId, link.organizationType, link.ownerUid, 1, link.linkedAt))
+        if (incrementRevision(id, link.ownerUid, link.linkedAt, operationToken) == 0) insertPending(OrganizationSyncOutboxEntity(id, link.localId, link.organizationType, link.ownerUid, 1, link.linkedAt, operationToken))
     }
     @Query("SELECT localId FROM organization_sync_links WHERE ownerUid = :ownerUid AND organizationType = :type ORDER BY localId")
     fun observeLinkedIds(ownerUid: String, type: String): Flow<List<String>>
 
-    @Query("SELECT * FROM organization_sync_outbox WHERE ownerUid = :ownerUid ORDER BY updatedAt, id") suspend fun getPending(ownerUid: String): List<OrganizationSyncOutboxEntity>
+    @Query("SELECT pending.* FROM organization_sync_outbox AS pending LEFT JOIN organization_sync_links AS links ON links.localId = pending.localId AND links.organizationType = pending.organizationType AND links.ownerUid = pending.ownerUid WHERE pending.ownerUid = :ownerUid AND COALESCE(links.syncConflict, 0) = 0 ORDER BY pending.updatedAt, pending.id") suspend fun getPending(ownerUid: String): List<OrganizationSyncOutboxEntity>
+    @Query("UPDATE organization_sync_links SET syncConflict = 1, conflictRemoteVersion = :remoteVersion WHERE localId = :localId AND organizationType = :type AND ownerUid = :ownerUid") suspend fun markConflict(localId: String, type: String, ownerUid: String, remoteVersion: Long): Int
+    @Query("UPDATE organization_sync_links SET remoteVersion = :remoteVersion, syncConflict = 0, conflictRemoteVersion = NULL WHERE localId = :localId AND organizationType = :type AND ownerUid = :ownerUid") suspend fun updateRemoteVersion(localId: String, type: String, ownerUid: String, remoteVersion: Long): Int
     @Query("DELETE FROM organization_sync_outbox WHERE id = :id AND revision = :revision AND ownerUid = :ownerUid") suspend fun deleteAcknowledged(id: String, revision: Long, ownerUid: String): Int
     @Query("UPDATE organization_sync_links SET lastSyncedRevision = :revision, lastSyncedAt = :syncedAt WHERE localId = :localId AND organizationType = :type AND ownerUid = :ownerUid") suspend fun updateLastSynced(localId: String, type: String, ownerUid: String, revision: Long, syncedAt: Long): Int
     @androidx.room.Transaction suspend fun acknowledge(change: OrganizationSyncOutboxEntity, syncedAt: Long) {
