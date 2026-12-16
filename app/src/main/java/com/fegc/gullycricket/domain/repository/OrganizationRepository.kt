@@ -3,6 +3,7 @@ package com.fegc.gullycricket.domain.repository
 import com.fegc.gullycricket.domain.model.NewPlayer
 import com.fegc.gullycricket.domain.model.OrganizationMembership
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
+import com.fegc.gullycricket.domain.model.JoinedOrganization
 import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
 import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.model.TeamMemberRole
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface OrganizationRepository {
     fun observeMyInvitations(): Flow<List<OrganizationInvitation>>
+    fun observeMyOrganizations(): Flow<List<JoinedOrganization>>
     suspend fun acceptOrganizationInvitation(invitation: OrganizationInvitation)
     fun observeMyTeamMembership(teamId: String): Flow<OrganizationMembership?>
     fun observeMyTournamentMembership(tournamentId: String): Flow<OrganizationMembership?>

@@ -44,3 +44,11 @@ data class OrganizationSyncConflict(
     val organizationType: OrganizationType,
     val remoteVersion: Long
 )
+
+
+data class JoinedOrganization(
+    val organizationId: String,
+    val organizationType: OrganizationType,
+    val organizationName: String,
+    val role: String
+)

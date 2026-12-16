@@ -59,6 +59,7 @@ fun TournamentsScreen(
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val invitations by viewModel.invitations.collectAsStateWithLifecycle()
+    val joinedOrganizations by viewModel.joinedOrganizations.collectAsStateWithLifecycle()
     val publishedTournamentIds by viewModel.publishedTournamentIds.collectAsStateWithLifecycle()
     val syncConflicts by viewModel.syncConflicts.collectAsStateWithLifecycle()
     val publishingTournamentIds by viewModel.publishingTournamentIds.collectAsStateWithLifecycle()
@@ -100,6 +101,19 @@ fun TournamentsScreen(
         ) {
             OrganizationSyncConflictBanner(syncConflicts, viewModel::resolveConflictKeepLocal, viewModel::resolveConflictUseCloud)
             OutlinedButton(onClick = { showInvitations = true }, modifier = Modifier.fillMaxWidth()) { Text("My invitations (${invitations.size})") }
+            val joinedTournaments = joinedOrganizations.filter { it.organizationType == com.fegc.gullycricket.domain.model.OrganizationType.TOURNAMENT }
+            if (joinedTournaments.isNotEmpty()) {
+                Text("Tournaments shared with me", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                joinedTournaments.forEach { joined ->
+                    Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(joined.organizationName, style = MaterialTheme.typography.titleSmall)
+                            Text("Role: " + joined.role.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall)
+                            Text("Shared tournament · managed by its organizer", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
             OutlinedButton(
                 onClick = { acceptingTournamentInvite = true },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)

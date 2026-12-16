@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fegc.gullycricket.domain.model.TournamentProfile
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
+import com.fegc.gullycricket.domain.model.JoinedOrganization
 import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
 import com.fegc.gullycricket.domain.model.OrganizationType
 import com.fegc.gullycricket.domain.usecase.ObserveMyInvitationsUseCase
@@ -73,6 +74,8 @@ class TournamentViewModel @Inject constructor(
     val registrations: StateFlow<List<TournamentTeamRegistration>> = _registrations
 
     private val _invitations = MutableStateFlow<List<OrganizationInvitation>>(emptyList())
+    private val _joinedOrganizations = MutableStateFlow<List<JoinedOrganization>>(emptyList())
+    val joinedOrganizations: StateFlow<List<JoinedOrganization>> = _joinedOrganizations
     val invitations: StateFlow<List<OrganizationInvitation>> = _invitations
 
     private val _error = MutableStateFlow<String?>(null)
@@ -84,6 +87,9 @@ class TournamentViewModel @Inject constructor(
             .launchIn(viewModelScope)
         observeOrganizationSyncConflicts().onEach { conflicts -> _syncConflicts.value = conflicts.filter { it.organizationType == OrganizationType.TOURNAMENT } }
             .catch { error -> reportError("Could not load synchronization conflicts", error) }
+            .launchIn(viewModelScope)
+        repository.observeMyOrganizations().onEach { _joinedOrganizations.value = it }
+            .catch { error -> reportError("Could not load joined organizations", error) }
             .launchIn(viewModelScope)
         observeMyInvitations().onEach { _invitations.value = it }.catch { error -> reportError("Could not load invitations", error) }.launchIn(viewModelScope)
         _selectedRegistrationTournamentId

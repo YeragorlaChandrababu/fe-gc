@@ -16,6 +16,7 @@ import com.fegc.gullycricket.domain.model.TeamRegistrationStatus
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.model.OrganizationMembership
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
+import com.fegc.gullycricket.domain.model.JoinedOrganization
 import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
 import com.fegc.gullycricket.domain.model.OrganizationType
 import com.fegc.gullycricket.domain.model.TeamMemberRole
@@ -63,6 +64,29 @@ class FirebaseOrganizationRepository @Inject constructor(
                             role = requireNotNull(document.getString("role"))
                         ) } catch (_: Exception) { null }
                     })
+                }
+            }
+        awaitClose { registration.remove() }
+    }
+
+    override fun observeMyOrganizations(): Flow<List<JoinedOrganization>> = callbackFlow {
+        val uid = requireSignedInUser()
+        val registration = firestore.collection("userInvitations").document(uid).collection("items")
+            .whereEqualTo("status", MembershipStatus.ACTIVE.name)
+            .addSnapshotListener { snapshot, error ->
+                when {
+                    error != null -> close(error)
+                    snapshot == null -> close(IllegalStateException("Empty joined organizations snapshot"))
+                    else -> trySend(snapshot.documents.mapNotNull { document ->
+                        try {
+                            JoinedOrganization(
+                                organizationId = requireNotNull(document.getString("organizationId")),
+                                organizationType = OrganizationType.valueOf(requireNotNull(document.getString("organizationType"))),
+                                organizationName = requireNotNull(document.getString("organizationName")),
+                                role = requireNotNull(document.getString("role"))
+                            )
+                        } catch (_: Exception) { null }
+                    }.sortedBy { it.organizationName.lowercase() })
                 }
             }
         awaitClose { registration.remove() }

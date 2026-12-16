@@ -55,6 +55,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     val teams by viewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val invitations by viewModel.invitations.collectAsStateWithLifecycle()
+    val joinedOrganizations by viewModel.joinedOrganizations.collectAsStateWithLifecycle()
     val publishedTeamIds by viewModel.publishedTeamIds.collectAsStateWithLifecycle()
     val syncConflicts by viewModel.syncConflicts.collectAsStateWithLifecycle()
     val publishingTeamIds by viewModel.publishingTeamIds.collectAsStateWithLifecycle()
@@ -97,6 +98,19 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
         ) {
             OrganizationSyncConflictBanner(syncConflicts, viewModel::resolveConflictKeepLocal, viewModel::resolveConflictUseCloud)
             OutlinedButton(onClick = { showInvitations = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("My invitations (${invitations.size})") }
+            val joinedTeams = joinedOrganizations.filter { it.organizationType == com.fegc.gullycricket.domain.model.OrganizationType.TEAM }
+            if (joinedTeams.isNotEmpty()) {
+                Text("Teams shared with me", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+                joinedTeams.forEach { joined ->
+                    Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(joined.organizationName, style = MaterialTheme.typography.titleSmall)
+                            Text("Role: " + joined.role.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall)
+                            Text("Shared team · managed by its owner", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
             OutlinedButton(
                 onClick = { acceptingTeamInvite = true },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
