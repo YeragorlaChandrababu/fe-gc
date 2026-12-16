@@ -446,8 +446,7 @@ service cloud.firestore {
         && request.resource.data.checksum.size() > 0;
       allow delete: if ownsAccount();
     }
-  }
-}
+
 
 
     match /userInvitations/{userId}/items/{invitationId} {
@@ -493,3 +492,6 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(["id", "organizationId", "organizationType", "organizationName", "role", "status", "createdAt", "updatedAt"]));
       allow delete: if request.auth != null && request.auth.uid == userId;
     }
+
+  }
+}
