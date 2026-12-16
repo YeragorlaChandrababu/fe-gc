@@ -244,9 +244,9 @@ service cloud.firestore {
             "id", "teamId", "name", "nickname", "jerseyNumber",
             "battingStyle", "bowlingStyle", "role", "createdAt", "updatedAt"
           ]);
-        allow delete: if isTeamOwner(teamId)
-          || (isTeamManager(teamId) && resource.data.role != "OWNER"
-            && resource.data.role != "MANAGER");
+        allow delete: if resource.data.role != "OWNER"
+          && (isTeamOwner(teamId)
+            || (isTeamManager(teamId) && resource.data.role != "MANAGER"));
       }
 
       match /members/{memberId} {
@@ -487,9 +487,9 @@ service cloud.firestore {
               "userId", "role", "status", "createdAt", "updatedAt"
             ])
           );
-        allow delete: if isTournamentOwner(tournamentId)
-          || (isTournamentManager(tournamentId) && resource.data.role != "OWNER"
-            && resource.data.role != "ORGANIZER");
+        allow delete: if resource.data.role != "OWNER"
+          && (isTournamentOwner(tournamentId)
+            || (isTournamentManager(tournamentId) && resource.data.role != "ORGANIZER"));
       }
     }
 

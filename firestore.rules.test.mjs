@@ -447,6 +447,17 @@ describe("team membership and scoped roles", () => {
     }));
   });
 
+  it("prevents even the team owner from deleting the owner membership", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "teams/team-1"), team("owner-a"));
+      await setDoc(doc(db, "teams/team-1/members/owner-a"), {
+        userId: "owner-a", role: "OWNER", status: "ACTIVE",
+      });
+    });
+    await assertFails(deleteDoc(doc(userDb("owner-a"), "teams/team-1/members/owner-a")));
+  });
+
   it("prevents managers from removing another manager", async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
