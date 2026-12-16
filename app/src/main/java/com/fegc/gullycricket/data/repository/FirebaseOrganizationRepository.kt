@@ -488,6 +488,94 @@ class FirebaseOrganizationRepository @Inject constructor(
         else database.organizationSyncDao().observeLinkedIds(accountId, organizationType).map { it.toSet() }
     }
 
+    private suspend fun restoreOwnedTeams(accountId: String) {
+        val teamDao = database.teamDao()
+        val syncDao = database.organizationSyncDao()
+        val pendingIds = syncDao.getPending(accountId).map { it.id }.toSet()
+        val remoteTeams = firestore.collection(TEAMS).whereEqualTo("ownerId", accountId).get().await().documents
+        remoteTeams.forEach { document ->
+            val teamId = document.id
+            val link = syncDao.getLink(teamId, "TEAM")
+            if (link != null && link.ownerUid != accountId) return@forEach
+            val local = teamDao.getTeam(teamId)
+            if (local != null && (link?.ownerUid != accountId || ("TEAM:" + teamId) in pendingIds)) return@forEach
+            val name = document.getString("name")?.takeIf { it.isNotBlank() } ?: return@forEach
+            val nameConflict = teamDao.findTeamByName(name)
+            if (nameConflict != null && nameConflict.id != teamId) return@forEach
+            val now = System.currentTimeMillis()
+            val players = firestore.collection(TEAMS).document(teamId).collection(PLAYERS).get().await().documents.mapNotNull { player ->
+                val playerName = player.getString("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val role = try { PlayerRole.valueOf(requireNotNull(player.getString("role"))) } catch (_: Exception) { return@mapNotNull null }
+                PlayerEntity(id = player.id, teamId = teamId, name = playerName,
+                    nickname = player.getString("nickname").orEmpty(), jerseyNumber = player.getLong("jerseyNumber")?.toInt(),
+                    battingStyle = player.getString("battingStyle").orEmpty(),
+                    bowlingStyle = player.getString("bowlingStyle").orEmpty(), role = role.name)
+            }
+            val entity = TeamEntity(id = teamId, name = name, location = document.getString("location").orEmpty(),
+                colorHex = document.getString("colorHex") ?: "#2E7D32", captainId = document.getString("captainId"),
+                viceCaptainId = document.getString("viceCaptainId"),
+                createdAt = document.getTimestamp("createdAt")?.toDate()?.time ?: now)
+            database.withTransaction {
+                val currentLink = syncDao.getLink(teamId, "TEAM")
+                if (currentLink != null && currentLink.ownerUid != accountId) return@withTransaction
+                if (syncDao.getPending(accountId).any { it.id == "TEAM:" + teamId }) return@withTransaction
+                val current = teamDao.getTeam(teamId)
+                if (current != null && currentLink?.ownerUid != accountId) return@withTransaction
+                val conflict = teamDao.findTeamByName(name)
+                if (conflict != null && conflict.id != teamId) return@withTransaction
+                if (current == null) teamDao.insertTeam(entity) else teamDao.updateTeam(entity)
+                teamDao.deletePlayersForTeam(teamId)
+                if (players.isNotEmpty()) teamDao.insertPlayers(players)
+                syncDao.upsertLink(currentLink?.copy(lastSyncedAt = now) ?: OrganizationSyncLinkEntity(
+                    localId = teamId, organizationType = "TEAM", remoteId = teamId, ownerUid = accountId,
+                    lastSyncedRevision = 0, linkedAt = now, lastSyncedAt = now))
+            }
+        }
+    }
+
+    private suspend fun restoreOwnedTournaments(accountId: String) {
+        val tournamentDao = database.tournamentDao()
+        val teamDao = database.teamDao()
+        val syncDao = database.organizationSyncDao()
+        val pendingIds = syncDao.getPending(accountId).map { it.id }.toSet()
+        val remoteTournaments = firestore.collection(TOURNAMENTS).whereEqualTo("ownerId", accountId)
+            .whereEqualTo("isPublic", true).get().await().documents
+        remoteTournaments.forEach { document ->
+            val tournamentId = document.id
+            val link = syncDao.getLink(tournamentId, "TOURNAMENT")
+            if (link != null && link.ownerUid != accountId) return@forEach
+            val local = tournamentDao.getTournamentWithTeams(tournamentId)
+            if (local != null && (link?.ownerUid != accountId || ("TOURNAMENT:" + tournamentId) in pendingIds)) return@forEach
+            val name = document.getString("name")?.takeIf { it.isNotBlank() } ?: return@forEach
+            val nameConflict = tournamentDao.findTournamentByName(name)
+            if (nameConflict != null && nameConflict.id != tournamentId) return@forEach
+            val registrations = firestore.collection(TOURNAMENTS).document(tournamentId).collection(REGISTRATIONS).get().await().documents
+            val ids = registrations.filter { it.getString("status") == "PENDING" || it.getString("status") == "APPROVED" }
+                .mapNotNull { it.getString("teamId") }.distinct()
+            if (ids.isEmpty()) return@forEach
+            val available = teamDao.getTeams(ids).map { it.id }.toSet()
+            val localTeamIds = ids.filter { it in available }
+            if (localTeamIds.size < 2) return@forEach
+            val now = System.currentTimeMillis()
+            val entity = TournamentEntity(id = tournamentId, name = name,
+                createdAt = document.getTimestamp("createdAt")?.toDate()?.time ?: now)
+            database.withTransaction {
+                val currentLink = syncDao.getLink(tournamentId, "TOURNAMENT")
+                if (currentLink != null && currentLink.ownerUid != accountId) return@withTransaction
+                if (syncDao.getPending(accountId).any { it.id == "TOURNAMENT:" + tournamentId }) return@withTransaction
+                val current = tournamentDao.getTournamentWithTeams(tournamentId)
+                val conflict = tournamentDao.findTournamentByName(name)
+                if (conflict != null && conflict.id != tournamentId) return@withTransaction
+                if (current == null) tournamentDao.insertTournament(entity) else tournamentDao.updateTournament(entity)
+                tournamentDao.deleteTournamentTeams(tournamentId)
+                tournamentDao.insertTournamentTeams(localTeamIds.map { TournamentTeamEntity(tournamentId, it) })
+                syncDao.upsertLink(currentLink?.copy(lastSyncedAt = now) ?: OrganizationSyncLinkEntity(
+                    localId = tournamentId, organizationType = "TOURNAMENT", remoteId = tournamentId,
+                    ownerUid = accountId, lastSyncedRevision = 0, linkedAt = now, lastSyncedAt = now))
+            }
+        }
+    }
+
     private suspend fun linkLocalOrganization(localId: String, type: String, ownerUid: String) {
         val now = System.currentTimeMillis()
         database.organizationSyncDao().linkAndMarkPending(
