@@ -42,6 +42,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.fegc.gullycricket.domain.model.TeamProfile
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import com.fegc.gullycricket.domain.model.TournamentTable
+import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
+import com.fegc.gullycricket.domain.model.TeamRegistrationStatus
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -58,6 +60,7 @@ fun TournamentsScreen(
     val error by viewModel.error.collectAsStateWithLifecycle()
     val publishedTournamentIds by viewModel.publishedTournamentIds.collectAsStateWithLifecycle()
     val publishingTournamentIds by viewModel.publishingTournamentIds.collectAsStateWithLifecycle()
+    val registrations by viewModel.registrations.collectAsStateWithLifecycle()
     val emptyPublicContentState = remember {
         MutableStateFlow(PublicContentUiState())
     }
@@ -72,6 +75,7 @@ fun TournamentsScreen(
     var showCreate by remember { mutableStateOf(false) }
     var invitingTournament by remember { mutableStateOf<TournamentTable?>(null) }
     var acceptingTournamentInvite by remember { mutableStateOf(false) }
+    var reviewingTournament by remember { mutableStateOf<TournamentTable?>(null) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -125,6 +129,10 @@ fun TournamentsScreen(
                             },
                             onPublishCloud = { viewModel.publish(table.tournament) },
                             onInvite = { invitingTournament = table },
+                            onReviewRegistrations = {
+                                reviewingTournament = table
+                                viewModel.openRegistrationReview(table.tournament.id)
+                            },
                             isCloudPublished = table.tournament.id in publishedTournamentIds,
                             isCloudPublishing = table.tournament.id in publishingTournamentIds
                         )
@@ -134,6 +142,19 @@ fun TournamentsScreen(
         }
     }
 
+    reviewingTournament?.let { table ->
+        RegistrationReviewDialog(
+            tournamentName = table.tournament.name,
+            registrations = registrations,
+            onReview = { teamId, approved ->
+                viewModel.reviewRegistration(table.tournament.id, teamId, approved)
+            },
+            onDismiss = {
+                reviewingTournament = null
+                viewModel.closeRegistrationReview()
+            }
+        )
+    }
     if (acceptingTournamentInvite) {
         AcceptInvitationDialog(
             title = "Accept tournament invitation",
@@ -180,6 +201,7 @@ private fun TournamentCard(
     onUpdatePublic: () -> Unit,
     onPublishCloud: () -> Unit,
     onInvite: () -> Unit,
+    onReviewRegistrations: () -> Unit,
     isCloudPublished: Boolean,
     isCloudPublishing: Boolean
 ) {
@@ -191,6 +213,9 @@ private fun TournamentCard(
         ) {
             Text(table.tournament.name, style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = onInvite) { Text("Invite organizer or member") }
+            OutlinedButton(onClick = onReviewRegistrations, modifier = Modifier.fillMaxWidth()) {
+                Text("Review team registrations")
+            }
             OutlinedButton(
                 onClick = onPublishCloud,
                 enabled = !isCloudPublished && !isCloudPublishing,
@@ -288,6 +313,61 @@ private fun TournamentCard(
             }
         }
     }
+}
+
+
+@Composable
+private fun RegistrationReviewDialog(
+    tournamentName: String,
+    registrations: List<TournamentTeamRegistration>,
+    onReview: (String, Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Registrations · $tournamentName") },
+        text = {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (registrations.isEmpty()) {
+                    Text("No team registrations are available yet.")
+                } else {
+                    registrations.forEach { item ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(
+                                Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(item.teamName, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Status: ${item.status.name.lowercase()}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    "Submitted by ${item.submittedBy}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                if (item.status == TeamRegistrationStatus.PENDING) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = { onReview(item.teamId, true) }) {
+                                            Text("Approve")
+                                        }
+                                        TextButton(onClick = { onReview(item.teamId, false) }) {
+                                            Text("Reject")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+    )
 }
 
 @Composable

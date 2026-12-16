@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.fegc.gullycricket.domain.model.TournamentProfile
 import com.fegc.gullycricket.domain.model.TournamentTable
+import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
+import com.fegc.gullycricket.domain.usecase.ObserveTournamentRegistrationsUseCase
+import com.fegc.gullycricket.domain.usecase.ReviewTeamRegistrationUseCase
 import com.fegc.gullycricket.domain.model.calculateTournamentStandings
 import com.fegc.gullycricket.domain.repository.MatchRepository
 import com.fegc.gullycricket.domain.repository.TournamentRepository
@@ -21,6 +24,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
@@ -32,7 +37,9 @@ class TournamentViewModel @Inject constructor(
     private val createTournament: CreateTournamentUseCase,
     private val publishLocalTournament: PublishLocalTournamentUseCase,
     private val inviteTournamentMember: InviteTournamentMemberUseCase,
-    private val acceptTournamentInvitation: AcceptTournamentInvitationUseCase
+    private val acceptTournamentInvitation: AcceptTournamentInvitationUseCase,
+    private val observeRegistrations: ObserveTournamentRegistrationsUseCase,
+    private val reviewRegistrationUseCase: ReviewTeamRegistrationUseCase
 ) : ViewModel() {
     private val _tables = MutableStateFlow<List<TournamentTable>>(emptyList())
     val tables: StateFlow<List<TournamentTable>> = _tables
@@ -43,10 +50,23 @@ class TournamentViewModel @Inject constructor(
     private val _publishingTournamentIds = MutableStateFlow<Set<String>>(emptySet())
     val publishingTournamentIds: StateFlow<Set<String>> = _publishingTournamentIds
 
+    private val _selectedRegistrationTournamentId = MutableStateFlow<String?>(null)
+    private val _registrations = MutableStateFlow<List<TournamentTeamRegistration>>(emptyList())
+    val registrations: StateFlow<List<TournamentTeamRegistration>> = _registrations
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
     init {
+        _selectedRegistrationTournamentId
+            .flatMapLatest { tournamentId ->
+                if (tournamentId.isNullOrBlank()) flowOf(emptyList())
+                else observeRegistrations(tournamentId)
+            }
+            .onEach { _registrations.value = it }
+            .catch { error -> reportError("Could not load tournament registrations", error) }
+            .launchIn(viewModelScope)
+
         combine(repository.observeTournaments(), matches.observeMatches()) { tournaments, matchList ->
             tournaments.map { tournament ->
                 TournamentTable(
@@ -85,6 +105,27 @@ class TournamentViewModel @Inject constructor(
                 reportError("Could not publish ${tournament.name}", error)
             } finally {
                 _publishingTournamentIds.value = _publishingTournamentIds.value - tournament.id
+            }
+        }
+    }
+
+    fun openRegistrationReview(tournamentId: String) {
+        _registrations.value = emptyList()
+        _selectedRegistrationTournamentId.value = tournamentId
+    }
+
+    fun closeRegistrationReview() {
+        _selectedRegistrationTournamentId.value = null
+        _registrations.value = emptyList()
+    }
+
+    fun reviewRegistration(tournamentId: String, teamId: String, approved: Boolean) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                reviewRegistrationUseCase(tournamentId, teamId, approved)
+            } catch (error: Exception) {
+                reportError("Could not review team registration", error)
             }
         }
     }
