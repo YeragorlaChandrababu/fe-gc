@@ -870,7 +870,9 @@ describe("tournament fixture schedule access", () => {
     const reference = doc(organizerDb, "tournaments/fixture-cup/fixtures/round-1-match-1");
     await assertSucceeds(setDoc(reference, fixture));
     await assertSucceeds(updateDoc(reference, { venue: "School Ground", scheduledAtMillis: 1790000000000 }));
-    await assertFails(updateDoc(reference, { awayTeamId: "team-c" }));
+    await assertSucceeds(updateDoc(reference, { awayTeamId: "team-c", awayTeamName: "Falcons" }));
+    await assertSucceeds(updateDoc(reference, { matchId: "match-123" }));
+    await assertFails(updateDoc(reference, { awayTeamId: "team-d", awayTeamName: "Tigers" }));
   });
 
   it("prevents deleting a fixture once it is linked to a match", async () => {
