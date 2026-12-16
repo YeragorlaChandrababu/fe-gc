@@ -88,7 +88,7 @@ class CricketDatabaseMigrationTest {
             CricketDatabase::class.java,
             databaseName
         )
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
 
@@ -112,9 +112,15 @@ class CricketDatabaseMigrationTest {
                 assertEquals(false, cursor.moveToNext())
             }
 
+            migratedDatabase.openHelper.writableDatabase.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('organization_sync_links', 'organization_sync_outbox')").use { cursor ->
+                val tables = mutableSetOf<String>()
+                while (cursor.moveToNext()) tables += cursor.getString(0)
+                assertEquals(setOf("organization_sync_links", "organization_sync_outbox"), tables)
+            }
+
             migratedDatabase.openHelper.writableDatabase.query("PRAGMA user_version").use {
                 assertEquals(true, it.moveToFirst())
-                assertEquals(3, it.getInt(0))
+                assertEquals(4, it.getInt(0))
             }
         } finally {
             migratedDatabase.close()
