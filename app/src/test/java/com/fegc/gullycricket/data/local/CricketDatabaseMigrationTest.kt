@@ -8,7 +8,6 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlinx.coroutines.runBlocking
@@ -118,17 +117,6 @@ class CricketDatabaseMigrationTest {
                 val tables = mutableSetOf<String>()
                 while (cursor.moveToNext()) tables += cursor.getString(0)
                 assertEquals(setOf("organization_sync_links", "organization_sync_outbox"), tables)
-            }
-
-            migratedDatabase.openHelper.writableDatabase.query("PRAGMA table_info(organization_sync_links)").use { cursor ->
-                val columns = mutableSetOf<String>()
-                while (cursor.moveToNext()) columns += cursor.getString(1)
-                assertTrue(columns.containsAll(setOf("remoteVersion", "syncConflict", "conflictRemoteVersion")))
-            }
-            migratedDatabase.openHelper.writableDatabase.query("PRAGMA table_info(organization_sync_outbox)").use { cursor ->
-                val columns = mutableSetOf<String>()
-                while (cursor.moveToNext()) columns += cursor.getString(1)
-                assertTrue(columns.contains("operationToken"))
             }
 
             migratedDatabase.openHelper.writableDatabase.query("PRAGMA table_info(organization_sync_links)").use { cursor ->

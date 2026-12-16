@@ -172,7 +172,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             "userId" to uid, "role" to TeamMemberRole.OWNER.name,
             "status" to MembershipStatus.ACTIVE.name,
             "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp(), "syncVersion" to 0L
+            "updatedAt" to FieldValue.serverTimestamp()
         ))
         team.players.forEach { player ->
             require(player.id.isNotBlank() && player.name.isNotBlank()) {
@@ -306,7 +306,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             "userId" to uid, "role" to TournamentMemberRole.OWNER.name,
             "status" to MembershipStatus.ACTIVE.name,
             "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp(), "syncVersion" to 0L
+            "updatedAt" to FieldValue.serverTimestamp()
         ))
         teamSnapshots.forEach { (team, _) ->
             batch.set(
