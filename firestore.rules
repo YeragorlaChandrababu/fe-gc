@@ -151,11 +151,6 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["syncVersion", "lastSyncOperationId"])
-          || (request.resource.data.syncVersion is int
-            && request.resource.data.syncVersion == (("syncVersion" in resource.data) ? resource.data.syncVersion : 0) + 1
-            && request.resource.data.lastSyncOperationId is string
-            && request.resource.data.lastSyncOperationId.size() > 0))
         && request.resource.data.keys().hasOnly([
           "id", "ownerId", "name", "location", "colorHex", "captainId", "viceCaptainId", "logoUrl", "createdAt", "updatedAt", "syncVersion", "lastSyncOperationId"
         ]);
@@ -169,8 +164,13 @@ service cloud.firestore {
         && request.resource.data.location.size() <= 80
         && request.resource.data.colorHex.matches("^#[0-9A-Fa-f]{6}$")
         && request.resource.data.updatedAt == request.time
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["syncVersion", "lastSyncOperationId"])
+          || (request.resource.data.syncVersion is int
+            && request.resource.data.syncVersion == (("syncVersion" in resource.data) ? resource.data.syncVersion : 0) + 1
+            && request.resource.data.lastSyncOperationId is string
+            && request.resource.data.lastSyncOperationId.size() > 0))
         && request.resource.data.keys().hasOnly([
-          "id", "ownerId", "name", "location", "colorHex", "captainId", "viceCaptainId", "logoUrl", "createdAt", "updatedAt"
+          "id", "ownerId", "name", "location", "colorHex", "captainId", "viceCaptainId", "logoUrl", "createdAt", "updatedAt", "syncVersion", "lastSyncOperationId"
         ]);
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
 
@@ -328,8 +328,13 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 60
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(["syncVersion", "lastSyncOperationId"])
+          || (request.resource.data.syncVersion is int
+            && request.resource.data.syncVersion == (("syncVersion" in resource.data) ? resource.data.syncVersion : 0) + 1
+            && request.resource.data.lastSyncOperationId is string
+            && request.resource.data.lastSyncOperationId.size() > 0))
         && request.resource.data.keys().hasOnly([
-          "id", "ownerId", "name", "isPublic", "status", "logoUrl", "createdAt", "updatedAt"
+          "id", "ownerId", "name", "isPublic", "status", "logoUrl", "createdAt", "updatedAt", "syncVersion", "lastSyncOperationId"
         ]);
       allow delete: if request.auth != null && resource.data.ownerId == request.auth.uid;
 
