@@ -30,6 +30,8 @@ interface OrganizationRepository {
     suspend fun resolveOrganizationConflictUseCloud(conflict: OrganizationSyncConflict)
     suspend fun publishLocalTournament(tournament: TournamentProfile)
     suspend fun inviteTeamMember(teamId: String, userId: String, role: TeamMemberRole)
+    suspend fun suspendOrganizationMember(type: com.fegc.gullycricket.domain.model.OrganizationType, organizationId: String, userId: String)
+    suspend fun removeOrganizationMember(type: com.fegc.gullycricket.domain.model.OrganizationType, organizationId: String, userId: String)
     suspend fun acceptTeamInvitation(teamId: String)
     suspend fun addCloudPlayer(player: NewPlayer): String
     suspend fun removeCloudPlayer(teamId: String, playerId: String)

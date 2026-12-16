@@ -747,3 +747,79 @@ describe("shared tournament read access", () => {
     }));
   });
 });
+
+describe("organization member lifecycle controls", () => {
+  it("allows an active team manager to suspend a member and blocks the suspended member from reading the roster", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "teams/lifecycle-team"), {
+        id: "lifecycle-team", ownerId: "owner-a", name: "Lifecycle XI",
+        location: "", colorHex: "#2E7D32",
+      });
+      await setDoc(doc(db, "teams/lifecycle-team/members/manager-a"), {
+        userId: "manager-a", role: "MANAGER", status: "ACTIVE",
+      });
+      await setDoc(doc(db, "teams/lifecycle-team/members/player-b"), {
+        userId: "player-b", role: "PLAYER", status: "ACTIVE",
+      });
+      await setDoc(doc(db, "teams/lifecycle-team/players/player-1"), {
+        id: "player-1", teamId: "lifecycle-team", name: "Sam",
+        nickname: "", battingStyle: "", bowlingStyle: "", role: "BATTER",
+      });
+      await setDoc(doc(db, "userInvitations/player-b/items/TEAM_lifecycle-team"), {
+        id: "TEAM_lifecycle-team", organizationId: "lifecycle-team",
+        organizationType: "TEAM", organizationName: "Lifecycle XI",
+        role: "PLAYER", status: "ACTIVE", createdAt: new Date(), updatedAt: new Date(),
+      });
+    });
+    const batch = writeBatch(userDb("manager-a"));
+    batch.update(doc(userDb("manager-a"), "teams/lifecycle-team/members/player-b"), {
+      status: "SUSPENDED", updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(userDb("manager-a"), "userInvitations/player-b/items/TEAM_lifecycle-team"), {
+      status: "SUSPENDED", updatedAt: serverTimestamp(),
+    });
+    await assertSucceeds(batch.commit());
+    await assertFails(getDoc(doc(userDb("player-b"), "teams/lifecycle-team/players/player-1")));
+  });
+
+  it("allows an organizer to revoke a non-owner membership and its inbox entry", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "tournaments/lifecycle-cup"), {
+        id: "lifecycle-cup", ownerId: "organizer-a", name: "Lifecycle Cup",
+        isPublic: false, status: "REGISTRATION",
+      });
+      await setDoc(doc(db, "tournaments/lifecycle-cup/members/player-b"), {
+        userId: "player-b", role: "SPECTATOR", status: "ACTIVE",
+      });
+      await setDoc(doc(db, "userInvitations/player-b/items/TOURNAMENT_lifecycle-cup"), {
+        id: "TOURNAMENT_lifecycle-cup", organizationId: "lifecycle-cup",
+        organizationType: "TOURNAMENT", organizationName: "Lifecycle Cup",
+        role: "SPECTATOR", status: "ACTIVE", createdAt: new Date(), updatedAt: new Date(),
+      });
+    });
+    const batch = writeBatch(userDb("organizer-a"));
+    batch.delete(doc(userDb("organizer-a"), "tournaments/lifecycle-cup/members/player-b"));
+    batch.delete(doc(userDb("organizer-a"), "userInvitations/player-b/items/TOURNAMENT_lifecycle-cup"));
+    await assertSucceeds(batch.commit());
+  });
+
+  it("does not allow a captain or player to manage team membership", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "teams/roles-team"), {
+        id: "roles-team", ownerId: "owner-a", name: "Roles XI",
+        location: "", colorHex: "#2E7D32",
+      });
+      await setDoc(doc(db, "teams/roles-team/members/captain-a"), {
+        userId: "captain-a", role: "CAPTAIN", status: "ACTIVE",
+      });
+      await setDoc(doc(db, "teams/roles-team/members/player-a"), {
+        userId: "player-a", role: "PLAYER", status: "ACTIVE",
+      });
+    });
+    await assertFails(deleteDoc(doc(userDb("captain-a"), "teams/roles-team/members/player-a")));
+    await assertFails(deleteDoc(doc(userDb("player-a"), "teams/roles-team/members/captain-a")));
+  });
+});

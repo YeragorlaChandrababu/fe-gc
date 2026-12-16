@@ -217,3 +217,34 @@ class ResolveOrganizationConflictUseCloudUseCase @Inject constructor(
         repository.resolveOrganizationConflictUseCloud(conflict)
     }
 }
+
+
+class SuspendOrganizationMemberUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    suspend operator fun invoke(
+        type: com.fegc.gullycricket.domain.model.OrganizationType,
+        organizationId: String,
+        userId: String
+    ) {
+        require(organizationId.isNotBlank() && userId.isNotBlank()) {
+            "Organization and member are required"
+        }
+        repository.suspendOrganizationMember(type, organizationId, validateMemberUserId(userId))
+    }
+}
+
+class RemoveOrganizationMemberUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    suspend operator fun invoke(
+        type: com.fegc.gullycricket.domain.model.OrganizationType,
+        organizationId: String,
+        userId: String
+    ) {
+        require(organizationId.isNotBlank() && userId.isNotBlank()) {
+            "Organization and member are required"
+        }
+        repository.removeOrganizationMember(type, organizationId, validateMemberUserId(userId))
+    }
+}

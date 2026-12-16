@@ -182,6 +182,61 @@ class FirebaseOrganizationRepository @Inject constructor(
         }
     }
 
+    override suspend fun suspendOrganizationMember(
+        type: OrganizationType,
+        organizationId: String,
+        userId: String
+    ) {
+        updateOrganizationMembership(type, organizationId, userId, MembershipStatus.SUSPENDED, remove = false)
+    }
+
+    override suspend fun removeOrganizationMember(
+        type: OrganizationType,
+        organizationId: String,
+        userId: String
+    ) {
+        updateOrganizationMembership(type, organizationId, userId, null, remove = true)
+    }
+
+    private suspend fun updateOrganizationMembership(
+        type: OrganizationType,
+        organizationId: String,
+        userId: String,
+        status: MembershipStatus?,
+        remove: Boolean
+    ) {
+        requireSignedInUser()
+        require(organizationId.isNotBlank() && userId.isNotBlank()) {
+            "Organization and member IDs are required"
+        }
+        val collection = if (type == OrganizationType.TEAM) TEAMS else TOURNAMENTS
+        val member = firestore.collection(collection).document(organizationId)
+            .collection(MEMBERS).document(userId)
+        val inbox = firestore.collection("userInvitations").document(userId)
+            .collection("items").document(type.name + "_" + organizationId)
+        firestore.runTransaction { transaction ->
+            val membership = transaction.get(member)
+            val invitation = transaction.get(inbox)
+            require(membership.exists()) { "Organization membership was not found" }
+            require(membership.getString("role") !=
+                if (type == OrganizationType.TEAM) TeamMemberRole.OWNER.name else TournamentMemberRole.OWNER.name
+            ) { "The organization owner cannot be removed" }
+            if (remove) {
+                transaction.delete(member)
+                if (invitation.exists()) transaction.delete(inbox)
+            } else {
+                transaction.update(member, mapOf(
+                    "status" to requireNotNull(status).name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+                if (invitation.exists()) transaction.update(inbox, mapOf(
+                    "status" to status.name,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+            }
+        }.await()
+    }
+
     override suspend fun acceptOrganizationInvitation(invitation: OrganizationInvitation) {
         val collection = if (invitation.organizationType == OrganizationType.TEAM) TEAMS else TOURNAMENTS
         acceptInvitation(collection, invitation.organizationId)

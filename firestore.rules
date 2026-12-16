@@ -495,7 +495,7 @@ service cloud.firestore {
         && request.resource.data.organizationType == resource.data.organizationType
         && request.resource.data.organizationName == resource.data.organizationName
         && request.resource.data.role == resource.data.role
-        && request.resource.data.status == "INVITED"
+        && request.resource.data.status in ["INVITED", "SUSPENDED"]
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         && request.resource.data.keys().hasOnly(["id", "organizationId", "organizationType", "organizationName", "role", "status", "createdAt", "updatedAt"]))
@@ -510,7 +510,12 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         && request.resource.data.keys().hasOnly(["id", "organizationId", "organizationType", "organizationName", "role", "status", "createdAt", "updatedAt"]));
-      allow delete: if request.auth != null && request.auth.uid == userId;
+      allow delete: if (request.auth != null && request.auth.uid == userId)
+        || (request.auth != null
+          && (resource.data.organizationType == "TEAM"
+            ? isTeamManager(resource.data.organizationId)
+            : resource.data.organizationType == "TOURNAMENT"
+              && isTournamentManager(resource.data.organizationId)));
     }
 
   }
