@@ -185,6 +185,30 @@ fun GullyCricketApp() {
                     initialAwayTeamId = entry.arguments?.getString("awayTeamId")
                 )
             }
+            composable(
+                route = "setup-fixture/{fixtureId}/{tournamentId}/{homeTeamId}/{awayTeamId}",
+                arguments = listOf(
+                    navArgument("fixtureId") { type = NavType.StringType },
+                    navArgument("tournamentId") { type = NavType.StringType },
+                    navArgument("homeTeamId") { type = NavType.StringType },
+                    navArgument("awayTeamId") { type = NavType.StringType }
+                )
+            ) { entry ->
+                val tournamentViewModel: TournamentViewModel = hiltViewModel()
+                MatchSetupScreen(
+                    viewModel = scoringViewModel,
+                    teamViewModel = hiltViewModel(),
+                    tournamentViewModel = hiltViewModel(),
+                    onBack = { navController.popBackStack() },
+                    onCreated = { matchId ->
+                        entry.arguments?.getString("fixtureId")?.let { tournamentViewModel.linkFixtureMatch(it, matchId) }
+                        navController.navigate("score/$matchId") { popUpTo("home") }
+                    },
+                    initialTournamentId = entry.arguments?.getString("tournamentId"),
+                    initialHomeTeamId = entry.arguments?.getString("homeTeamId"),
+                    initialAwayTeamId = entry.arguments?.getString("awayTeamId")
+                )
+            }
             composable("teams") {
                 TeamsScreen(
                     viewModel = hiltViewModel(),

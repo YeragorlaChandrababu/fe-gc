@@ -55,7 +55,8 @@ fun TournamentsScreen(
     teamViewModel: TeamViewModel,
     publicContentViewModel: PublicContentViewModel?,
     onBack: () -> Unit,
-    onCreateFixture: (String, String, String) -> Unit = { _, _, _ -> }
+    onCreateFixture: (String, String, String) -> Unit = { _, _, _ -> },
+    onCreateScheduledFixture: (com.fegc.gullycricket.domain.model.PersistedTournamentFixture) -> Unit = {}
 ) {
     val tables by viewModel.tables.collectAsStateWithLifecycle()
     val savedFixtures by viewModel.fixtures.collectAsStateWithLifecycle()
@@ -166,6 +167,7 @@ fun TournamentsScreen(
                             onCreateFixture = { fixture -> onCreateFixture(table.tournament.id, fixture.homeTeam.id, fixture.awayTeam.id) },
                             savedFixtures = savedFixtures.filter { it.tournamentId == table.tournament.id },
                             onSaveFixtures = { viewModel.saveGeneratedFixtures(table.tournament, it) },
+                            onCreateScheduledFixture = onCreateScheduledFixture,
                             onUpdateFixture = viewModel::updateFixture,
                             onReviewRegistrations = {
                                 reviewingTournament = table
@@ -260,6 +262,7 @@ private fun TournamentCard(
     onCreateFixture: (com.fegc.gullycricket.domain.model.TournamentFixture) -> Unit,
     savedFixtures: List<com.fegc.gullycricket.domain.model.PersistedTournamentFixture>,
     onSaveFixtures: (List<com.fegc.gullycricket.domain.model.TournamentFixture>) -> Unit,
+    onCreateScheduledFixture: (com.fegc.gullycricket.domain.model.PersistedTournamentFixture) -> Unit,
     onUpdateFixture: (com.fegc.gullycricket.domain.model.PersistedTournamentFixture) -> Unit,
     isCloudPublished: Boolean,
     isCloudPublishing: Boolean
