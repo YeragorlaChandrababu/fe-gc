@@ -58,6 +58,15 @@ class RoomTournamentRepository @Inject constructor(
             require(dao.getTournamentWithTeams(tournamentId) != null) { "Tournament not found" }
             require(fixtures.all { it.tournamentId == tournamentId }) { "Fixture tournament mismatch" }
             require(fixtures.map { it.id }.distinct().size == fixtures.size) { "Duplicate fixture IDs" }
+            val existing = dao.getFixtures(tournamentId).filter { it.matchId != null }
+            require(existing.all { saved ->
+                fixtures.any { next ->
+                    next.id == saved.id &&
+                        next.homeTeam.id == saved.homeTeamId &&
+                        next.awayTeam.id == saved.awayTeamId &&
+                        next.matchId == saved.matchId
+                }
+            }) { "A fixture linked to a match cannot be removed or reassigned" }
             dao.deleteFixtures(tournamentId)
             dao.upsertFixtures(fixtures.map { it.toEntity() })
         }
@@ -66,7 +75,7 @@ class RoomTournamentRepository @Inject constructor(
     override suspend fun updateFixture(fixture: PersistedTournamentFixture) {
         require(fixture.overs in 1..50) { "Overs must be between 1 and 50" }
         require(fixture.venue.length <= 120) { "Venue must be 120 characters or fewer" }
-        require(dao.updateFixture(fixture.toEntity()) == 1) { "Fixture no longer exists" }
+        require(dao.updateFixture(fixture.id, fixture.status.name, fixture.scheduledAtMillis, fixture.venue.trim(), fixture.overs) == 1) { "Fixture no longer exists" }
     }
 
     override suspend fun linkFixtureMatch(fixtureId: String, matchId: String) {
