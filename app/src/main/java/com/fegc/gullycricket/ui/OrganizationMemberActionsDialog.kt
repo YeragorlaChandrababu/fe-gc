@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -53,10 +52,7 @@ fun OrganizationMemberActionsDialog(
                                 Text(member.role.lowercase().replaceFirstChar { it.uppercase() },
                                     style = MaterialTheme.typography.labelSmall)
                             }
-                            AssistChip(
-                                onClick = {},
-                                label = { Text(member.status.name.lowercase().replaceFirstChar { it.uppercase() }) }
-                            )
+                            Text(member.status.name.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
                             if (member.role != "OWNER") {
                                 TextButton(onClick = {
                                     if (member.status == MembershipStatus.SUSPENDED) onReinvite(member.userId)

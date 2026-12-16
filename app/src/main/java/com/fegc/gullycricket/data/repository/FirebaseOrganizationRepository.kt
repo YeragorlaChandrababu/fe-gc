@@ -211,6 +211,42 @@ class FirebaseOrganizationRepository @Inject constructor(
         }
     }
 
+    override suspend fun reinstateOrganizationMember(
+        type: OrganizationType,
+        organizationId: String,
+        userId: String
+    ) {
+        requireSignedInUser()
+        val collection = if (type == OrganizationType.TEAM) TEAMS else TOURNAMENTS
+        val member = firestore.collection(collection).document(organizationId).collection(MEMBERS).document(userId)
+        val inbox = firestore.collection("userInvitations").document(userId).collection("items")
+            .document(type.name + "_" + organizationId)
+        firestore.runTransaction { transaction ->
+            val membership = transaction.get(member)
+            val invitation = transaction.get(inbox)
+            require(membership.exists() && membership.getString("status") == MembershipStatus.SUSPENDED.name) {
+                "Only suspended members can be reinstated"
+            }
+            transaction.update(member, mapOf(
+                "status" to MembershipStatus.ACTIVE.name,
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
+            if (invitation.exists()) transaction.update(inbox, mapOf(
+                "status" to MembershipStatus.ACTIVE.name,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )) else transaction.set(inbox, mapOf(
+                "id" to type.name + "_" + organizationId,
+                "organizationId" to organizationId,
+                "organizationType" to type.name,
+                "organizationName" to (firestore.collection(collection).document(organizationId).get().await().getString("name") ?: ""),
+                "role" to (membership.getString("role") ?: "PLAYER"),
+                "status" to MembershipStatus.ACTIVE.name,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
+        }.await()
+    }
+
     override suspend fun suspendOrganizationMember(
         type: OrganizationType,
         organizationId: String,

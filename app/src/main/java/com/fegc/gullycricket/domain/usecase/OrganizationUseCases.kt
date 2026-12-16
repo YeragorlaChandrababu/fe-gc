@@ -248,3 +248,17 @@ class RemoveOrganizationMemberUseCase @Inject constructor(
         repository.removeOrganizationMember(type, organizationId, validateMemberUserId(userId))
     }
 }
+
+
+class ReinstateOrganizationMemberUseCase @Inject constructor(
+    private val repository: OrganizationRepository
+) {
+    suspend operator fun invoke(
+        type: com.fegc.gullycricket.domain.model.OrganizationType,
+        organizationId: String,
+        userId: String
+    ) {
+        require(organizationId.isNotBlank() && userId.isNotBlank()) { "Organization and member are required" }
+        repository.reinstateOrganizationMember(type, organizationId, validateMemberUserId(userId))
+    }
+}

@@ -173,10 +173,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
             onDismiss = { managingMembership = null },
             onSuspend = { userId -> viewModel.suspendMember(organization.organizationId, userId); managingMembership = null },
             onRemove = { userId -> viewModel.removeMember(organization.organizationId, userId); managingMembership = null },
-            onReinvite = { userId ->
-                viewModel.invite(organization.organizationId, userId, TeamMemberRole.PLAYER)
-                managingMembership = null
-            }
+            onReinvite = { userId -> viewModel.reinstateMember(organization.organizationId, userId); managingMembership = null }
         )
     }
     if (showInvitations) OrganizationInvitationsDialog(invitations, viewModel::acceptInboxInvitation) { showInvitations = false }
