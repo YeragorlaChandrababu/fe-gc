@@ -47,3 +47,8 @@ Team and tournament member invitations are available from their respective manag
 ## Invitation inbox
 
 Team and tournament invitations are mirrored into the recipient's user-scoped invitation inbox in the same Firestore transaction as the membership invitation. Users can list only their own pending invitations. Accepting an invitation updates both the membership and inbox entry; the invitee cannot alter the assigned role or organization. Both management screens expose the live inbox.
+
+
+## Offline organization sync worker
+
+A dedicated account-scoped WorkManager worker drains the Room organization outbox on network availability and periodically. Team roster and leadership edits are queued transactionally only when the local team is linked to the currently signed-in owner. The worker checks the Firebase UID before each drain pass, uploads local team/player snapshots or tournament metadata, and revision-safely acknowledges completed work. A newer edit made during upload remains queued. Sign-out cancels both one-time and periodic organization work without deleting the durable outbox.

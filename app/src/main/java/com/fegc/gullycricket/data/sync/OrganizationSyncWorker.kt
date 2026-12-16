@@ -1,0 +1,43 @@
+package com.fegc.gullycricket.data.sync
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.fegc.gullycricket.data.local.CricketDatabase
+import com.fegc.gullycricket.domain.repository.OrganizationRepository
+import com.google.firebase.auth.FirebaseAuth
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CancellationException
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface OrganizationSyncWorkerDependencies {
+    fun organizationRepository(): OrganizationRepository
+    fun firebaseAuth(): FirebaseAuth
+    fun cricketDatabase(): CricketDatabase
+}
+
+class OrganizationSyncWorker(appContext: Context, workerParams: WorkerParameters) : CoroutineWorker(appContext, workerParams) {
+    override suspend fun doWork(): Result {
+        val expectedAccountId = inputData.getString(MatchSyncWorker.KEY_ACCOUNT_ID) ?: return Result.failure()
+        val dependencies = EntryPointAccessors.fromApplication(applicationContext, OrganizationSyncWorkerDependencies::class.java)
+        if (dependencies.firebaseAuth().currentUser?.uid != expectedAccountId) return Result.success()
+        return try {
+            repeat(3) {
+                val dao = dependencies.cricketDatabase().organizationSyncDao()
+                if (dao.getPending(expectedAccountId).isEmpty()) return Result.success()
+                if (dependencies.firebaseAuth().currentUser?.uid != expectedAccountId) return Result.success()
+                dependencies.organizationRepository().syncLinkedOrganizations(expectedAccountId)
+                if (dao.getPending(expectedAccountId).isEmpty()) return Result.success()
+            }
+            Result.retry()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+}

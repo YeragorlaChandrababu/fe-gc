@@ -53,6 +53,7 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
         }
         if (currentAccountId == null) {
             workManager.cancelAllWorkByTag(SYNC_WORK_TAG)
+            workManager.cancelAllWorkByTag(ORGANIZATION_SYNC_WORK_TAG)
         } else {
             scheduleForAccount(currentAccountId)
         }
@@ -68,7 +69,7 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
     override fun currentAccountId(): String? = firebaseAuth.currentUser?.uid
 
     override fun enqueueForCurrentAccount() {
-        currentAccountId()?.let(::enqueueOneTime)
+        currentAccountId()?.let { accountId -> enqueueOneTime(accountId); enqueueOrganizationOneTime(accountId) }
     }
 
     private fun scheduleForAccount(accountId: String) {
@@ -92,6 +93,16 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
             periodicRequest
         )
         enqueueOneTime(accountId, constraints)
+        val organizationPeriodic = PeriodicWorkRequestBuilder<OrganizationSyncWorker>(
+            SYNC_INTERVAL_MINUTES, TimeUnit.MINUTES
+        )
+            .setConstraints(constraints)
+            .setInputData(accountInput(accountId))
+            .addTag(ORGANIZATION_SYNC_WORK_TAG)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
+            .build()
+        workManager.enqueueUniquePeriodicWork(organizationPeriodicWorkName(accountId), ExistingPeriodicWorkPolicy.KEEP, organizationPeriodic)
+        enqueueOrganizationOneTime(accountId, constraints)
     }
 
     private fun enqueueOneTime(
@@ -115,9 +126,20 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
         )
     }
 
+    private fun enqueueOrganizationOneTime(accountId: String, constraints: Constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()) {
+        val request = OneTimeWorkRequestBuilder<OrganizationSyncWorker>()
+            .setConstraints(constraints).setInputData(accountInput(accountId))
+            .addTag(ORGANIZATION_SYNC_WORK_TAG)
+            .setInitialDelay(INITIAL_DELAY_SECONDS, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS).build()
+        workManager.enqueueUniqueWork(organizationOneTimeWorkName(accountId), ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+    }
+
     private fun cancelForAccount(accountId: String) {
         workManager.cancelUniqueWork(oneTimeWorkName(accountId))
         workManager.cancelUniqueWork(periodicWorkName(accountId))
+        workManager.cancelUniqueWork(organizationOneTimeWorkName(accountId))
+        workManager.cancelUniqueWork(organizationPeriodicWorkName(accountId))
     }
 
     private fun accountInput(accountId: String) = Data.Builder()
@@ -126,9 +148,12 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
 
     private fun oneTimeWorkName(accountId: String) = "match-cloud-sync-once-$accountId"
     private fun periodicWorkName(accountId: String) = "match-cloud-sync-periodic-$accountId"
+    private fun organizationOneTimeWorkName(accountId: String) = "organization-cloud-sync-once-$accountId"
+    private fun organizationPeriodicWorkName(accountId: String) = "organization-cloud-sync-periodic-$accountId"
 
     private companion object {
         const val SYNC_WORK_TAG = "match-cloud-sync"
+        const val ORGANIZATION_SYNC_WORK_TAG = "organization-cloud-sync"
         const val SYNC_INTERVAL_MINUTES = 15L
         const val INITIAL_DELAY_SECONDS = 15L
         const val BACKOFF_SECONDS = 30L
