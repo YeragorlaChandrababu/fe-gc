@@ -159,7 +159,7 @@ class TournamentViewModel @Inject constructor(
             try {
                 val existing = _fixtures.value.filter { it.tournamentId == tournament.id }.associateBy { it.round to it.matchNumber }
                 val rows = generated.map { item ->
-                    val old = existing[item.round to item.matchNumber]
+                    val old = existing[item.round to item.matchNumber]?.takeIf {\n                        it.homeTeam.id == item.homeTeam.id && it.awayTeam.id == item.awayTeam.id\n                    }
                     PersistedTournamentFixture(
                         id = old?.id ?: "${tournament.id}:${item.round}:${item.matchNumber}",
                         tournamentId = tournament.id, round = item.round, matchNumber = item.matchNumber,

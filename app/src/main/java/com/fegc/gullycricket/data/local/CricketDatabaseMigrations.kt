@@ -70,6 +70,6 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
  override fun migrate(database: SupportSQLiteDatabase) {
   database.execSQL("CREATE TABLE IF NOT EXISTS tournament_fixtures (id TEXT NOT NULL, tournamentId TEXT NOT NULL, round INTEGER NOT NULL, matchNumber INTEGER NOT NULL, homeTeamId TEXT NOT NULL, homeTeamName TEXT NOT NULL, awayTeamId TEXT NOT NULL, awayTeamName TEXT NOT NULL, status TEXT NOT NULL, scheduledAtMillis INTEGER, venue TEXT NOT NULL, overs INTEGER NOT NULL, matchId TEXT, PRIMARY KEY(id), FOREIGN KEY(tournamentId) REFERENCES tournaments(id) ON UPDATE NO ACTION ON DELETE CASCADE)")
   database.execSQL("CREATE INDEX IF NOT EXISTS index_tournament_fixtures_tournamentId ON tournament_fixtures (tournamentId)")
-  database.execSQL("CREATE INDEX IF NOT EXISTS index_tournament_fixtures_matchId ON tournament_fixtures (matchId)")
+  database.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_tournament_fixtures_matchId ON tournament_fixtures (matchId)")
  }
 }

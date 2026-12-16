@@ -190,7 +190,7 @@ data class TournamentEntity(
 )
 
 
-@Entity(tableName = "tournament_fixtures", foreignKeys = [ForeignKey(entity = TournamentEntity::class, parentColumns = ["id"], childColumns = ["tournamentId"], onDelete = ForeignKey.CASCADE)], indices = [androidx.room.Index("tournamentId"), androidx.room.Index("matchId")])
+@Entity(tableName = "tournament_fixtures", foreignKeys = [ForeignKey(entity = TournamentEntity::class, parentColumns = ["id"], childColumns = ["tournamentId"], onDelete = ForeignKey.CASCADE)], indices = [androidx.room.Index("tournamentId"), androidx.room.Index(value = ["matchId"], unique = true)])
 data class TournamentFixtureEntity(@PrimaryKey val id: String, val tournamentId: String, val round: Int, val matchNumber: Int, val homeTeamId: String, val homeTeamName: String, val awayTeamId: String, val awayTeamName: String, val status: String, val scheduledAtMillis: Long?, val venue: String, val overs: Int, val matchId: String?)
 
 @Entity(
