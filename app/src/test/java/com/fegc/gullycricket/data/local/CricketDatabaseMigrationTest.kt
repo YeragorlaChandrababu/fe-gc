@@ -130,9 +130,17 @@ class CricketDatabaseMigrationTest {
                 assertTrue(columns.contains("operationToken"))
             }
 
+            migratedDatabase.openHelper.writableDatabase.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'tournament_fixtures'").use {
+                assertTrue(it.moveToFirst())
+            }
+            migratedDatabase.openHelper.writableDatabase.query("PRAGMA table_info(tournament_fixtures)").use {
+                val columns = mutableSetOf<String>()
+                while (it.moveToNext()) columns += it.getString(1)
+                assertTrue(columns.containsAll(setOf("id", "tournamentId", "round", "matchNumber", "homeTeamId", "homeTeamName", "awayTeamId", "awayTeamName", "status", "scheduledAtMillis", "venue", "overs", "matchId")))
+            }
             migratedDatabase.openHelper.writableDatabase.query("PRAGMA user_version").use {
                 assertEquals(true, it.moveToFirst())
-                assertEquals(5, it.getInt(0))
+                assertEquals(6, it.getInt(0))
             }
         } finally {
             migratedDatabase.close()
