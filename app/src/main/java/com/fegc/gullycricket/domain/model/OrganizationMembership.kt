@@ -18,7 +18,9 @@ data class OrganizationMembership(
     val organizationType: OrganizationType,
     val userId: String,
     val role: String,
-    val status: MembershipStatus
+    val status: MembershipStatus,
+    val displayName: String = "",
+    val photoUrl: String? = null
 )
 
 data class TournamentTeamRegistration(

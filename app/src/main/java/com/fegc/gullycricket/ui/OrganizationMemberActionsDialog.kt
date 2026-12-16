@@ -53,7 +53,10 @@ fun OrganizationMemberActionsDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(member.userId, style = MaterialTheme.typography.bodyMedium)
+                                Text(member.displayName.ifBlank { member.userId }, style = MaterialTheme.typography.bodyMedium)
+                                if (member.displayName.isNotBlank()) {
+                                    Text(member.userId, style = MaterialTheme.typography.labelSmall)
+                                }
                                 Text(member.role.lowercase().replaceFirstChar { it.uppercase() },
                                     style = MaterialTheme.typography.labelSmall)
                             }

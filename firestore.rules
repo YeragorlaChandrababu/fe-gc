@@ -109,6 +109,21 @@ service cloud.firestore {
       allow delete: if ownsProfile();
     }
 
+    match /publicProfiles/{userId} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(["uid", "displayName", "photoUrl", "updatedAt"])
+        && request.resource.data.uid == userId
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 60
+        && request.resource.data.updatedAt == request.time
+        && (!("photoUrl" in request.resource.data) || request.resource.data.photoUrl is string);
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
     function isTeamOwner(teamId) {
       return request.auth != null
         && get(/databases/$(database)/documents/teams/$(teamId)).data.ownerId == request.auth.uid;

@@ -67,6 +67,12 @@ class FirebaseUserProfileRepository @Inject constructor(
                 transaction.set(reference, profile, SetOptions.merge())
             }
         }.await()
+        val savedProfile = reference.get().await()
+        writePublicProfile(
+            userId,
+            savedProfile.getString("displayName") ?: displayName,
+            savedProfile.getString("photoUrl")
+        )
     }
 
     override suspend fun updateDisplayName(userId: String, displayName: String) {
@@ -80,8 +86,27 @@ class FirebaseUserProfileRepository @Inject constructor(
             user.photoUrl?.toString()?.let { put("photoUrl", it) }
             put("updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
         }
-        profileDocument(userId).set(updates, SetOptions.merge()).await()
+        val publicName = normalizedName
+        val publicPhotoUrl = user.photoUrl?.toString()
+        val batch = firestore.batch()
+        batch.set(profileDocument(userId), updates, SetOptions.merge())
+        batch.set(publicProfileDocument(userId), publicProfileData(userId, publicName, publicPhotoUrl), SetOptions.merge())
+        batch.commit().await()
     }
+
+    private suspend fun writePublicProfile(userId: String, displayName: String, photoUrl: String?) {
+        publicProfileDocument(userId)
+            .set(publicProfileData(userId, displayName, photoUrl), SetOptions.merge())
+            .await()
+    }
+
+    private fun publicProfileData(userId: String, displayName: String, photoUrl: String?): Map<String, Any> =
+        buildMap {
+            put("uid", userId)
+            put("displayName", displayName)
+            photoUrl?.let { put("photoUrl", it) }
+            put("updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+        }
 
     private fun requireCurrentUser(userId: String) {
         require(userId.isNotBlank() && firebaseAuth.currentUser?.uid == userId) {
@@ -92,7 +117,11 @@ class FirebaseUserProfileRepository @Inject constructor(
     private fun profileDocument(userId: String) =
         firestore.collection(PROFILES).document(userId)
 
+    private fun publicProfileDocument(userId: String) =
+        firestore.collection(PUBLIC_PROFILES).document(userId)
+
     private companion object {
         const val PROFILES = "userProfiles"
+        const val PUBLIC_PROFILES = "publicProfiles"
     }
 }

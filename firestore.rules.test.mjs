@@ -338,6 +338,23 @@ describe("user profile privacy and ownership", () => {
     );
   });
 
+  it("allows authenticated users to read only the public profile projection", async () => {
+    const ownerDb = userDb("player-a");
+    await assertSucceeds(setDoc(doc(ownerDb, "publicProfiles/player-a"), {
+      uid: "player-a", displayName: "Alex Morgan",
+      photoUrl: "https://example.com/avatar.png", updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(getDoc(doc(userDb("player-b"), "publicProfiles/player-a")));
+    await assertFails(getDocs(collection(userDb("player-b"), "publicProfiles")));
+    await assertFails(setDoc(doc(userDb("player-b"), "publicProfiles/player-a"), {
+      uid: "player-a", displayName: "Changed", updatedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(ownerDb, "publicProfiles/player-a"), {
+      uid: "player-a", displayName: "Alex Morgan", email: "private@example.com",
+      updatedAt: serverTimestamp(),
+    }));
+  });
+
   it("does not allow profile collection enumeration", async () => {
     await assertSucceeds(
       setDoc(doc(userDb("player-a"), "userProfiles/player-a"), makeProfile("player-a")),

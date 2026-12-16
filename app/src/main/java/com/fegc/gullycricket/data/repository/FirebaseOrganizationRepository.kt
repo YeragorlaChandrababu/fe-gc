@@ -114,6 +114,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             joined[key] = base
             val listeners = mutableListOf<ListenerRegistration>()
             childListeners[key] = listeners
+            val profileListeners = mutableMapOf<String, ListenerRegistration>()
             val organizationRef = firestore.collection(collection).document(organizationId)
             listeners += organizationRef.addSnapshotListener { snapshot, error ->
                 if (error != null) {
@@ -176,10 +177,44 @@ class FirebaseOrganizationRepository @Inject constructor(
                                 role = memberRole,
                                 status = status
                             )
-                        }.sortedWith(compareBy<OrganizationMembership> { it.role }.thenBy { it.userId })
-                        update(key) { it.copy(memberships = memberships) }
+                        }
+                        val memberIds = memberships.map { it.userId }.toSet()
+                        (profileListeners.keys - memberIds).forEach { removedId ->
+                            profileListeners.remove(removedId)?.remove()
+                        }
+                        memberships.forEach { member ->
+                            if (member.userId !in profileListeners) {
+                                profileListeners[member.userId] = firestore.collection(PUBLIC_PROFILES)
+                                    .document(member.userId).addSnapshotListener { profile, profileError ->
+                                        if (profileError != null) {
+                                            close(profileError)
+                                        } else if (profile != null) {
+                                            val displayName = profile.getString("displayName").orEmpty()
+                                            val photoUrl = profile.getString("photoUrl")
+                                            update(key) { current ->
+                                                current.copy(memberships = current.memberships.map { existing ->
+                                                    if (existing.userId == member.userId) existing.copy(
+                                                        displayName = displayName,
+                                                        photoUrl = photoUrl
+                                                    ) else existing
+                                                })
+                                            }
+                                        }
+                                    }
+                            }
+                        }
+                        val sortedMemberships = memberships.sortedWith(
+                            compareBy<OrganizationMembership> { it.role }.thenBy {
+                                it.displayName.ifBlank { it.userId }.lowercase()
+                            }
+                        )
+                        update(key) { it.copy(memberships = sortedMemberships) }
                     }
                 }
+            }
+
+            listeners += object : ListenerRegistration {
+                override fun remove() { profileListeners.values.forEach { it.remove() }; profileListeners.clear() }
             }
 
             if (type == OrganizationType.TEAM) {
@@ -1144,6 +1179,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         const val TOURNAMENTS = "tournaments"
         const val MEMBERS = "members"
         const val AUDIT_LOGS = "auditLogs"
+        const val PUBLIC_PROFILES = "publicProfiles"
         const val PLAYERS = "players"
         const val REGISTRATIONS = "registrations"
         const val MAX_PLAYERS_PER_TEAM = 450
