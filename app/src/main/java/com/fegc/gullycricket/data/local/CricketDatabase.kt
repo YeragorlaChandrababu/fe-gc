@@ -341,6 +341,9 @@ interface OrganizationSyncDao {
         val id = link.organizationType + ":" + link.localId
         if (incrementRevision(id, link.ownerUid, link.linkedAt) == 0) insertPending(OrganizationSyncOutboxEntity(id, link.localId, link.organizationType, link.ownerUid, 1, link.linkedAt))
     }
+    @Query("SELECT localId FROM organization_sync_links WHERE ownerUid = :ownerUid AND organizationType = :type ORDER BY localId")
+    fun observeLinkedIds(ownerUid: String, type: String): Flow<List<String>>
+
     @Query("SELECT * FROM organization_sync_outbox WHERE ownerUid = :ownerUid ORDER BY updatedAt, id") suspend fun getPending(ownerUid: String): List<OrganizationSyncOutboxEntity>
     @Query("DELETE FROM organization_sync_outbox WHERE id = :id AND revision = :revision AND ownerUid = :ownerUid") suspend fun deleteAcknowledged(id: String, revision: Long, ownerUid: String): Int
     @Query("UPDATE organization_sync_links SET lastSyncedRevision = :revision, lastSyncedAt = :syncedAt WHERE localId = :localId AND organizationType = :type AND ownerUid = :ownerUid") suspend fun updateLastSynced(localId: String, type: String, ownerUid: String, revision: Long, syncedAt: Long): Int
