@@ -403,6 +403,34 @@ describe("team membership and scoped roles", () => {
     }));
   });
 
+  it("restricts manager promotion to team owners", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "teams/team-1"), team("owner-a"));
+      await setDoc(doc(db, "teams/team-1/members/owner-a"), {
+        userId: "owner-a", role: "OWNER", status: "ACTIVE",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, "teams/team-1/members/manager-b"), {
+        userId: "manager-b", role: "MANAGER", status: "ACTIVE",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, "teams/team-1/members/player-c"), {
+        userId: "player-c", role: "PLAYER", status: "ACTIVE",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+    });
+    await assertFails(updateDoc(doc(userDb("manager-b"), "teams/team-1/members/player-c"), {
+      role: "MANAGER", updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(userDb("manager-b"), "teams/team-1/members/player-c"), {
+      role: "CAPTAIN", updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(userDb("owner-a"), "teams/team-1/members/player-c"), {
+      role: "MANAGER", updatedAt: serverTimestamp(),
+    }));
+  });
+
   it("lets an invited player accept without changing their role", async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
@@ -471,6 +499,34 @@ describe("tournament membership and scoped roles", () => {
     await assertFails(setDoc(doc(db, "tournaments/cup-1/members/owner-c"), {
       userId: "owner-c", role: "OWNER", status: "INVITED",
       createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it("restricts organizer promotion to tournament owners", async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "tournaments/cup-1"), tournament("owner-a"));
+      await setDoc(doc(db, "tournaments/cup-1/members/owner-a"), {
+        userId: "owner-a", role: "OWNER", status: "ACTIVE",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, "tournaments/cup-1/members/organizer-b"), {
+        userId: "organizer-b", role: "ORGANIZER", status: "ACTIVE",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      await setDoc(doc(db, "tournaments/cup-1/members/player-c"), {
+        userId: "player-c", role: "PLAYER", status: "ACTIVE",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+    });
+    await assertFails(updateDoc(doc(userDb("organizer-b"), "tournaments/cup-1/members/player-c"), {
+      role: "ORGANIZER", updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(userDb("organizer-b"), "tournaments/cup-1/members/player-c"), {
+      role: "SCORER", updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(userDb("owner-a"), "tournaments/cup-1/members/player-c"), {
+      role: "ORGANIZER", updatedAt: serverTimestamp(),
     }));
   });
 
