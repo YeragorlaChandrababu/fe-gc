@@ -32,6 +32,7 @@ import androidx.navigation.navArgument
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.onEach
 
 @Composable
 fun GullyCricketApp() {
@@ -224,12 +225,21 @@ fun GullyCricketApp() {
                 val tournamentViewModel: TournamentViewModel = hiltViewModel()
                 val fixtureId = entry.arguments?.getString("fixtureId").orEmpty()
                 val tournamentId = entry.arguments?.getString("tournamentId").orEmpty()
+                var fixtureSnapshotLoaded by remember(tournamentId) { mutableStateOf(false) }
                 val sharedFixtures by tournamentViewModel.observeSharedTournamentFixtures(tournamentId)
+                    .onEach { fixtureSnapshotLoaded = true }
                     .collectAsStateWithLifecycle(emptyList())
                 val fixture = sharedFixtures.firstOrNull { it.id == fixtureId }
-                if (fixture == null) {
+                if (fixture == null && !fixtureSnapshotLoaded) {
+                    Text("Loading shared fixture…")
+                } else if (fixture == null) {
                     CloudUnavailableScreen(
                         title = "Fixture unavailable",
+                        onBack = { navController.popBackStack() }
+                    )
+                } else if (fixture.matchId != null || fixture.status == com.fegc.gullycricket.domain.model.TournamentFixtureStatus.CANCELLED) {
+                    CloudUnavailableScreen(
+                        title = "This fixture can no longer start a new match",
                         onBack = { navController.popBackStack() }
                     )
                 } else {

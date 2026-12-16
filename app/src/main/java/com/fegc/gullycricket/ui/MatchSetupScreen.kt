@@ -115,7 +115,7 @@ fun MatchSetupScreen(
                 value = homeTeam,
                 onValueChange = { value ->
                     homeTeam = value
-                    homeTeamId = teams.firstOrNull { it.name.equals(value.trim(), true) }?.id
+                    homeTeamId = if (isSharedFixture) null else teams.firstOrNull { it.name.equals(value.trim(), true) }?.id
                 },
                 label = { Text("Team A") },
                 singleLine = true,
@@ -131,7 +131,7 @@ fun MatchSetupScreen(
                 value = awayTeam,
                 onValueChange = { value ->
                     awayTeam = value
-                    awayTeamId = teams.firstOrNull { it.name.equals(value.trim(), true) }?.id
+                    awayTeamId = if (isSharedFixture) null else teams.firstOrNull { it.name.equals(value.trim(), true) }?.id
                 },
                 label = { Text("Team B") },
                 singleLine = true,
@@ -244,28 +244,25 @@ fun MatchSetupScreen(
                     )
                 }
             }
-            Text("Tournament (optional)", style = MaterialTheme.typography.titleMedium)
-            SavedTournamentChips(
-                tournaments = tournaments,
-                selectedTournamentId = tournamentId,
-                onSelect = { selected ->
-                    tournamentId = selected?.id
-                    if (selected != null) {
-                        val allowed = selected.teams.map { it.id }.toSet()
-                        if (homeTeamId?.let { it in allowed } != true) {
-                            homeTeamId = null
-                            homeTeam = ""
-                            striker = ""
-                            nonStriker = ""
-                        }
-                        if (awayTeamId?.let { it in allowed } != true) {
-                            awayTeamId = null
-                            awayTeam = ""
-                            bowler = ""
+            if (!isSharedFixture) {
+                Text("Tournament (optional)", style = MaterialTheme.typography.titleMedium)
+                SavedTournamentChips(
+                    tournaments = tournaments,
+                    selectedTournamentId = tournamentId,
+                    onSelect = { selected ->
+                        tournamentId = selected?.id
+                        if (selected != null) {
+                            val allowed = selected.teams.map { it.id }.toSet()
+                            if (homeTeamId?.let { it in allowed } != true) {
+                                homeTeamId = null; homeTeam = ""; striker = ""; nonStriker = ""
+                            }
+                            if (awayTeamId?.let { it in allowed } != true) {
+                                awayTeamId = null; awayTeam = ""; bowler = ""
+                            }
                         }
                     }
-                }
-            )
+                )
+            }
             Spacer(Modifier.height(4.dp))
             Button(
                 onClick = {

@@ -541,7 +541,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             }
             val tournament = transaction.get(tournamentRef)
             require(tournament.exists()) { "Tournament no longer exists" }
-            transaction.update(fixtureRef, "matchId", matchId)
+            transaction.update(fixtureRef, mapOf("matchId" to matchId, "status" to "LIVE"))
             transaction.update(tournamentRef, mapOf(
                 "syncVersion" to ((tournament.getLong("syncVersion") ?: 0L) + 1L),
                 "lastSyncOperationId" to UUID.randomUUID().toString(),
