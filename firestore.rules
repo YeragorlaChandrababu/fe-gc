@@ -504,7 +504,21 @@ service cloud.firestore {
         && request.resource.data.organizationId == resource.data.organizationId
         && request.resource.data.organizationType == resource.data.organizationType
         && request.resource.data.organizationName == resource.data.organizationName
-        && request.resource.data.role == resource.data.role
+        && (
+          request.resource.data.role == resource.data.role
+          || (request.resource.data.organizationType == "TEAM"
+            && request.resource.data.role == "MANAGER"
+            && isTeamOwner(request.resource.data.organizationId))
+          || (request.resource.data.organizationType == "TOURNAMENT"
+            && request.resource.data.role == "ORGANIZER"
+            && isTournamentOwner(request.resource.data.organizationId))
+          || (request.resource.data.organizationType == "TEAM"
+            && request.resource.data.role in ["CAPTAIN", "PLAYER"]
+            && isTeamManager(request.resource.data.organizationId))
+          || (request.resource.data.organizationType == "TOURNAMENT"
+            && request.resource.data.role in ["SCORER", "PLAYER", "SPECTATOR"]
+            && isTournamentManager(request.resource.data.organizationId))
+        )
         && request.resource.data.status in ["INVITED", "SUSPENDED", "ACTIVE"]
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time

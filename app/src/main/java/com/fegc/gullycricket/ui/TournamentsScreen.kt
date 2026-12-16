@@ -20,6 +20,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -80,6 +81,7 @@ fun TournamentsScreen(
     var acceptingTournamentInvite by remember { mutableStateOf(false) }
     var showInvitations by remember { mutableStateOf(false) }
     var managingMembership by remember { mutableStateOf<com.fegc.gullycricket.domain.model.JoinedOrganization?>(null) }
+    var registrationFilter by remember { mutableStateOf("ALL") }
     var reviewingTournament by remember { mutableStateOf<TournamentTable?>(null) }
 
     Scaffold(
@@ -176,6 +178,8 @@ fun TournamentsScreen(
         RegistrationReviewDialog(
             tournamentName = table.tournament.name,
             registrations = registrations,
+            selectedFilter = registrationFilter,
+            onFilterChange = { registrationFilter = it },
             onReview = { teamId, approved ->
                 viewModel.reviewRegistration(table.tournament.id, teamId, approved)
             },
@@ -363,6 +367,8 @@ private fun TournamentCard(
 private fun RegistrationReviewDialog(
     tournamentName: String,
     registrations: List<TournamentTeamRegistration>,
+    selectedFilter: String,
+    onFilterChange: (String) -> Unit,
     onReview: (String, Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -374,10 +380,25 @@ private fun RegistrationReviewDialog(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("ALL", "PENDING", "APPROVED", "REJECTED").forEach { filter ->
+                        FilterChip(
+                            selected = selectedFilter == filter,
+                            onClick = { onFilterChange(filter) },
+                            label = { Text(filter.lowercase().replaceFirstChar { it.uppercase() }) }
+                        )
+                    }
+                }
+                val filteredRegistrations = registrations.filter {
+                    selectedFilter == "ALL" || it.status.name == selectedFilter
+                }
+                Text("${filteredRegistrations.size} registrations", style = MaterialTheme.typography.labelLarge)
                 if (registrations.isEmpty()) {
                     Text("No team registrations are available yet.")
+                } else if (filteredRegistrations.isEmpty()) {
+                    Text("No ${selectedFilter.lowercase()} registrations.")
                 } else {
-                    registrations.forEach { item ->
+                    filteredRegistrations.forEach { item ->
                         Card(Modifier.fillMaxWidth()) {
                             Column(
                                 Modifier.padding(12.dp),
