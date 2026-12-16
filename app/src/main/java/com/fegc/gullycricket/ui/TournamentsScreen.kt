@@ -277,26 +277,30 @@ private fun SharedTournamentCard(
                 Text("No fixture schedule published yet.", style = MaterialTheme.typography.bodySmall)
             } else {
                 fixtures.sortedWith(compareBy({ it.round }, { it.matchNumber })).forEach { fixture ->
+                    val linkedSummary = fixture.matchId?.let { id -> matchSummaries.firstOrNull { it.id == id } }
+                    val displayStatus = when {
+                        linkedSummary?.status == "COMPLETED" -> "COMPLETED"
+                        linkedSummary != null -> "LIVE"
+                        else -> fixture.status.name
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text("R${fixture.round} · ${fixture.homeTeam.name} vs ${fixture.awayTeam.name}", style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "${fixture.status.name} · " +
+                                "${displayStatus} · " +
                                     (fixture.scheduledAtMillis?.let { java.text.SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(java.util.Date(it)) } ?: "Date TBD") +
                                     (fixture.venue.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            fixture.matchId?.let { matchId ->
-                                matchSummaries.firstOrNull { it.id == matchId }?.let { summary ->
-                                    Text(
-                                        summary.inningsScores.joinToString("  •  ").ifBlank { summary.result ?: "Live scoring started" },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    summary.result?.takeIf { summary.status == "COMPLETED" }?.let {
-                                        Text(it, style = MaterialTheme.typography.bodySmall)
-                                    }
+                            linkedSummary?.let { summary ->
+                                Text(
+                                    summary.inningsScores.joinToString("  •  ").ifBlank { summary.result ?: "Live scoring started" },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                summary.result?.takeIf { summary.status == "COMPLETED" }?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }

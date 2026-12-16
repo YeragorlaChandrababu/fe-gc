@@ -830,6 +830,39 @@ describe("user invitation inbox", () => {
   });
 });
 
+describe("tournament match link access", () => {
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "tournaments/link-cup"), {
+        id: "link-cup", ownerId: "owner-a", name: "Link Cup",
+        isPublic: true, status: "REGISTRATION",
+      });
+      await setDoc(doc(db, "tournaments/link-cup/members/organizer-a"), {
+        userId: "organizer-a", role: "ORGANIZER", status: "ACTIVE",
+      });
+      await setDoc(doc(db, "tournaments/link-cup/members/player-a"), {
+        userId: "player-a", role: "PLAYER", status: "ACTIVE",
+      });
+    });
+  });
+
+  it("allows active members to resolve a linked match but prevents them from creating or changing links", async () => {
+    const link = {
+      matchId: "linked-match", tournamentId: "link-cup",
+      ownerId: "organizer-a", createdAt: serverTimestamp(),
+    };
+    const reference = doc(userDb("organizer-a"), "tournamentMatchLinks/linked-match");
+    await assertSucceeds(setDoc(reference, link));
+    await assertSucceeds(getDoc(doc(userDb("player-a"), "tournamentMatchLinks/linked-match")));
+    await assertFails(getDoc(doc(userDb("outsider"), "tournamentMatchLinks/linked-match")));
+    await assertFails(setDoc(doc(userDb("player-a"), "tournamentMatchLinks/another-match"), {
+      ...link, matchId: "another-match",
+    }));
+    await assertFails(updateDoc(reference, { tournamentId: "another-cup" }));
+  });
+});
+
 describe("tournament match summary access", () => {
   beforeEach(async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
