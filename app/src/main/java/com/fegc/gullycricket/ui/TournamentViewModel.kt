@@ -50,8 +50,8 @@ class TournamentViewModel @Inject constructor(
     private val publishLocalTournament: PublishLocalTournamentUseCase,
     private val inviteTournamentMember: InviteTournamentMemberUseCase,
     private val acceptTournamentInvitation: AcceptTournamentInvitationUseCase,
-    private val suspendMember: SuspendOrganizationMemberUseCase,
-    private val removeMember: RemoveOrganizationMemberUseCase,
+    private val suspendOrganizationMember: SuspendOrganizationMemberUseCase,
+    private val removeOrganizationMember: RemoveOrganizationMemberUseCase,
     private val observeRegistrations: ObserveTournamentRegistrationsUseCase,
     private val reviewRegistrationUseCase: ReviewTeamRegistrationUseCase,
     observeMyInvitations: ObserveMyInvitationsUseCase,
@@ -197,7 +197,7 @@ class TournamentViewModel @Inject constructor(
     fun suspendMember(tournamentId: String, userId: String) {
         viewModelScope.launch {
             clearError()
-            try { suspendMember(OrganizationType.TOURNAMENT, tournamentId, userId) }
+            try { suspendOrganizationMember(OrganizationType.TOURNAMENT, tournamentId, userId) }
             catch (error: Exception) { reportError("Could not suspend tournament member", error) }
         }
     }
@@ -205,7 +205,7 @@ class TournamentViewModel @Inject constructor(
     fun removeMember(tournamentId: String, userId: String) {
         viewModelScope.launch {
             clearError()
-            try { removeMember(OrganizationType.TOURNAMENT, tournamentId, userId) }
+            try { removeOrganizationMember(OrganizationType.TOURNAMENT, tournamentId, userId) }
             catch (error: Exception) { reportError("Could not remove tournament member", error) }
         }
     }

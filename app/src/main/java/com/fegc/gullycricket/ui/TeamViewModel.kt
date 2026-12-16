@@ -42,8 +42,8 @@ class TeamViewModel @Inject constructor(
     private val publishLocalTeam: PublishLocalTeamUseCase,
     private val inviteTeamMember: InviteTeamMemberUseCase,
     private val acceptTeamInvitation: AcceptTeamInvitationUseCase,
-    private val suspendMember: SuspendOrganizationMemberUseCase,
-    private val removeMember: RemoveOrganizationMemberUseCase,
+    private val suspendOrganizationMember: SuspendOrganizationMemberUseCase,
+    private val removeOrganizationMember: RemoveOrganizationMemberUseCase,
     observeMyInvitations: ObserveMyInvitationsUseCase,
     private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase,
     observeLinkedTeamIds: ObserveLinkedTeamIdsUseCase,
@@ -155,7 +155,7 @@ class TeamViewModel @Inject constructor(
     fun suspendMember(teamId: String, userId: String) {
         viewModelScope.launch {
             clearError()
-            try { suspendMember(OrganizationType.TEAM, teamId, userId) }
+            try { suspendOrganizationMember(OrganizationType.TEAM, teamId, userId) }
             catch (error: Exception) { reportError("Could not suspend team member", error) }
         }
     }
@@ -163,7 +163,7 @@ class TeamViewModel @Inject constructor(
     fun removeMember(teamId: String, userId: String) {
         viewModelScope.launch {
             clearError()
-            try { removeMember(OrganizationType.TEAM, teamId, userId) }
+            try { removeOrganizationMember(OrganizationType.TEAM, teamId, userId) }
             catch (error: Exception) { reportError("Could not remove team member", error) }
         }
     }
