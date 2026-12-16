@@ -7,6 +7,7 @@ import com.fegc.gullycricket.domain.model.TournamentProfile
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
 import com.fegc.gullycricket.domain.usecase.ObserveMyInvitationsUseCase
 import com.fegc.gullycricket.domain.usecase.AcceptOrganizationInvitationUseCase
+import com.fegc.gullycricket.domain.usecase.ObserveLinkedTournamentIdsUseCase
 import com.fegc.gullycricket.domain.model.TournamentTable
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.usecase.ObserveTournamentRegistrationsUseCase
@@ -44,7 +45,8 @@ class TournamentViewModel @Inject constructor(
     private val observeRegistrations: ObserveTournamentRegistrationsUseCase,
     private val reviewRegistrationUseCase: ReviewTeamRegistrationUseCase,
     observeMyInvitations: ObserveMyInvitationsUseCase,
-    private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase
+    private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase,
+    observeLinkedTournamentIds: ObserveLinkedTournamentIdsUseCase
 ) : ViewModel() {
     private val _tables = MutableStateFlow<List<TournamentTable>>(emptyList())
     val tables: StateFlow<List<TournamentTable>> = _tables
@@ -66,6 +68,9 @@ class TournamentViewModel @Inject constructor(
     val error: StateFlow<String?> = _error
 
     init {
+        observeLinkedTournamentIds().onEach { _publishedTournamentIds.value = it }
+            .catch { error -> reportError("Could not load cloud tournament links", error) }
+            .launchIn(viewModelScope)
         observeMyInvitations().onEach { _invitations.value = it }.catch { error -> reportError("Could not load invitations", error) }.launchIn(viewModelScope)
         _selectedRegistrationTournamentId
             .flatMapLatest { tournamentId ->

@@ -180,3 +180,12 @@ class AcceptOrganizationInvitationUseCase @Inject constructor(private val reposi
         repository.acceptOrganizationInvitation(invitation)
     }
 }
+
+
+class ObserveLinkedTeamIdsUseCase @Inject constructor(private val repository: OrganizationRepository) {
+    operator fun invoke(): Flow<Set<String>> = repository.observeLinkedOrganizationIds("TEAM")
+}
+
+class ObserveLinkedTournamentIdsUseCase @Inject constructor(private val repository: OrganizationRepository) {
+    operator fun invoke(): Flow<Set<String>> = repository.observeLinkedOrganizationIds("TOURNAMENT")
+}

@@ -9,6 +9,7 @@ import com.fegc.gullycricket.domain.model.TeamProfile
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
 import com.fegc.gullycricket.domain.usecase.ObserveMyInvitationsUseCase
 import com.fegc.gullycricket.domain.usecase.AcceptOrganizationInvitationUseCase
+import com.fegc.gullycricket.domain.usecase.ObserveLinkedTeamIdsUseCase
 import com.fegc.gullycricket.domain.repository.TeamRepository
 import com.fegc.gullycricket.domain.usecase.AddPlayerUseCase
 import com.fegc.gullycricket.domain.usecase.CreateTeamUseCase
@@ -34,7 +35,8 @@ class TeamViewModel @Inject constructor(
     private val inviteTeamMember: InviteTeamMemberUseCase,
     private val acceptTeamInvitation: AcceptTeamInvitationUseCase,
     observeMyInvitations: ObserveMyInvitationsUseCase,
-    private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase
+    private val acceptOrganizationInvitation: AcceptOrganizationInvitationUseCase,
+    observeLinkedTeamIds: ObserveLinkedTeamIdsUseCase
 ) : ViewModel() {
     private val _teams = MutableStateFlow<List<TeamProfile>>(emptyList())
     val teams: StateFlow<List<TeamProfile>> = _teams
@@ -52,6 +54,9 @@ class TeamViewModel @Inject constructor(
     val error: StateFlow<String?> = _error
 
     init {
+        observeLinkedTeamIds().onEach { _publishedTeamIds.value = it }
+            .catch { error -> reportError("Could not load cloud team links", error) }
+            .launchIn(viewModelScope)
         observeMyInvitations().onEach { _invitations.value = it }.catch { error -> reportError("Could not load invitations", error) }.launchIn(viewModelScope)
         repository.observeTeams()
             .onEach { _teams.value = it }
