@@ -242,6 +242,9 @@ fun GullyCricketApp() {
                     onBack = { navController.popBackStack() },
                     onCreateFixture = { tournamentId, homeTeamId, awayTeamId ->
                         navController.navigate("setup/$tournamentId/$homeTeamId/$awayTeamId")
+                    },
+                    onCreateScheduledFixture = { fixture ->
+                        navController.navigate("setup-fixture/${fixture.id}/${fixture.tournamentId}/${fixture.homeTeam.id}/${fixture.awayTeam.id}")
                     }
                 )
             }

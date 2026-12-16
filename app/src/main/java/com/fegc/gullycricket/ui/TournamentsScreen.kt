@@ -268,6 +268,7 @@ private fun TournamentCard(
     isCloudPublishing: Boolean
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    var editingFixture by remember { mutableStateOf<com.fegc.gullycricket.domain.model.PersistedTournamentFixture?>(null) }
     Card(Modifier.fillMaxWidth()) {
         Column(
             Modifier.padding(16.dp),
@@ -322,12 +323,18 @@ private fun TournamentCard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                com.fegc.gullycricket.domain.model.TournamentFixtureStatus.entries.forEach { status ->
+                                listOf(com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED, com.fegc.gullycricket.domain.model.TournamentFixtureStatus.LIVE, com.fegc.gullycricket.domain.model.TournamentFixtureStatus.CANCELLED).forEach { status ->
                                     FilterChip(
                                         selected = saved.status == status,
                                         onClick = { onUpdateFixture(saved.copy(status = status)) },
                                         label = { Text(status.name.lowercase().replaceFirstChar { it.uppercase() }) }
                                     )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { editingFixture = saved }) { Text("Schedule details") }
+                                TextButton(onClick = { onCreateScheduledFixture(saved) }, enabled = saved.matchId == null) {
+                                    Text(if (saved.matchId == null) "Create match" else "Match linked")
                                 }
                             }
                         }
@@ -439,8 +446,55 @@ private fun TournamentCard(
             }
         }
     }
+    editingFixture?.let { fixture ->
+        FixtureScheduleDialog(
+            fixture = fixture,
+            onDismiss = { editingFixture = null },
+            onSave = { updated -> onUpdateFixture(updated); editingFixture = null }
+        )
+    }
 }
 
+@Composable
+private fun FixtureScheduleDialog(
+    fixture: com.fegc.gullycricket.domain.model.PersistedTournamentFixture,
+    onDismiss: () -> Unit,
+    onSave: (com.fegc.gullycricket.domain.model.PersistedTournamentFixture) -> Unit
+) {
+    var dateTime by remember(fixture.id) {
+        mutableStateOf(fixture.scheduledAtMillis?.let {
+            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(it))
+        }.orEmpty())
+    }
+    var venue by remember(fixture.id) { mutableStateOf(fixture.venue) }
+    var overs by remember(fixture.id) { mutableStateOf(fixture.overs.toString()) }
+    val parsedTime = remember(dateTime) {
+        runCatching {
+            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+                .apply { isLenient = false }.parse(dateTime.trim())?.time
+        }.getOrNull()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Schedule match ${fixture.matchNumber}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${fixture.homeTeam.name} vs ${fixture.awayTeam.name}", style = MaterialTheme.typography.titleSmall)
+                OutlinedTextField(value = dateTime, onValueChange = { dateTime = it }, label = { Text("Date & time (yyyy-MM-dd HH:mm)") }, singleLine = true)
+                OutlinedTextField(value = venue, onValueChange = { venue = it.take(120) }, label = { Text("Venue") }, singleLine = true)
+                OutlinedTextField(value = overs, onValueChange = { overs = it.filter(Char::isDigit).take(2) }, label = { Text("Overs") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                Text("Leave date and time empty to keep this fixture unscheduled.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(fixture.copy(scheduledAtMillis = if (dateTime.isBlank()) null else parsedTime, venue = venue.trim(), overs = overs.toInt())) },
+                enabled = (dateTime.isBlank() || parsedTime != null) && (overs.toIntOrNull() in 1..50)
+            ) { Text("Save schedule") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
 
 @Composable
 private fun RegistrationReviewDialog(
