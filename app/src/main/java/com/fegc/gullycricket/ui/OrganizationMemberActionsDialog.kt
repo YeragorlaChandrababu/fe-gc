@@ -2,8 +2,14 @@ package com.fegc.gullycricket.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -12,12 +18,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.fegc.gullycricket.domain.model.OrganizationMembership
+import com.fegc.gullycricket.domain.model.MembershipStatus
 
 @Composable
 fun OrganizationMemberActionsDialog(
     organizationName: String,
+    members: List<OrganizationMembership>,
     onDismiss: () -> Unit,
     onSuspend: (String) -> Unit,
     onRemove: (String) -> Unit,
@@ -27,32 +37,52 @@ fun OrganizationMemberActionsDialog(
     val valid = userId.trim().isNotBlank() && userId.trim().length <= 128
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Manage $organizationName") },
+        title = { Text("Members · $organizationName") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Enter the member's Firebase user ID. Owners cannot be removed.")
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${members.size} members", style = MaterialTheme.typography.labelLarge)
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 260.dp)) {
+                    items(members, key = { it.userId }) { member ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(member.userId, style = MaterialTheme.typography.bodyMedium)
+                                Text(member.role.lowercase().replaceFirstChar { it.uppercase() },
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                            AssistChip(
+                                onClick = {},
+                                label = { Text(member.status.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                            )
+                            if (member.role != "OWNER") {
+                                TextButton(onClick = {
+                                    if (member.status == MembershipStatus.SUSPENDED) onReinvite(member.userId)
+                                    else onSuspend(member.userId)
+                                }) {
+                                    Text(if (member.status == MembershipStatus.SUSPENDED) "Reinstate" else "Suspend")
+                                }
+                                TextButton(onClick = { onRemove(member.userId) }) { Text("Remove") }
+                            }
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = userId,
                     onValueChange = { userId = it },
-                    label = { Text("Member user ID") },
+                    label = { Text("Invite by Firebase user ID") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         },
         confirmButton = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                TextButton(enabled = valid, onClick = { onSuspend(userId.trim()) }) {
-                    Text("Suspend member")
-                }
-                TextButton(enabled = valid, onClick = { onReinvite(userId.trim()) }) {
-                    Text("Reinstate as player")
-                }
-                TextButton(enabled = valid, onClick = { onRemove(userId.trim()) }) {
-                    Text("Remove member")
-                }
+            TextButton(enabled = valid, onClick = { onReinvite(userId.trim()) }) {
+                Text("Invite as player")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Done") } }
     )
 }

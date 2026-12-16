@@ -169,6 +169,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
     managingMembership?.let { organization ->
         OrganizationMemberActionsDialog(
             organizationName = organization.organizationName,
+            members = organization.memberships,
             onDismiss = { managingMembership = null },
             onSuspend = { userId -> viewModel.suspendMember(organization.organizationId, userId); managingMembership = null },
             onRemove = { userId -> viewModel.removeMember(organization.organizationId, userId); managingMembership = null },

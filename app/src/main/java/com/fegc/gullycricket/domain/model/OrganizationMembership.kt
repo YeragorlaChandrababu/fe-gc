@@ -56,5 +56,6 @@ data class JoinedOrganization(
     val logoUrl: String? = null,
     val players: List<PlayerProfile> = emptyList(),
     val tournamentStatus: String? = null,
-    val registrations: List<TournamentTeamRegistration> = emptyList()
+    val registrations: List<TournamentTeamRegistration> = emptyList(),
+    val memberships: List<OrganizationMembership> = emptyList()
 )

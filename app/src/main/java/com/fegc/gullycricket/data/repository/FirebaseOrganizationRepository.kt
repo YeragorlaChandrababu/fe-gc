@@ -132,6 +132,35 @@ class FirebaseOrganizationRepository @Inject constructor(
                 }
             }
 
+            val canManageMembers = if (type == OrganizationType.TEAM) {
+                role in setOf(TeamMemberRole.OWNER.name, TeamMemberRole.MANAGER.name)
+            } else {
+                role in setOf(TournamentMemberRole.OWNER.name, TournamentMemberRole.ORGANIZER.name)
+            }
+            if (canManageMembers) {
+                listeners += organizationRef.collection(MEMBERS).addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        close(error)
+                    } else if (snapshot != null) {
+                        val memberships = snapshot.documents.mapNotNull { member ->
+                            val memberId = member.getString("userId") ?: member.id
+                            val memberRole = member.getString("role") ?: return@mapNotNull null
+                            val status = runCatching {
+                                MembershipStatus.valueOf(member.getString("status") ?: return@runCatching null)
+                            }.getOrNull() ?: return@mapNotNull null
+                            OrganizationMembership(
+                                organizationId = organizationId,
+                                organizationType = type,
+                                userId = memberId,
+                                role = memberRole,
+                                status = status
+                            )
+                        }.sortedWith(compareBy<OrganizationMembership> { it.role }.thenBy { it.userId })
+                        update(key) { it.copy(memberships = memberships) }
+                    }
+                }
+            }
+
             if (type == OrganizationType.TEAM) {
                 listeners += organizationRef.collection(PLAYERS).addSnapshotListener { snapshot, error ->
                     if (error != null) {
