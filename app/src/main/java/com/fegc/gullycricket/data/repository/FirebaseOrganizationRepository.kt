@@ -1,6 +1,9 @@
 package com.fegc.gullycricket.data.repository
 
 import com.fegc.gullycricket.domain.model.MembershipStatus
+import com.fegc.gullycricket.data.local.CricketDatabase
+import com.fegc.gullycricket.data.local.OrganizationSyncLinkEntity
+import com.fegc.gullycricket.data.sync.MatchSyncScheduler
 import com.fegc.gullycricket.domain.model.NewPlayer
 import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.model.PlayerRole
@@ -27,7 +30,9 @@ import kotlinx.coroutines.tasks.await
 
 class FirebaseOrganizationRepository @Inject constructor(
     private val auth: FirebaseAuth,
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val database: CricketDatabase,
+    private val syncScheduler: MatchSyncScheduler
 ) : OrganizationRepository {
 
     override fun observeMyInvitations(): Flow<List<OrganizationInvitation>> = callbackFlow {
@@ -181,6 +186,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             ))
         }
         batch.commit().await()
+        linkLocalOrganization(team.id, "TEAM", uid)
     }
     override suspend fun inviteTeamMember(
         teamId: String,
@@ -303,6 +309,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             )
         }
         batch.commit().await()
+        linkLocalOrganization(tournament.id, "TOURNAMENT", uid)
     }
     override suspend fun inviteTournamentMember(
         tournamentId: String,
@@ -459,6 +466,82 @@ class FirebaseOrganizationRepository @Inject constructor(
             tx.update(member, update)
             if (item.exists()) tx.update(inbox, update)
         }.await()
+    }
+
+
+    private suspend fun linkLocalOrganization(localId: String, type: String, ownerUid: String) {
+        val now = System.currentTimeMillis()
+        database.organizationSyncDao().linkAndMarkPending(
+            OrganizationSyncLinkEntity(
+                localId = localId, organizationType = type, remoteId = localId,
+                ownerUid = ownerUid, lastSyncedRevision = 0, linkedAt = now,
+                lastSyncedAt = null
+            )
+        )
+        syncScheduler.enqueueForCurrentAccount()
+    }
+
+    override suspend fun syncLinkedOrganizations(accountId: String) {
+        require(auth.currentUser?.uid == accountId) { "Account changed before organization sync" }
+        val syncDao = database.organizationSyncDao()
+        syncDao.getPending(accountId).forEach { change ->
+            when (change.organizationType) {
+                "TEAM" -> syncTeamSnapshot(accountId, change.localId)
+                "TOURNAMENT" -> syncTournamentSnapshot(accountId, change.localId)
+                else -> error("Unsupported organization type: " + change.organizationType)
+            }
+            syncDao.acknowledge(change, System.currentTimeMillis())
+        }
+    }
+
+    private suspend fun syncTeamSnapshot(accountId: String, teamId: String) {
+        val local = requireNotNull(database.teamDao().getTeamWithPlayers(teamId)) {
+            "Linked local team no longer exists"
+        }
+        val reference = firestore.collection(TEAMS).document(teamId)
+        val remote = reference.get().await()
+        require(remote.exists() && remote.getString("ownerId") == accountId) {
+            "Cloud team is missing or belongs to another account"
+        }
+        val remotePlayers = reference.collection(PLAYERS).get().await().documents.associateBy { it.id }
+        val localPlayerIds = local.players.map { it.id }.toSet()
+        val batch = firestore.batch()
+        batch.update(reference, mapOf(
+            "name" to local.team.name, "location" to local.team.location,
+            "colorHex" to local.team.colorHex, "captainId" to local.team.captainId,
+            "viceCaptainId" to local.team.viceCaptainId,
+            "updatedAt" to FieldValue.serverTimestamp()
+        ))
+        local.players.forEach { player ->
+            val previous = remotePlayers[player.id]
+            batch.set(reference.collection(PLAYERS).document(player.id), mapOf(
+                "id" to player.id, "teamId" to teamId, "name" to player.name,
+                "nickname" to player.nickname, "jerseyNumber" to player.jerseyNumber,
+                "battingStyle" to player.battingStyle, "bowlingStyle" to player.bowlingStyle,
+                "role" to player.role,
+                "createdAt" to (previous?.get("createdAt") ?: FieldValue.serverTimestamp()),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
+        }
+        remotePlayers.keys.filterNot { it in localPlayerIds }.forEach { playerId ->
+            batch.delete(reference.collection(PLAYERS).document(playerId))
+        }
+        batch.commit().await()
+    }
+
+    private suspend fun syncTournamentSnapshot(accountId: String, tournamentId: String) {
+        val local = requireNotNull(database.tournamentDao().getTournamentWithTeams(tournamentId)) {
+            "Linked local tournament no longer exists"
+        }
+        val reference = firestore.collection(TOURNAMENTS).document(tournamentId)
+        val remote = reference.get().await()
+        require(remote.exists() && remote.getString("ownerId") == accountId) {
+            "Cloud tournament is missing or belongs to another account"
+        }
+        reference.update(mapOf(
+            "name" to local.tournament.name,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )).await()
     }
 
     private fun DocumentSnapshot.toPlayerProfile(): PlayerProfile? = try {

@@ -20,6 +20,7 @@ interface OrganizationRepository {
     fun observeTournamentRegistrations(tournamentId: String): Flow<List<TournamentTeamRegistration>>
     suspend fun createCloudTeam(name: String, location: String, colorHex: String): String
     suspend fun publishLocalTeam(team: TeamProfile)
+    suspend fun syncLinkedOrganizations(accountId: String)
     suspend fun publishLocalTournament(tournament: TournamentProfile)
     suspend fun inviteTeamMember(teamId: String, userId: String, role: TeamMemberRole)
     suspend fun acceptTeamInvitation(teamId: String)
