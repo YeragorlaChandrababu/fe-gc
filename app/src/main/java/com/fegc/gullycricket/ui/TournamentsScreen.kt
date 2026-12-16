@@ -279,10 +279,17 @@ private fun TournamentCard(
                 )
             }
             var showAllFixtures by remember(table.tournament.id) { mutableStateOf(false) }
-            val fixtures = remember(table.tournament.teams) {
-                generateRoundRobinFixtures(table.tournament.teams)
+            var doubleRoundRobin by remember(table.tournament.id) { mutableStateOf(false) }
+            val fixtures = remember(table.tournament.teams, doubleRoundRobin) {
+                if (doubleRoundRobin) generateDoubleRoundRobinFixtures(table.tournament.teams)
+                else generateRoundRobinFixtures(table.tournament.teams)
             }
-            Text("FIXTURES · ROUND ROBIN", style = MaterialTheme.typography.labelLarge)
+            Text("FIXTURE FORMAT", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !doubleRoundRobin, onClick = { doubleRoundRobin = false; showAllFixtures = false }, label = { Text("Single") })
+                FilterChip(selected = doubleRoundRobin, onClick = { doubleRoundRobin = true; showAllFixtures = false }, label = { Text("Home & away") })
+            }
+            Text("FIXTURES · ${if (doubleRoundRobin) "DOUBLE" else "SINGLE"} ROUND ROBIN", style = MaterialTheme.typography.labelLarge)
             Text("${fixtures.size} matches · ${fixtures.maxOfOrNull { it.round } ?: 0} rounds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             fixtures.take(if (showAllFixtures) fixtures.size else 4).groupBy { it.round }.forEach { (round, roundFixtures) ->
                 Text("Round $round", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)

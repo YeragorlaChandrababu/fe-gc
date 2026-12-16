@@ -140,3 +140,22 @@ fun generateRoundRobinFixtures(teams: List<TournamentTeam>): List<TournamentFixt
     }
     return fixtures
 }
+
+
+/**
+ * Builds a double round-robin schedule: each pair meets twice, with the
+ * second-leg fixture reversing the home and away teams.
+ */
+fun generateDoubleRoundRobinFixtures(teams: List<TournamentTeam>): List<TournamentFixture> {
+    val firstLeg = generateRoundRobinFixtures(teams)
+    val roundsPerLeg = teams.size - 1 + teams.size % 2
+    val secondLeg = firstLeg.map { fixture ->
+        fixture.copy(
+            round = fixture.round + roundsPerLeg,
+            matchNumber = fixture.matchNumber + firstLeg.size,
+            homeTeam = fixture.awayTeam,
+            awayTeam = fixture.homeTeam
+        )
+    }
+    return firstLeg + secondLeg
+}

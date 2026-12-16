@@ -38,3 +38,33 @@ class TournamentFixtureTest {
         }
     }
 }
+
+
+class DoubleRoundRobinFixtureTest {
+    @Test
+    fun everyPairPlaysTwiceWithReversedHomeAndAway() {
+        val teams = (1..4).map { TournamentTeam("t$it", "Team $it") }
+        val fixtures = generateDoubleRoundRobinFixtures(teams)
+        assertEquals(12, fixtures.size)
+        assertEquals(6, fixtures.map { it.round }.distinct().size)
+        val pairCounts = fixtures.groupingBy {
+            listOf(it.homeTeam.id, it.awayTeam.id).sorted().joinToString("|")
+        }.eachCount()
+        assertEquals(6, pairCounts.size)
+        assertTrue(pairCounts.values.all { it == 2 })
+        fixtures.take(6).forEach { firstLeg ->
+            assertTrue(fixtures.drop(6).any { secondLeg ->
+                secondLeg.homeTeam.id == firstLeg.awayTeam.id &&
+                    secondLeg.awayTeam.id == firstLeg.homeTeam.id
+            })
+        }
+    }
+
+    @Test
+    fun oddTeamCountProducesTwoCompleteLegs() {
+        val teams = (1..5).map { TournamentTeam("t$it", "Team $it") }
+        val fixtures = generateDoubleRoundRobinFixtures(teams)
+        assertEquals(20, fixtures.size)
+        assertEquals(10, fixtures.map { it.round }.distinct().size)
+    }
+}
