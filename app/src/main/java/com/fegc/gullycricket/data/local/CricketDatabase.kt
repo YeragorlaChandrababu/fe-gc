@@ -468,12 +468,14 @@ interface TournamentDao {
     suspend fun insertTournamentTeams(teams: List<TournamentTeamEntity>)
     @Query("SELECT * FROM tournament_fixtures ORDER BY tournamentId, round, matchNumber")
     fun observeFixtures(): Flow<List<TournamentFixtureEntity>>
+    @Query("SELECT * FROM tournament_fixtures WHERE tournamentId = :tournamentId")
+    suspend fun getFixtures(tournamentId: String): List<TournamentFixtureEntity>
     @Query("DELETE FROM tournament_fixtures WHERE tournamentId = :tournamentId")
     suspend fun deleteFixtures(tournamentId: String)
     @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun upsertFixtures(fixtures: List<TournamentFixtureEntity>)
-    @androidx.room.Update
-    suspend fun updateFixture(fixture: TournamentFixtureEntity): Int
+    @Query("UPDATE tournament_fixtures SET status = :status, scheduledAtMillis = :scheduledAtMillis, venue = :venue, overs = :overs WHERE id = :fixtureId")
+    suspend fun updateFixture(fixtureId: String, status: String, scheduledAtMillis: Long?, venue: String, overs: Int): Int
     @Query("UPDATE tournament_fixtures SET matchId = :matchId WHERE id = :fixtureId AND matchId IS NULL")
     suspend fun linkFixtureMatch(fixtureId: String, matchId: String): Int
 }
