@@ -21,6 +21,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -59,6 +60,12 @@ class PublicContentViewModel @Inject constructor(
     val state: StateFlow<PublicContentUiState> = _state
     private var hasObservedAccount = false
     private val liveUpdateMutex = Mutex()
+    private val sharedScoresVisible = MutableStateFlow(false)
+
+    fun setSharedScoresVisible(visible: Boolean) {
+        sharedScoresVisible.value = visible
+        if (!visible) _state.update { it.copy(sharedMatches = emptyList()) }
+    }
 
     init {
         loadPublicContent.observePublicMatches()
@@ -70,7 +77,10 @@ class PublicContentViewModel @Inject constructor(
             .onEach { account ->
                 val changed = !hasObservedAccount || _state.value.accountId != account?.id
                 hasObservedAccount = true
-                _state.update { it.copy(accountId = account?.id) }
+                _state.update {
+                    it.copy(accountId = account?.id,
+                        sharedMatches = if (changed) emptyList() else it.sharedMatches)
+                }
                 if (changed) refresh()
             }
             .catch { error -> reportError("Could not observe account", error) }
@@ -79,11 +89,18 @@ class PublicContentViewModel @Inject constructor(
         accountRepository.observeAccount()
             .map { account -> account?.id }
             .distinctUntilChanged()
+            .combine(sharedScoresVisible) { userId, visible -> userId.takeIf { visible } }
+            .distinctUntilChanged()
             .flatMapLatest { userId ->
-                userId?.let(loadPublicContent::observeSharedMatches) ?: flowOf(emptyList())
+                if (userId == null) flowOf(emptyList()) else
+                    loadPublicContent.observeSharedMatches(userId)
+                        .catch { error ->
+                            reportError("Could not receive live shared scores", error)
+                            emit(emptyList())
+                        }
             }
             .onEach { matches -> _state.update { it.copy(sharedMatches = matches) } }
-            .catch { error -> reportError("Could not receive live shared scores", error) }
+            .catch { error -> reportError("Could not observe shared scores", error) }
             .launchIn(viewModelScope)
     }
 

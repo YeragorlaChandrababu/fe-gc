@@ -124,12 +124,13 @@ fun HomeScreen(
             )
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp)
         ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Spacer(Modifier.height(12.dp))
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -240,11 +241,11 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.error
                 )
             }
-            Spacer(Modifier.height(8.dp))
+                }
+            }
             if (visibleMatches.isEmpty()) {
-                Text(if (matches.isEmpty()) "Your saved matches will appear here." else "No matches found.")
+                item { Text(if (matches.isEmpty()) "Your saved matches will appear here." else "No matches found.") }
             } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(visibleMatches, key = MatchSession::id) { match ->
                         MatchCard(
                             match = match,
@@ -272,7 +273,6 @@ fun HomeScreen(
                             onOpenScorecard = onOpenScorecard
                         )
                     }
-                }
             }
         }
     }

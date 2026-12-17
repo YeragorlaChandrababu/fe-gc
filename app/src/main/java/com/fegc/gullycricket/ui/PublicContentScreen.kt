@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.fegc.gullycricket.domain.model.PublicMatch
 import com.fegc.gullycricket.domain.model.PublicTournament
 import java.text.SimpleDateFormat
@@ -45,6 +46,10 @@ fun PublicContentScreen(
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LifecycleStartEffect(viewModel) {
+        viewModel.setSharedScoresVisible(true)
+        onStopOrDispose { viewModel.setSharedScoresVisible(false) }
+    }
     var query by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("All") }
     fun matchesSearch(match: PublicMatch) = query.isBlank() ||

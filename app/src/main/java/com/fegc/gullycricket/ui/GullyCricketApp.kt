@@ -1,6 +1,18 @@
 package com.fegc.gullycricket.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -126,7 +138,42 @@ fun GullyCricketApp() {
             }
         }
     ) {
-        NavHost(navController = navController, startDestination = "home") {
+        val destinations = listOf(
+            Triple("home", "Home", Icons.Filled.Home),
+            Triple("public", "Scores", Icons.Filled.Search),
+            Triple("teams", "Teams", Icons.Filled.Person),
+            Triple("tournaments", "Cups", Icons.Filled.Star),
+            Triple("account", "Account", Icons.Filled.AccountCircle)
+        )
+        Scaffold(
+            bottomBar = {
+                if (destinations.any { it.first == currentRoute }) {
+                    NavigationBar {
+                        destinations.forEach { (route, label, icon) ->
+                            NavigationBarItem(
+                                selected = currentRoute == route,
+                                onClick = {
+                                    if (currentRoute != route) {
+                                        navController.navigate(route) {
+                                            popUpTo("home")
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                },
+                                icon = { Icon(icon, contentDescription = null) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+            },
+            contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+        ) { shellPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = "home",
+            modifier = Modifier.fillMaxSize().padding(shellPadding).consumeWindowInsets(shellPadding)
+        ) {
             composable("home") {
                 HomeScreen(
                     viewModel = scoringViewModel,
@@ -331,6 +378,7 @@ fun GullyCricketApp() {
                     onBack = { navController.popBackStack() }
                 )
             }
+        }
         }
     }
 }
