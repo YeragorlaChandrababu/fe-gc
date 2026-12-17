@@ -6,6 +6,8 @@ import com.fegc.gullycricket.domain.model.OrganizationSyncConflict
 import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.model.TeamMemberRole
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
+import com.fegc.gullycricket.domain.model.TeamProfile
+import com.fegc.gullycricket.domain.model.TournamentProfile
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import com.fegc.gullycricket.domain.model.validateMemberUserId
 import com.fegc.gullycricket.domain.model.validateOrganizationName
