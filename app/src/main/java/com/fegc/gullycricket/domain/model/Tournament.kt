@@ -184,5 +184,27 @@ fun generateKnockoutTournamentFixtures(teams: List<TournamentTeam>): List<Tourna
 
 fun TournamentTeam.isKnockoutPlaceholder(): Boolean = id.startsWith("winner-of:")
 
+/**
+ * Resolves future-round slots from confirmed winners keyed by the preceding
+ * bracket match number. Missing winners (including tied matches) remain
+ * placeholders and therefore cannot be started accidentally.
+ */
+fun resolveKnockoutFixtureParticipants(
+    fixtures: List<TournamentFixture>,
+    winnersByMatchNumber: Map<Int, TournamentTeam>
+): List<TournamentFixture> {
+    fun resolve(team: TournamentTeam): TournamentTeam {
+        if (!team.isKnockoutPlaceholder()) return team
+        val sourceMatch = team.id.removePrefix("winner-of:").toIntOrNull() ?: return team
+        return winnersByMatchNumber[sourceMatch] ?: team
+    }
+    return fixtures.map { fixture ->
+        fixture.copy(
+            homeTeam = resolve(fixture.homeTeam),
+            awayTeam = resolve(fixture.awayTeam)
+        )
+    }
+}
+
 enum class TournamentFixtureStatus { SCHEDULED, LIVE, COMPLETED, CANCELLED }
 data class PersistedTournamentFixture(val id: String, val tournamentId: String, val round: Int, val matchNumber: Int, val homeTeam: TournamentTeam, val awayTeam: TournamentTeam, val status: TournamentFixtureStatus = TournamentFixtureStatus.SCHEDULED, val scheduledAtMillis: Long? = null, val venue: String = "", val overs: Int = 5, val matchId: String? = null)
