@@ -255,3 +255,34 @@ fun resolveKnockoutFixtureParticipants(
 
 enum class TournamentFixtureStatus { SCHEDULED, LIVE, COMPLETED, CANCELLED }
 data class PersistedTournamentFixture(val id: String, val tournamentId: String, val round: Int, val matchNumber: Int, val homeTeam: TournamentTeam, val awayTeam: TournamentTeam, val status: TournamentFixtureStatus = TournamentFixtureStatus.SCHEDULED, val scheduledAtMillis: Long? = null, val venue: String = "", val overs: Int = 5, val matchId: String? = null)
+
+/**
+ * Shared fixture edits are permitted only before a match is linked. Match state
+ * owns LIVE/COMPLETED transitions; organizers may schedule or cancel an
+ * unlinked fixture, but cannot manually impersonate match progress.
+ */
+fun validateSharedTournamentFixtureUpdate(
+    current: PersistedTournamentFixture,
+    updated: PersistedTournamentFixture
+) {
+    require(current.id == updated.id && current.tournamentId == updated.tournamentId &&
+        current.round == updated.round && current.matchNumber == updated.matchNumber) {
+        "Fixture identity cannot be changed"
+    }
+    require(current.matchId == updated.matchId) {
+        "A fixture can only be linked or unlinked through the match-link workflow"
+    }
+    require(current.matchId == null) {
+        "A fixture linked to a match cannot be edited"
+    }
+    require(current.status in setOf(TournamentFixtureStatus.SCHEDULED, TournamentFixtureStatus.CANCELLED) &&
+        updated.status in setOf(TournamentFixtureStatus.SCHEDULED, TournamentFixtureStatus.CANCELLED)) {
+        "Only scheduled or cancelled fixtures can be edited before a match is linked"
+    }
+    if (current.status == TournamentFixtureStatus.CANCELLED) {
+        require(current.homeTeam == updated.homeTeam && current.awayTeam == updated.awayTeam) {
+            "A cancelled fixture must be rescheduled with its original participants"
+        }
+    }
+}
+
