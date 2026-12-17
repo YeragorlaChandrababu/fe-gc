@@ -563,33 +563,57 @@ class FirebaseOrganizationRepository @Inject constructor(
         val linkRef = firestore.collection(TOURNAMENT_MATCH_LINKS).document(matchId)
         val summaryRef = tournamentRef.collection(MATCH_SUMMARIES).document(matchId)
         firestore.runTransaction { transaction ->
+            // Firestore requires every transaction read to happen before its first write.
             val fixture = transaction.get(fixtureRef)
+            val tournament = transaction.get(tournamentRef)
+            val existingLink = transaction.get(linkRef)
+            val existingSummary = transaction.get(summaryRef)
+
             require(fixture.exists()) { "Fixture no longer exists" }
             require(fixture.getString("tournamentId") == tournamentId) { "Fixture belongs to another tournament" }
             val existingMatchId = fixture.getString("matchId")
             require(existingMatchId == null || existingMatchId == matchId) {
                 "This fixture is already linked to another match"
             }
-            val tournament = transaction.get(tournamentRef)
             require(tournament.exists()) { "Tournament no longer exists" }
-            val existingLink = transaction.get(linkRef)
             require(!existingLink.exists() ||
-                (existingLink.getString("tournamentId") == tournamentId && existingLink.getString("ownerId") == ownerId)) {
+                (existingLink.getString("tournamentId") == tournamentId &&
+                    existingLink.getString("ownerId") == ownerId)) {
                 "This match is already linked to another tournament"
             }
-            transaction.update(fixtureRef, mapOf("matchId" to matchId, "status" to "LIVE"))
-            transaction.set(linkRef, mapOf(
-                "matchId" to matchId, "tournamentId" to tournamentId,
-                "ownerId" to ownerId, "createdAt" to FieldValue.serverTimestamp()
-            ))
-            transaction.set(summaryRef, mapOf(
-                "id" to matchId, "tournamentId" to tournamentId, "ownerId" to ownerId,
-                "homeTeam" to fixture.getString("homeTeamName").orEmpty(),
-                "awayTeam" to fixture.getString("awayTeamName").orEmpty(),
-                "venue" to fixture.getString("venue").orEmpty(),
-                "inningsScores" to emptyList<String>(), "status" to "LIVE",
-                "result" to null, "updatedAt" to FieldValue.serverTimestamp()
-            ))
+            require(!existingSummary.exists() ||
+                (existingSummary.getString("tournamentId") == tournamentId &&
+                    existingSummary.getString("ownerId") == ownerId)) {
+                "A different tournament summary already uses this match ID"
+            }
+
+            val fixtureNeedsUpdate = existingMatchId == null || fixture.getString("status") != "LIVE"
+            val linkNeedsCreate = !existingLink.exists()
+            val summaryNeedsCreate = !existingSummary.exists()
+            if (!fixtureNeedsUpdate && !linkNeedsCreate && !summaryNeedsCreate) {
+                // Retrying after a successful link must never replace a live score summary.
+                return@runTransaction
+            }
+
+            if (fixtureNeedsUpdate) {
+                transaction.update(fixtureRef, mapOf("matchId" to matchId, "status" to "LIVE"))
+            }
+            if (linkNeedsCreate) {
+                transaction.set(linkRef, mapOf(
+                    "matchId" to matchId, "tournamentId" to tournamentId,
+                    "ownerId" to ownerId, "createdAt" to FieldValue.serverTimestamp()
+                ))
+            }
+            if (summaryNeedsCreate) {
+                transaction.set(summaryRef, mapOf(
+                    "id" to matchId, "tournamentId" to tournamentId, "ownerId" to ownerId,
+                    "homeTeam" to fixture.getString("homeTeamName").orEmpty(),
+                    "awayTeam" to fixture.getString("awayTeamName").orEmpty(),
+                    "venue" to fixture.getString("venue").orEmpty(),
+                    "inningsScores" to emptyList<String>(), "status" to "LIVE",
+                    "result" to null, "updatedAt" to FieldValue.serverTimestamp()
+                ))
+            }
             transaction.update(tournamentRef, mapOf(
                 "syncVersion" to ((tournament.getLong("syncVersion") ?: 0L) + 1L),
                 "lastSyncOperationId" to UUID.randomUUID().toString(),
