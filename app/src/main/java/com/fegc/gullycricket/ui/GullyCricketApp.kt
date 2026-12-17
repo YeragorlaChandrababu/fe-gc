@@ -82,19 +82,12 @@ fun GullyCricketApp() {
         )
         Scaffold(
             bottomBar = {
-                if (destinations.any { it.first == currentRoute }) {
+                if (currentRoute == null || destinations.any { it.first == currentRoute } || currentRoute == "statistics") {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
                         destinations.forEach { (route, label, icon) ->
                             NavigationBarItem(
-                                selected = currentRoute == route,
-                                onClick = {
-                                    if (currentRoute != route) {
-                                        navController.navigate(route) {
-                                            popUpTo("home")
-                                            launchSingleTop = true
-                                        }
-                                    }
-                                },
+                                selected = (currentRoute ?: "home") == route,
+                                onClick = { openDestination(route) },
                                 icon = { Icon(icon, contentDescription = null) },
                                 label = { Text(label) }
                             )

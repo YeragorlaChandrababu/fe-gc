@@ -13,6 +13,7 @@ import com.fegc.gullycricket.domain.usecase.UndoLastBallUseCase
 import com.fegc.gullycricket.domain.scoring.InningsAction
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,7 +32,7 @@ class ScoringViewModel @Inject constructor(
     private val repository: MatchRepository,
     private val createMatch: CreateMatchUseCase,
     private val recordAction: RecordMatchActionUseCase,
-    private val startSecondInnings: StartSecondInningsUseCase,
+    private val startSecondInningsUseCase: StartSecondInningsUseCase,
     private val undoLastBall: UndoLastBallUseCase
 ) : ViewModel() {
     private val _matches = MutableStateFlow<List<MatchSession>>(emptyList())
@@ -122,14 +123,16 @@ class ScoringViewModel @Inject constructor(
         openingBowler: String,
         onStarted: (() -> Unit)? = null
     ) {
-        if (_isBusy.value) return
+        if (!_isBusy.compareAndSet(false, true)) return
         viewModelScope.launch {
-            _isBusy.value = true
             clearError()
             var started = false
             try {
-                startSecondInnings(matchId, striker, nonStriker, openingBowler)
+                // Invoke the injected use case, never the UI command of the same name.
+                startSecondInningsUseCase.invoke(matchId, striker, nonStriker, openingBowler)
                 started = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
                 reportError("Could not start the second innings", error)
             } finally {

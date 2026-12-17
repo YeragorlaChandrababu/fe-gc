@@ -162,6 +162,24 @@ class RoomMatchRepositoryTest {
         assertEquals("Hawks", chase.battingTeam)
         assertEquals(7, chase.target)
         assertEquals(MatchStatus.IN_PROGRESS, chase.status)
+        assertEquals("Batter C", chase.innings.striker)
+        assertEquals("Batter D", chase.innings.nonStriker)
+        assertEquals("Bowler A", chase.innings.bowler)
+        assertEquals(6, chase.firstInnings.runs)
+        assertEquals(0, chase.innings.runs)
+
+        repository.recordAction(matchId, InningsAction.Ball(Delivery(runsOffBat = 4)))
+        val scored = requireNotNull(repository.observeMatch(matchId).first())
+        assertEquals(4, scored.innings.runs)
+        assertEquals(6, scored.firstInnings.runs)
+        assertEquals(7, scored.target)
+        assertEquals(2, scored.currentInningsNumber)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.startSecondInnings(matchId, "Other A", "Other B", "Other C") }
+        }
+        val unchanged = requireNotNull(repository.observeMatch(matchId).first())
+        assertEquals(4, unchanged.innings.runs)
     }
 
 
