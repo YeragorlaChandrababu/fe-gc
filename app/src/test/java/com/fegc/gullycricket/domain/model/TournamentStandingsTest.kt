@@ -59,7 +59,7 @@ class TournamentStandingsTest {
             firstBatting = "Warriors",
             firstRuns = 80,
             secondRuns = 60,
-            result = MatchResult.WonByRuns("warriors", 20)
+            result = MatchResult.WonByRuns(" warriors ", 20)
         )
 
         val standings = calculateTournamentStandings(tournament, listOf(match))
