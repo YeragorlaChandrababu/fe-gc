@@ -264,6 +264,30 @@ private fun SharedTournamentCard(
     val approvedTeams = joined.registrations
         .filter { it.status == TeamRegistrationStatus.APPROVED }
         .map { com.fegc.gullycricket.domain.model.TournamentTeam(it.teamId, it.teamName) }
+    val resolvedSharedFixtures = remember(fixtures, matchSummaries) {
+        val winnersByMatchNumber = fixtures.mapNotNull { fixture ->
+            val summary = fixture.matchId?.let { id -> matchSummaries.firstOrNull { it.id == id } }
+                ?: return@mapNotNull null
+            if (!summary.status.equals("COMPLETED", ignoreCase = true)) return@mapNotNull null
+            val result = summary.result?.trim()?.takeIf(String::isNotEmpty)
+                ?: return@mapNotNull null
+            val winner = listOf(fixture.homeTeam, fixture.awayTeam).firstOrNull { team ->
+                result.startsWith("${team.name.trim()} won by ", ignoreCase = true)
+            } ?: return@mapNotNull null
+            fixture.matchNumber to winner
+        }.toMap()
+        com.fegc.gullycricket.domain.model.resolveKnockoutFixtureParticipants(
+            fixtures.map { fixture ->
+                com.fegc.gullycricket.domain.model.TournamentFixture(
+                    round = fixture.round,
+                    matchNumber = fixture.matchNumber,
+                    homeTeam = fixture.homeTeam,
+                    awayTeam = fixture.awayTeam
+                )
+            },
+            winnersByMatchNumber
+        ).associateBy { it.round to it.matchNumber }
+    }
 
     Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -281,7 +305,14 @@ private fun SharedTournamentCard(
             if (fixtures.isEmpty()) {
                 Text("No fixture schedule published yet.", style = MaterialTheme.typography.bodySmall)
             } else {
-                fixtures.sortedWith(compareBy({ it.round }, { it.matchNumber })).forEach { fixture ->
+                fixtures.sortedWith(compareBy({ it.round }, { it.matchNumber })).forEach { savedFixture ->
+                    val resolved = resolvedSharedFixtures[savedFixture.round to savedFixture.matchNumber]
+                    val fixture = if (resolved == null) savedFixture else savedFixture.copy(
+                        homeTeam = resolved.homeTeam,
+                        awayTeam = resolved.awayTeam
+                    )
+                    val awaitingWinner = fixture.homeTeam.isKnockoutPlaceholder() ||
+                        fixture.awayTeam.isKnockoutPlaceholder()
                     val linkedSummary = fixture.matchId?.let { id -> matchSummaries.firstOrNull { it.id == id } }
                     val displayStatus = when {
                         linkedSummary?.status == "COMPLETED" -> "COMPLETED"
@@ -291,6 +322,9 @@ private fun SharedTournamentCard(
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
                             Text("R${fixture.round} · ${fixture.homeTeam.name} vs ${fixture.awayTeam.name}", style = MaterialTheme.typography.bodyMedium)
+                            if (awaitingWinner) {
+                                Text("Awaiting confirmed winner", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                            }
                             Text(
                                 "${displayStatus} · " +
                                     (fixture.scheduledAtMillis?.let { java.text.SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(java.util.Date(it)) } ?: "Date TBD") +
@@ -312,7 +346,7 @@ private fun SharedTournamentCard(
                         if (canManageFixtures) {
                             Column(horizontalAlignment = Alignment.End) {
                                 TextButton(onClick = { editingFixture = fixture }) { Text("Edit") }
-                                if (fixture.matchId == null && fixture.status == com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED) {
+                                if (fixture.matchId == null && fixture.status == com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED && !awaitingWinner) {
                                     TextButton(onClick = { onCreateFixture(fixture) }) { Text("Start match") }
                                 } else if (fixture.matchId != null) {
                                     Text("Match linked", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
