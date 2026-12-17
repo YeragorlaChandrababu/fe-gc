@@ -190,6 +190,48 @@ fun generateKnockoutTournamentFixtures(teams: List<TournamentTeam>): List<Tourna
 fun TournamentTeam.isKnockoutPlaceholder(): Boolean = id.startsWith("winner-of:")
 
 /**
+ * Resolves a shared bracket only from completed, linked matches with an explicit
+ * winner. Tied, cancelled, unfinished, or malformed results leave their slots
+ * untouched so they cannot accidentally advance a team.
+ */
+fun resolveSharedKnockoutFixtureParticipants(
+    fixtures: List<PersistedTournamentFixture>,
+    matchSummaries: List<PublicMatch>
+): List<PersistedTournamentFixture> {
+    val summariesById = matchSummaries.associateBy(PublicMatch::id)
+    val winnersByMatchNumber = fixtures.mapNotNull { fixture ->
+        val summary = fixture.matchId?.let(summariesById::get) ?: return@mapNotNull null
+        if (!summary.status.equals("COMPLETED", ignoreCase = true)) return@mapNotNull null
+        val winnerName = summary.winnerName?.trim()?.takeIf(String::isNotEmpty)
+            ?: return@mapNotNull null
+        val winner = listOf(fixture.homeTeam, fixture.awayTeam).firstOrNull { team ->
+            team.name.trim().equals(winnerName, ignoreCase = true)
+        } ?: return@mapNotNull null
+        fixture.matchNumber to winner
+    }.toMap()
+
+    val resolved = resolveKnockoutFixtureParticipants(
+        fixtures.map { fixture ->
+            TournamentFixture(
+                round = fixture.round,
+                matchNumber = fixture.matchNumber,
+                homeTeam = fixture.homeTeam,
+                awayTeam = fixture.awayTeam
+            )
+        },
+        winnersByMatchNumber
+    ).associateBy { it.round to it.matchNumber }
+
+    return fixtures.map { fixture ->
+        val participants = resolved[fixture.round to fixture.matchNumber]
+        if (participants == null) fixture else fixture.copy(
+            homeTeam = participants.homeTeam,
+            awayTeam = participants.awayTeam
+        )
+    }
+}
+
+/**
  * Resolves future-round slots from confirmed winners keyed by the preceding
  * bracket match number. Missing winners (including tied matches) remain
  * placeholders and therefore cannot be started accidentally.
