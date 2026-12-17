@@ -328,7 +328,21 @@ private fun SharedTournamentCard(
                         }
                         if (canManageFixtures) {
                             Column(horizontalAlignment = Alignment.End) {
-                                TextButton(onClick = { editingFixture = fixture }) { Text("Edit") }
+                                if (fixture.matchId == null) {
+                                    TextButton(onClick = { editingFixture = fixture }) { Text("Edit") }
+                                    TextButton(
+                                        onClick = {
+                                            val nextStatus = if (fixture.status == com.fegc.gullycricket.domain.model.TournamentFixtureStatus.CANCELLED) {
+                                                com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED
+                                            } else {
+                                                com.fegc.gullycricket.domain.model.TournamentFixtureStatus.CANCELLED
+                                            }
+                                            viewModel.updateSharedTournamentFixture(fixture.copy(status = nextStatus))
+                                        }
+                                    ) {
+                                        Text(if (fixture.status == com.fegc.gullycricket.domain.model.TournamentFixtureStatus.CANCELLED) "Reschedule" else "Cancel")
+                                    }
+                                }
                                 if (fixture.matchId == null && fixture.status == com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED && !awaitingWinner) {
                                     TextButton(
                                         onClick = {
