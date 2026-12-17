@@ -36,9 +36,12 @@ class FirebaseAccountRepository @Inject constructor(
         firebaseAuth.sendPasswordResetEmail(email).await()
     }
 
-    override suspend fun signInWithGoogle(idToken: String) {
+    override suspend fun signInWithGoogle(idToken: String): Account {
         val credential = GoogleAuthProvider.getCredential(idToken, null)
-        firebaseAuth.signInWithCredential(credential).await()
+        val result = firebaseAuth.signInWithCredential(credential).await()
+        val user = requireNotNull(result.user) { "Firebase did not return a signed-in account" }
+        check(firebaseAuth.currentUser?.uid == user.uid) { "The authenticated session could not be established" }
+        return Account(id = user.uid, email = user.email, displayName = user.displayName)
     }
 
     override fun signOut() {

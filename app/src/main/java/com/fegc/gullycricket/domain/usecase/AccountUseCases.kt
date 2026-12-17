@@ -46,9 +46,9 @@ class SendPasswordResetEmailUseCase @Inject constructor(
 class SignInWithGoogleUseCase @Inject constructor(
     private val repository: AccountRepository
 ) {
-    suspend operator fun invoke(idToken: String) {
+    suspend operator fun invoke(idToken: String): Account {
         require(idToken.isNotBlank()) { "Google sign-in did not return an ID token" }
-        repository.signInWithGoogle(idToken)
+        return repository.signInWithGoogle(idToken)
     }
 }
 

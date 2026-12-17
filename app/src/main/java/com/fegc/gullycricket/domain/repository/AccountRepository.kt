@@ -12,7 +12,7 @@ interface AccountRepository {
 
     suspend fun sendPasswordResetEmail(email: String)
 
-    suspend fun signInWithGoogle(idToken: String)
+    suspend fun signInWithGoogle(idToken: String): Account
 
     fun signOut()
 }

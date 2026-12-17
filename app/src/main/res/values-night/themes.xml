@@ -6,4 +6,9 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
+    <style name="Theme.GullyCricket.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0D1511</item>
+        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="postSplashScreenTheme">@style/Theme.GullyCricket</item>
+    </style>
 </resources>

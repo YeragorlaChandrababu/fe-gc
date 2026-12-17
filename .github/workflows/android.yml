@@ -46,8 +46,28 @@ jobs:
             echo "::warning title=Firebase not configured::This APK will support offline scoring only. Add the FIREBASE_GOOGLE_SERVICES_JSON Actions secret to enable account, sharing, and public-content features."
           fi
 
+      - name: Restore optional persistent debug signing key
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            umask 077
+            mkdir -p "$HOME/.android"
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+            keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+          else
+            echo "::warning title=Ephemeral debug signing::Configure ANDROID_DEBUG_KEYSTORE_BASE64 to keep Google OAuth fingerprints and APK upgrade signatures stable."
+          fi
+
       - name: Build and test
         run: ./gradlew --no-daemon build
+
+      - name: Report APK signing fingerprints
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk > apk-signing-fingerprints.txt
+          cat apk-signing-fingerprints.txt
+          echo '### APK signing certificate' >> "$GITHUB_STEP_SUMMARY"
+          cat apk-signing-fingerprints.txt >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Room schema snapshots
         uses: actions/upload-artifact@v4
@@ -61,6 +81,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gully-cricket-debug-apk-${{ steps.firebase-config.outputs.mode }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            apk-signing-fingerprints.txt
           if-no-files-found: error
           retention-days: 14

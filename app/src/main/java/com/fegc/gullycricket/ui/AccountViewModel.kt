@@ -18,6 +18,9 @@ import com.fegc.gullycricket.domain.usecase.SyncMatchesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CancellationException
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.FirebaseNetworkException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -34,7 +37,8 @@ data class AccountUiState(
     val isBusy: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
-    val syncSummary: String? = null
+    val syncSummary: String? = null,
+    val googleError: String? = null
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -101,9 +105,41 @@ class AccountViewModel @Inject constructor(
         }
     }
 
+    fun clearGoogleError() {
+        _state.update { it.copy(googleError = null) }
+    }
+
+    fun googleSignInFailed(message: String) {
+        _state.update { it.copy(googleError = message) }
+    }
+
     fun signInWithGoogle(idToken: String) {
         if (_state.value.isBusy) return
-        perform("Could not sign in with Google") { signInWithGoogleUseCase(idToken) }
+        _state.update { it.copy(isBusy = true, error = null, googleError = null, notice = null) }
+        viewModelScope.launch {
+            try {
+                val account = signInWithGoogleUseCase(idToken)
+                // Auth success must be reflected immediately, even while Firestore
+                // profile initialization is still pending.
+                _state.update { current ->
+                    current.copy(account = account,
+                        profile = current.profile.takeIf { current.account?.id == account.id },
+                        notice = "Signed in with Google", googleError = null)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.w(TAG, "Google Firebase authentication failed: " + (failure as? FirebaseAuthException)?.errorCode)
+                val message = when (failure) {
+                    is FirebaseNetworkException -> "Couldn't connect to Firebase. Check your connection and retry."
+                    is FirebaseAuthException -> "Google account verification failed (${failure.errorCode}). Check the Google provider and APK signing fingerprints in Firebase."
+                    else -> "Google account verification could not finish. Retry or check the sign-in configuration."
+                }
+                googleSignInFailed(message)
+            } finally {
+                _state.update { it.copy(isBusy = false) }
+            }
+        }
     }
 
     fun saveDisplayName(displayName: String) {
@@ -116,8 +152,14 @@ class AccountViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 ensureUserProfile(userId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                reportError("Could not create user profile", error)
+                // A profile permission failure must not present as a failed login.
+                Log.w(TAG, "Authenticated account profile initialization failed", error)
+                _state.update { current ->
+                    if (current.account?.id == userId) current.copy(notice = "Signed in. Your cloud profile could not be initialized yet.") else current
+                }
             }
         }
     }

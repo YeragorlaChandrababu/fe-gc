@@ -16,6 +16,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.credentials.CredentialManager
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import kotlinx.coroutines.CancellationException
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
@@ -54,13 +60,17 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
     ShowAppErrorSnackbar(state.error, snackbarHostState, viewModel::clearError)
     ShowAppSnackbar(state.notice, snackbarHostState, viewModel::clearNotice)
     val context = LocalContext.current
-    val credentialManager = androidx.compose.runtime.remember(context) {
-        CredentialManager.create(context)
+    val activity = context.findActivity()
+    val credentialManager = remember(activity, context) {
+        CredentialManager.create(activity ?: context)
     }
     val coroutineScope = rememberCoroutineScope()
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var creatingAccount by remember { mutableStateOf(false) }
+    var googlePickerBusy by remember { mutableStateOf(false) }
+    var showGoogleHelp by remember { mutableStateOf(false) }
+    val authBusy = state.isBusy || googlePickerBusy
     var displayName by remember(state.account?.id) { mutableStateOf("") }
     var showSignOut by remember { mutableStateOf(false) }
     val preferredName = state.profile?.displayName?.takeIf { it.isNotBlank() }
@@ -102,13 +112,13 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                     onValueChange = { displayName = it },
                     label = { Text("Display name") },
                     singleLine = true,
-                    enabled = !state.isBusy,
+                    enabled = !authBusy,
                     supportingText = { Text("This name can be used across your cricket profile.") },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Button(
                     onClick = { viewModel.saveDisplayName(displayName) },
-                    enabled = !state.isBusy && displayName.trim().isNotBlank() &&
+                    enabled = !authBusy && displayName.trim().isNotBlank() &&
                         displayName.trim().length <= 60 && displayName.trim() != state.profile?.displayName,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -121,7 +131,7 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                 Text("Matches and account-linked teams, players and leagues sync in the background. Older local-only teams can be backed up from Teams.",
                     style = MaterialTheme.typography.bodySmall)
                 state.syncSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                TextButton(onClick = viewModel::syncMatches, enabled = !state.isBusy) {
+                TextButton(onClick = viewModel::syncMatches, enabled = !authBusy) {
                     Text("Retry match backup")
                 }
                 androidx.compose.material3.HorizontalDivider()
@@ -132,80 +142,77 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     clipboard.setPrimaryClip(ClipData.newPlainText("Cricket invitation code", id))
                 }, modifier = Modifier.fillMaxWidth()) { Text("Copy invitation code") }
-                OutlinedButton(onClick = { showSignOut = true }, enabled = !state.isBusy,
+                OutlinedButton(onClick = { showSignOut = true }, enabled = !authBusy,
                     modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
             } else {
                 Button(
                     onClick = {
-                        val activity = context.findActivity()
+                        if (authBusy) return@Button
+                        viewModel.clearGoogleError()
                         val clientIdResource = context.resources.getIdentifier(
-                            "default_web_client_id",
-                            "string",
-                            context.packageName
+                            "default_web_client_id", "string", context.packageName
                         )
                         when {
-                            activity == null -> viewModel.showError(
-                                "Google sign-in is unavailable in this screen."
-                            )
-                            clientIdResource == 0 -> viewModel.showError(
-                                "Enable Google sign-in in Firebase and add its web OAuth client."
-                            )
+                            activity == null -> viewModel.googleSignInFailed("Google sign-in needs an active screen. Reopen the app.")
+                            clientIdResource == 0 -> viewModel.googleSignInFailed("Google OAuth web client is missing from this build.")
                             else -> {
-                                val option = GetSignInWithGoogleOption.Builder(
-                                    context.getString(clientIdResource)
-                                ).build()
-                                val request = GetCredentialRequest.Builder()
-                                    .addCredentialOption(option)
-                                    .build()
+                                googlePickerBusy = true
                                 coroutineScope.launch {
                                     try {
-                                        val response = credentialManager.getCredential(
-                                            activity,
-                                            request
-                                        )
-                                        val credential = response.credential
-                                        if (
-                                            credential !is CustomCredential ||
-                                            credential.type !=
-                                            GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                                        ) {
-                                            viewModel.showError(
-                                                "Google sign-in returned an unsupported credential."
-                                            )
+                                        val clientId = context.getString(clientIdResource)
+                                        require(clientId.isNotBlank()) { "Missing OAuth client" }
+                                        val request = GetCredentialRequest.Builder()
+                                            .addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build())
+                                            .build()
+                                        val credential = credentialManager.getCredential(activity, request).credential
+                                        if (credential is CustomCredential &&
+                                            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                                            val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+                                            viewModel.signInWithGoogle(token)
                                         } else {
-                                            val googleCredential =
-                                                GoogleIdTokenCredential.createFrom(credential.data)
-                                            viewModel.signInWithGoogle(googleCredential.idToken)
+                                            viewModel.googleSignInFailed("Google did not return a supported sign-in credential.")
                                         }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
                                     } catch (_: GetCredentialCancellationException) {
+                                        viewModel.googleSignInFailed("Google sign-in did not complete. Retry. If the account picker closes after selection, check the APK signing fingerprints in Firebase.")
                                     } catch (_: NoCredentialException) {
-                                        viewModel.showError(
-                                            "Google sign-in couldn't retrieve an account. Check " +
-                                                "that Google Play services is updated and your " +
-                                                "account is available to Google apps, then try " +
-                                                "again or use email and password."
-                                        )
-                                    } catch (error: Exception) {
-                                        viewModel.showError(
-                                            error.message ?: "Could not start Google sign-in."
-                                        )
+                                        viewModel.googleSignInFailed("No Google credential was returned. Check your Google account and update Google Play services.")
+                                    } catch (_: GetCredentialProviderConfigurationException) {
+                                        viewModel.googleSignInFailed("Google credential provider is unavailable. Update Google Play services and retry.")
+                                    } catch (failure: GetCredentialException) {
+                                        android.util.Log.w("GoogleSignIn", "Credential request failed: " + failure.type)
+                                        viewModel.googleSignInFailed("Google could not return a credential. Check the sign-in setup and retry.")
+                                    } catch (failure: Exception) {
+                                        android.util.Log.w("GoogleSignIn", "Credential parsing failed: " + failure.javaClass.simpleName)
+                                        viewModel.googleSignInFailed("Google sign-in could not finish. Please retry.")
+                                    } finally {
+                                        googlePickerBusy = false
                                     }
                                 }
                             }
                         }
                     },
-                    enabled = !state.isBusy,
+                    enabled = !authBusy,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Continue with Google")
+                    Text(if (googlePickerBusy) "Choose your Google account…" else if (state.isBusy) "Signing in…" else "Continue with Google")
                 }
+                if (authBusy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                state.googleError?.let { message ->
+                    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
+                        Text(message, Modifier.fillMaxWidth().padding(12.dp),
+                            color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                TextButton(onClick = { showGoogleHelp = true }, enabled = !authBusy) { Text("Google sign-in help") }
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
                     label = { Text("Email") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     singleLine = true,
-                    enabled = !state.isBusy,
+                    enabled = !authBusy,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
@@ -215,13 +222,13 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     singleLine = true,
-                    enabled = !state.isBusy,
+                    enabled = !authBusy,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (!creatingAccount) {
                     TextButton(
                         onClick = { viewModel.sendPasswordReset(email) },
-                        enabled = !state.isBusy && email.trim().contains('@')
+                        enabled = !authBusy && email.trim().contains('@')
                     ) {
                         Text("Forgot password?")
                     }
@@ -237,7 +244,7 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                         if (creatingAccount) viewModel.register(email, password)
                         else viewModel.signIn(email, password)
                     },
-                    enabled = !state.isBusy &&
+                    enabled = !authBusy &&
                         email.trim().contains('@') &&
                         (if (creatingAccount) password.length >= 6 else password.isNotBlank()),
                     modifier = Modifier.fillMaxWidth()
@@ -252,7 +259,7 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                 }
                 TextButton(
                     onClick = { creatingAccount = !creatingAccount },
-                    enabled = !state.isBusy
+                    enabled = !authBusy
                 ) {
                     Text(
                         if (creatingAccount) "Already have an account? Sign in"
@@ -263,12 +270,43 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
 
         }
     }
+    if (showGoogleHelp) {
+        val diagnostics = remember(context) { installedSigningFingerprints(context) }
+        AlertDialog(
+            onDismissRequest = { showGoogleHelp = false },
+            title = { Text("Google sign-in setup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Register the signing fingerprints of this installed APK in Firebase project settings. Then download an updated google-services.json and rebuild.")
+                    Text(diagnostics, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("APK signing fingerprints", diagnostics))
+                }) { Text("Copy fingerprints") }
+            },
+            dismissButton = { TextButton(onClick = { showGoogleHelp = false }) { Text("Close") } }
+        )
+    }
     if (showSignOut) {
         AlertDialog(
             onDismissRequest = { showSignOut = false },
             title = { Text("Sign out?") },
             text = { Text("Saved data remains on this device. Account backup resumes when you sign in again.") },
-            confirmButton = { TextButton(onClick = { showSignOut = false; viewModel.signOut() }) { Text("Sign out") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    showSignOut = false
+                    viewModel.signOut()
+                    viewModel.clearGoogleError()
+                    coroutineScope.launch {
+                        try { credentialManager.clearCredentialState(ClearCredentialStateRequest()) }
+                        catch (cancelled: CancellationException) { throw cancelled }
+                        catch (failure: Exception) { android.util.Log.w("GoogleSignIn", "Credential state could not be cleared") }
+                    }
+                }) { Text("Sign out") }
+            },
             dismissButton = { TextButton(onClick = { showSignOut = false }) { Text("Cancel") } }
         )
     }
