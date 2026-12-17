@@ -559,19 +559,13 @@ class FirebaseOrganizationRepository @Inject constructor(
             val tournament = transaction.get(tournamentRef)
             require(current.exists()) { "Fixture no longer exists" }
             require(tournament.exists()) { "Tournament no longer exists" }
-            val linkedMatchId = current.getString("matchId")
-            require(fixture.matchId == linkedMatchId) {
-                "A fixture can only be linked or unlinked through the match-link workflow"
+            val currentFixture = requireNotNull(current.toTournamentFixture(fixture.tournamentId)) {
+                "Saved fixture data is invalid"
             }
-            if (linkedMatchId != null) {
-                require(
-                    fixture.homeTeam.id == current.getString("homeTeamId") &&
-                        fixture.awayTeam.id == current.getString("awayTeamId")
-                ) { "Teams in a fixture linked to a match cannot be changed" }
-                require(fixture.status.name == current.getString("status")) {
-                    "The status of a linked fixture is controlled by its match"
-                }
-            }
+            com.fegc.gullycricket.domain.model.validateSharedTournamentFixtureUpdate(
+                currentFixture,
+                fixture
+            )
             transaction.set(fixtureRef, fixture.toCloudMap())
             transaction.update(tournamentRef, mapOf(
                 "syncVersion" to ((tournament.getLong("syncVersion") ?: 0L) + 1L),
