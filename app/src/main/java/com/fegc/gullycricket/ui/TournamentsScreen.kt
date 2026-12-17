@@ -260,6 +260,7 @@ private fun SharedTournamentCard(
     var editingFixture by remember(joined.organizationId) {
         mutableStateOf<com.fegc.gullycricket.domain.model.PersistedTournamentFixture?>(null)
     }
+    var sharedFixtureFormat by remember(joined.organizationId) { mutableStateOf("LEAGUE") }
     val canManageFixtures = joined.role in setOf("OWNER", "ORGANIZER")
     val approvedTeams = joined.registrations
         .filter { it.status == TeamRegistrationStatus.APPROVED }
@@ -357,12 +358,27 @@ private fun SharedTournamentCard(
                 }
             }
             if (canManageFixtures) {
+                Text("FIXTURE FORMAT", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = sharedFixtureFormat == "LEAGUE",
+                        onClick = { sharedFixtureFormat = "LEAGUE" },
+                        label = { Text("League") }
+                    )
+                    FilterChip(
+                        selected = sharedFixtureFormat == "KNOCKOUT",
+                        onClick = { sharedFixtureFormat = "KNOCKOUT" },
+                        label = { Text("Knockout") }
+                    )
+                }
                 OutlinedButton(
                     onClick = {
-                        viewModel.saveSharedTournamentFixtures(
-                            joined.organizationId,
+                        val generated = if (sharedFixtureFormat == "KNOCKOUT") {
+                            com.fegc.gullycricket.domain.model.generateKnockoutTournamentFixtures(approvedTeams)
+                        } else {
                             com.fegc.gullycricket.domain.model.generateRoundRobinFixtures(approvedTeams)
-                        )
+                        }
+                        viewModel.saveSharedTournamentFixtures(joined.organizationId, generated)
                     },
                     enabled = approvedTeams.size >= 2,
                     modifier = Modifier.fillMaxWidth()
