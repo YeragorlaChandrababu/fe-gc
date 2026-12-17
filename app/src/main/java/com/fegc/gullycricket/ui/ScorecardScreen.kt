@@ -4,6 +4,10 @@ import android.content.Intent
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,13 +39,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.IOException
 import com.fegc.gullycricket.domain.model.MatchSession
 import com.fegc.gullycricket.domain.scoring.BatterStats
-import com.fegc.gullycricket.domain.scoring.BowlerStats
 import com.fegc.gullycricket.domain.scoring.DismissalType
 import com.fegc.gullycricket.domain.scoring.ExtraType
 import com.fegc.gullycricket.domain.scoring.InningsState
@@ -215,74 +220,157 @@ private fun InningsScorecard(
             }
         }
     }
-    Text("Batting · $battingTeam", style = MaterialTheme.typography.titleLarge)
-    if (state.batters.isEmpty()) {
-        Text("No batting entries yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    } else {
-        state.batters.entries.forEach { (name, stats) -> BatterCard(name, stats) }
-    }
-
-    Text("Bowling · $bowlingTeam", style = MaterialTheme.typography.titleLarge)
-    if (state.bowlers.isEmpty()) {
-        Text("No bowling entries yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    } else {
-        state.bowlers.entries.forEach { (name, stats) -> BowlerCard(name, stats) }
-    }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Extras · ${state.extras.values.sum()}", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ScoreMetric("Wides", (state.extras[ExtraType.WIDE] ?: 0).toString(), Modifier.weight(1f))
-                ScoreMetric("No balls", (state.extras[ExtraType.NO_BALL] ?: 0).toString(), Modifier.weight(1f))
-                ScoreMetric("Byes", (state.extras[ExtraType.BYE] ?: 0).toString(), Modifier.weight(1f))
-                ScoreMetric("Leg byes", (state.extras[ExtraType.LEG_BYE] ?: 0).toString(), Modifier.weight(1f))
+    ScorecardTable(
+        title = "Batting · $battingTeam",
+        nameHeading = "Batter",
+        headings = listOf("R", "B", "4s", "6s", "SR"),
+        numericWeights = listOf(0.85f, 0.85f, 0.65f, 0.65f, 1.2f),
+        emphasizedColumn = 0,
+        rows = battingRows(state),
+        emptyMessage = "No batting entries yet."
+    ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Extras", style = MaterialTheme.typography.titleSmall)
+                Text(state.extras.values.sum().toString(), style = MaterialTheme.typography.titleSmall)
             }
+            Text(
+                "Wd ${state.extras[ExtraType.WIDE] ?: 0} · Nb ${state.extras[ExtraType.NO_BALL] ?: 0} · " +
+                    "B ${state.extras[ExtraType.BYE] ?: 0} · Lb ${state.extras[ExtraType.LEG_BYE] ?: 0}",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
-    }
-}
-
-@Composable
-private fun BatterCard(name: String, stats: BatterStats) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(name, style = MaterialTheme.typography.titleMedium)
-                    Text(when {
-                        stats.dismissal == DismissalType.RETIRED_HURT -> "Retired hurt"
-                        stats.isOut -> stats.dismissal?.name?.lowercase()?.replace('_', ' ') ?: "Out"
-                        else -> "Not out"
-                    }, style = MaterialTheme.typography.bodySmall,
-                        color = if (stats.isOut) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                    Text("Total", style = MaterialTheme.typography.titleMedium)
+                    Text("${state.overs} overs · RR ${"%.2f".format(Locale.US, state.runRate)}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("${stats.runs} (${stats.balls})", style = MaterialTheme.typography.headlineSmall,
+                Text("${state.runs}/${state.wickets}", style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold)
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ScoreMetric("Fours", stats.fours.toString(), Modifier.weight(1f))
-                ScoreMetric("Sixes", stats.sixes.toString(), Modifier.weight(1f))
-                ScoreMetric("Strike rate", "%.1f".format(Locale.US, stats.strikeRate), Modifier.weight(1.5f))
-            }
         }
+    }
+    ScorecardTable(
+        title = "Bowling · $bowlingTeam",
+        nameHeading = "Bowler",
+        headings = listOf("O", "M", "R", "W", "ECO"),
+        numericWeights = listOf(0.9f, 0.65f, 0.8f, 0.7f, 1.15f),
+        emphasizedColumn = 3,
+        rows = state.bowlers.entries.map { (name, stats) ->
+            ScorecardRow(name, null, listOf(
+                "${stats.legalBalls / 6}.${stats.legalBalls % 6}",
+                stats.maidens.toString(), stats.runsConceded.toString(), stats.wickets.toString(),
+                if (stats.legalBalls == 0) "—" else "%.2f".format(Locale.US, stats.economy)
+            ))
+        },
+        emptyMessage = "No bowling entries yet."
+    )
+}
+
+private data class ScorecardRow(
+    val name: String,
+    val detail: String?,
+    val values: List<String>,
+    val highlighted: Boolean = false
+)
+
+private fun battingRows(state: InningsState): List<ScorecardRow> {
+    // Preserve recorded batting order, and include an opener who has yet to face.
+    val batters = state.batters.toMutableMap()
+    listOfNotNull(state.striker, state.nonStriker).forEach { name ->
+        if (name !in batters) batters[name] = BatterStats()
+    }
+    return batters.entries.map { (name, stats) ->
+        val onStrike = !state.completed && name == state.striker && !stats.isOut
+        ScorecardRow(
+            name = if (onStrike) "$name *" else name,
+            detail = when {
+                stats.dismissal == DismissalType.RETIRED_HURT -> "Retired hurt"
+                stats.isOut -> stats.dismissal?.name?.lowercase()?.replace('_', ' ') ?: "Out"
+                else -> "Not out"
+            },
+            values = listOf(stats.runs.toString(), stats.balls.toString(),
+                stats.fours.toString(), stats.sixes.toString(),
+                if (stats.balls == 0) "—" else "%.1f".format(Locale.US, stats.strikeRate)),
+            highlighted = onStrike
+        )
     }
 }
 
 @Composable
-private fun BowlerCard(name: String, stats: BowlerStats) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Text("${stats.wickets}/${stats.runsConceded}", style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold)
+private fun ScorecardTable(
+    title: String,
+    nameHeading: String,
+    headings: List<String>,
+    numericWeights: List<Float>,
+    emphasizedColumn: Int,
+    rows: List<ScorecardRow>,
+    emptyMessage: String,
+    footer: @Composable () -> Unit = {}
+) {
+    val colors = MaterialTheme.colorScheme
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = colors.surface)) {
+        Column {
+            Surface(color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+                Text(title, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ScoreMetric("Overs", "${stats.legalBalls / 6}.${stats.legalBalls % 6}", Modifier.weight(1f))
-                ScoreMetric("Maidens", stats.maidens.toString(), Modifier.weight(1f))
-                ScoreMetric("Economy", "%.2f".format(Locale.US, stats.economy), Modifier.weight(1.5f))
+            if (rows.isEmpty()) {
+                Text(emptyMessage, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant)
+            } else {
+                // Keep columns aligned on every row. At narrow widths or enlarged
+                // system fonts, the entire table scrolls horizontally as one unit.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val tableWidth = maxWidth.coerceAtLeast(320.dp * fontScale)
+                    Column(Modifier.horizontalScroll(rememberScrollState()).width(tableWidth)) {
+                        Row(
+                            Modifier.fillMaxWidth().background(colors.surfaceContainerHigh)
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(nameHeading, Modifier.weight(3.2f), style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold)
+                            headings.forEachIndexed { index, heading ->
+                                Text(heading, Modifier.weight(numericWeights[index]),
+                                    textAlign = TextAlign.End, style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        rows.forEach { row ->
+                            HorizontalDivider(color = colors.outlineVariant)
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(3.2f).padding(end = 6.dp)) {
+                                    Text(row.name, style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (row.highlighted) colors.primary else colors.onSurface)
+                                    row.detail?.let { detail ->
+                                        Text(detail, style = MaterialTheme.typography.labelSmall,
+                                            color = if (detail == "Not out") colors.primary else colors.onSurfaceVariant)
+                                    }
+                                }
+                                row.values.forEachIndexed { index, value ->
+                                    Text(value, Modifier.weight(numericWeights[index]),
+                                        textAlign = TextAlign.End,
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = if (index == emphasizedColumn) FontWeight.Bold else FontWeight.Normal,
+                                        color = colors.onSurface)
+                                }
+                            }
+                        }
+                    }
+                }
             }
+            footer()
         }
     }
 }
