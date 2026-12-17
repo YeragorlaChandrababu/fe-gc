@@ -226,9 +226,11 @@ fun GullyCricketApp() {
                 val fixtureId = entry.arguments?.getString("fixtureId").orEmpty()
                 val tournamentId = entry.arguments?.getString("tournamentId").orEmpty()
                 var fixtureSnapshotLoaded by remember(tournamentId) { mutableStateOf(false) }
-                val sharedFixtures by tournamentViewModel.observeSharedTournamentFixtures(tournamentId)
-                    .onEach { fixtureSnapshotLoaded = true }
-                    .collectAsStateWithLifecycle(emptyList())
+                val sharedFixturesFlow = remember(tournamentId, tournamentViewModel) {
+                    tournamentViewModel.observeSharedTournamentFixtures(tournamentId)
+                        .onEach { fixtureSnapshotLoaded = true }
+                }
+                val sharedFixtures by sharedFixturesFlow.collectAsStateWithLifecycle(emptyList())
                 val fixture = sharedFixtures.firstOrNull { it.id == fixtureId }
                 if (fixture == null && !fixtureSnapshotLoaded) {
                     Text("Loading shared fixture…")
