@@ -1,6 +1,13 @@
 package com.fegc.gullycricket.ui
 
 import android.content.Intent
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -65,22 +72,64 @@ fun ScorecardScreen(
     var exportError by remember(matchId) { mutableStateOf<String?>(null) }
     val snackbarHostState = rememberAppSnackbarHostState()
     ShowAppErrorSnackbar(exportError, snackbarHostState) { exportError = null }
-    val pdfLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/pdf")
-    ) { uri ->
-        if (uri != null) {
+    val scope = rememberCoroutineScope()
+    var showReports by rememberSaveable(matchId) { mutableStateOf(false) }
+    var exporting by remember { mutableStateOf(false) }
+    fun saveReport(uri: android.net.Uri?, format: ScorecardReport) {
+        val snapshot = match?.takeIf { it.id == matchId } ?: return
+        if (uri == null) return
+        scope.launch {
+            exporting = true
             try {
-                val selectedMatch = match?.takeIf { it.id == matchId }
-                    ?: error("The selected match is no longer available")
-                val output = context.contentResolver.openOutputStream(uri)
-                    ?: throw IOException("Could not open the selected PDF destination")
-                output.use { writeScorecardPdf(selectedMatch, it) }
-                exportError = null
-            } catch (error: Exception) {
-                Log.e("ScorecardScreen", "Could not export PDF scorecard", error)
-                exportError = error.message ?: "Could not export the scorecard PDF"
-            }
+                withContext(Dispatchers.IO) {
+                    val output = context.contentResolver.openOutputStream(uri) ?: throw IOException("Could not open report destination")
+                    output.use { writeMatchReport(snapshot, format, it) }
+                }
+                showReports = false
+                snackbarHostState.showSnackbar("Report saved")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { showReports = false; exportError = "Could not save report. Please retry." }
+            finally { exporting = false }
         }
+    }
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { saveReport(it, ScorecardReport.PDF) }
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { saveReport(it, ScorecardReport.CSV) }
+    fun shareReport(format: ScorecardReport) {
+        val snapshot = match?.takeIf { it.id == matchId } ?: return
+        scope.launch {
+            exporting = true
+            try { shareMatchReport(context, snapshot, format); showReports = false }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { showReports = false; exportError = "Could not share report. Please retry." }
+            finally { exporting = false }
+        }
+    }
+    if (showReports && match?.id == matchId) {
+        AlertDialog(onDismissRequest = { showReports = false }, title = { Text("Match reports") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Share a summary or export a complete scorecard as a file.", style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = {
+                        val snapshot = requireNotNull(match)
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, matchSummary(snapshot))
+                        }
+                        context.startActivity(Intent.createChooser(intent, "Share match summary"))
+                    }, modifier = Modifier.fillMaxWidth(), enabled = !exporting) { Text("Share text summary") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { shareReport(ScorecardReport.PDF) }, modifier = Modifier.weight(1f), enabled = !exporting) { Text("Share PDF") }
+                        OutlinedButton(onClick = { shareReport(ScorecardReport.CSV) }, modifier = Modifier.weight(1f), enabled = !exporting) { Text("Share CSV") }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { pdfLauncher.launch(requireNotNull(match).reportFilename(ScorecardReport.PDF)) },
+                            modifier = Modifier.weight(1f), enabled = !exporting) { Text("Save PDF") }
+                        OutlinedButton(onClick = { csvLauncher.launch(requireNotNull(match).reportFilename(ScorecardReport.CSV)) },
+                            modifier = Modifier.weight(1f), enabled = !exporting) { Text("Save CSV") }
+                    }
+                    if (exporting) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            }, confirmButton = { TextButton(onClick = { showReports = false }) { Text("Close") } })
     }
 
     Scaffold(
@@ -91,48 +140,7 @@ fun ScorecardScreen(
                 navigationIcon = { BackIconButton(onBack) },
                 actions = {
                     if (match?.id == matchId) {
-                        Row {
-                            TextButton(
-                                onClick = {
-                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(
-                                            Intent.EXTRA_TEXT,
-                                            matchSummary(requireNotNull(match))
-                                        )
-                                    }
-                                    context.startActivity(
-                                        Intent.createChooser(sendIntent, "Share match")
-                                    )
-                                }
-                            ) { Text("Share") }
-                            TextButton(
-                                onClick = {
-                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/csv"
-                                        putExtra(Intent.EXTRA_SUBJECT, "Cricket scorecard")
-                                        putExtra(
-                                            Intent.EXTRA_TEXT,
-                                            requireNotNull(match).toScorecardCsv()
-                                        )
-                                    }
-                                    context.startActivity(
-                                        Intent.createChooser(sendIntent, "Export scorecard CSV")
-                                    )
-                                }
-                            ) { Text("CSV") }
-                            TextButton(
-                                onClick = {
-                                    val selectedMatch = match?.takeIf { it.id == matchId }
-                                    if (selectedMatch != null) {
-                                        val filename =
-                                            "${selectedMatch.homeTeam}-${selectedMatch.awayTeam}-scorecard.pdf"
-                                                .replace(Regex("[^A-Za-z0-9._-]"), "_")
-                                        pdfLauncher.launch(filename)
-                                    }
-                                }
-                            ) { Text("PDF") }
-                        }
+                        TextButton(onClick = { showReports = true }, enabled = !exporting) { Text("Reports & share") }
                     }
                 }
             )
@@ -144,7 +152,8 @@ fun ScorecardScreen(
             Column(Modifier.fillMaxSize().padding(padding)) {
                 ScorecardContent(
                     requireNotNull(match),
-                    Modifier.weight(1f)
+                    Modifier.weight(1f),
+                    onReports = { showReports = true }
                 )
             }
         }
@@ -162,8 +171,9 @@ private fun matchSummary(match: MatchSession): String = buildString {
 }
 
 @Composable
-private fun ScorecardContent(match: MatchSession, modifier: Modifier = Modifier) {
-    var selectedInnings by rememberSaveable(match.id) { mutableStateOf(1) }
+private fun ScorecardContent(match: MatchSession, modifier: Modifier = Modifier, onReports: () -> Unit) {
+    var selectedInnings by rememberSaveable(match.id) { mutableStateOf(match.currentInningsNumber) }
+    var section by rememberSaveable(match.id) { mutableStateOf("Scorecard") }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -183,20 +193,40 @@ private fun ScorecardContent(match: MatchSession, modifier: Modifier = Modifier)
                 if (match.venue.isNotBlank()) CricketFactRow("Venue", match.venue)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = selectedInnings == 1, onClick = { selectedInnings = 1 },
-                label = { Text("1st innings") })
-            FilterChip(selected = selectedInnings == 2, onClick = { selectedInnings = 2 },
-                enabled = match.secondInnings != null, label = { Text("2nd innings") })
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Scorecard", "Overs", "Info").forEach { tab ->
+                FilterChip(selected = section == tab, onClick = { section = tab }, label = { Text(tab) })
+            }
+            TextButton(onClick = onReports) { Text("Reports") }
         }
-        val second = match.secondInnings
-        if (selectedInnings == 2 && second != null) {
-            InningsScorecard("2nd innings · Target ${match.firstInnings.runs + 1}",
-                match.secondBattingTeam, match.firstBattingTeam, second)
+        if (section == "Info") {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CricketFactRow("Match", "${match.homeTeam} vs ${match.awayTeam}")
+                    CricketFactRow("Date", java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(java.util.Date(match.createdAt)))
+                    CricketFactRow("Venue", match.venue.ifBlank { "Not recorded" })
+                    CricketFactRow("Format", "${match.oversLimit} overs · ${match.wicketLimit} wickets")
+                    CricketFactRow("Ball", match.ballType.name.lowercase().replaceFirstChar { it.uppercase() })
+                    CricketFactRow("Toss", "${match.tossWinner} chose ${match.tossDecision.name.lowercase()}")
+                    CricketFactRow("Result", match.result?.statement ?: match.status.name.replace('_', ' '))
+                }
+            }
         } else {
-            InningsScorecard("1st innings", match.firstBattingTeam, match.secondBattingTeam, match.firstInnings)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = selectedInnings == 1, onClick = { selectedInnings = 1 }, label = { Text("1st innings") })
+                FilterChip(selected = selectedInnings == 2, onClick = { selectedInnings = 2 },
+                    enabled = match.secondInnings != null, label = { Text("2nd innings") })
+            }
+            val second = match.secondInnings
+            if (section == "Overs") {
+                val innings = if (selectedInnings == 2 && second != null) second else match.firstInnings
+                InningsOversPanel(innings.overRuns)
+            } else if (selectedInnings == 2 && second != null) {
+                InningsScorecard("2nd innings · Target ${match.firstInnings.runs + 1}", match.secondBattingTeam, match.firstBattingTeam, second)
+            } else {
+                InningsScorecard("1st innings", match.firstBattingTeam, match.secondBattingTeam, match.firstInnings)
+            }
         }
-
     }
 }
 
@@ -394,4 +424,13 @@ private fun ScorecardTable(
             footer()
         }
     }
+}
+
+
+@Composable
+internal fun InningsOversPanel(overRuns: List<Int>) {
+    val totals = overRuns.runningFold(0) { sum, runs -> sum + runs }.drop(1)
+    ScorecardTable("Over-by-over", "Over", listOf("Runs", "Total"), listOf(1f, 1f), 0,
+        overRuns.mapIndexed { i, runs -> ScorecardRow((i + 1).toString(), null, listOf(runs.toString(), totals[i].toString())) },
+        "No deliveries recorded yet.")
 }

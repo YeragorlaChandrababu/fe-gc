@@ -1,5 +1,9 @@
 package com.fegc.gullycricket.ui
 
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Box
@@ -163,8 +167,8 @@ fun PublicContentScreen(
                     }
                     item(key = "selected-${selected.id}") { PublicMatchCard(selected) }
                     item {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf("Live", "Scorecard", "Progress").forEach { tab ->
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("Live", "Scorecard", "Overs", "Progress", "Info").forEach { tab ->
                                 FilterChip(selected = detailTab == tab, onClick = { detailTab = tab }, label = { Text(tab) })
                             }
                         }
@@ -314,8 +318,35 @@ private fun MatchSelectorCard(match: PublicMatch, selected: Boolean, shared: Boo
 
 @Composable
 private fun SelectedMatchDetails(match: PublicMatch, tab: String) {
+    val context = LocalContext.current
     val latest = match.scorecard.lastOrNull()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (tab == "Info") {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    CricketFactRow("Match", "${match.homeTeam} vs ${match.awayTeam}")
+                    CricketFactRow("Venue", match.venue.ifBlank { "Not recorded" })
+                    match.oversLimit?.let { CricketFactRow("Format", "$it overs") }
+                    CricketFactRow("Status", match.statusLabel())
+                    match.result?.let { CricketFactRow("Result", it) }
+                    CricketFactRow("Updated", SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(Date(match.updatedAt)))
+                    TextButton(onClick = {
+                        val summary = buildString {
+                            appendLine("${match.homeTeam} vs ${match.awayTeam}")
+                            match.inningsScores.forEach { appendLine(it) }
+                            appendLine(match.result ?: match.statusLabel())
+                            if (match.venue.isNotBlank()) appendLine("Venue: ${match.venue}")
+                        }
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, summary)
+                        }
+                        context.startActivity(Intent.createChooser(intent, "Share match summary"))
+                    }) { Text("Share match summary") }
+                }
+            }
+            return@Column
+        }
         if (latest == null) {
             Text("Detailed match data will appear when the scorer publishes an updated score.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -338,6 +369,12 @@ private fun SelectedMatchDetails(match: PublicMatch, tab: String) {
                     bowlingTeam = if (innings.battingTeam == match.homeTeam) match.awayTeam else match.homeTeam,
                     state = innings.state
                 )
+            }
+            "Overs" -> {
+                match.scorecard.forEach { innings ->
+                    Text(innings.battingTeam, style = MaterialTheme.typography.titleMedium)
+                    InningsOversPanel(innings.overTotals)
+                }
             }
             "Progress" -> {
                 match.scorecard.forEach { innings ->

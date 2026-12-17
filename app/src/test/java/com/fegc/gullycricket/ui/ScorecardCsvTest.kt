@@ -53,5 +53,9 @@ class ScorecardCsvTest {
         assertTrue(csv.contains("\"Batter\",\"Dismissal\",\"Runs\",\"Balls\",\"4s\",\"6s\",\"Strike rate\""))
         assertTrue(csv.contains("\"Extras\",\"Total 1\",\"Wides 1\""))
         assertTrue(csv.contains("\"Venue\",\"Park, North\""))
+        assertTrue(csv.contains("\"Format\",\"5 overs\",\"10 wickets\",\"TENNIS\""))
+        assertTrue(csv.contains("\"Fall of wickets\",\"Score\",\"Over\""))
+        assertTrue(csv.contains("\"Partnership\",\"Runs\",\"Legal balls\""))
+        assertTrue(csv.contains("\"Wides\",\"No-balls\""))
     }
 }
