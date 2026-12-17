@@ -1222,7 +1222,11 @@ class FirebaseOrganizationRepository @Inject constructor(
                 val restored = remoteFixtures.mapNotNull { fixture ->
                     val homeId = fixture.getString("homeTeamId") ?: return@mapNotNull null
                     val awayId = fixture.getString("awayTeamId") ?: return@mapNotNull null
-                    if (homeId !in validTeamIds || awayId !in validTeamIds || homeId == awayId) return@mapNotNull null
+                    val homePlaceholder = homeId.startsWith("winner-of:")
+                    val awayPlaceholder = awayId.startsWith("winner-of:")
+                    if ((!homePlaceholder && homeId !in validTeamIds) ||
+                        (!awayPlaceholder && awayId !in validTeamIds) ||
+                        homeId == awayId) return@mapNotNull null
                     val round = fixture.getLong("round")?.toInt()?.takeIf { it > 0 } ?: return@mapNotNull null
                     val matchNumber = fixture.getLong("matchNumber")?.toInt()?.takeIf { it > 0 } ?: return@mapNotNull null
                     TournamentFixtureEntity(
