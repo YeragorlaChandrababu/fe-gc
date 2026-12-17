@@ -12,29 +12,37 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF246B4B),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFCDEADC),
-    secondary = Color(0xFF52665A),
-    tertiary = Color(0xFF3D6373),
-    surface = Color(0xFFFBFDF8)
+    primary = Color(0xFF176B43), onPrimary = Color.White,
+    primaryContainer = Color(0xFFC5F2D5), onPrimaryContainer = Color(0xFF073820),
+    secondary = Color(0xFF456553), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFDCECE1), onSecondaryContainer = Color(0xFF173B29),
+    tertiary = Color(0xFF805714), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFFDEA3), onTertiaryContainer = Color(0xFF402900),
+    background = Color(0xFFF3F6F3), onBackground = Color(0xFF17251D),
+    surface = Color(0xFFF9FCF9), onSurface = Color(0xFF17251D),
+    surfaceVariant = Color(0xFFE1EAE3), onSurfaceVariant = Color(0xFF405047),
+    surfaceContainer = Color(0xFFEAF0EB), surfaceContainerHigh = Color(0xFFE2EAE4),
+    outline = Color(0xFF718176), outlineVariant = Color(0xFFC5D0C8)
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF96D5B5),
-    onPrimary = Color(0xFF00391F),
-    primaryContainer = Color(0xFF00522F),
-    secondary = Color(0xFFB4CCBE),
-    tertiary = Color(0xFFA5CDDF),
-    background = Color(0xFF000000),
-    surface = Color(0xFF000000),
-    surfaceVariant = Color(0xFF101412)
+    primary = Color(0xFF82E5AE), onPrimary = Color(0xFF073820),
+    primaryContainer = Color(0xFF174B32), onPrimaryContainer = Color(0xFFC5F2D5),
+    secondary = Color(0xFFB3D1C1), onSecondary = Color(0xFF203C30),
+    secondaryContainer = Color(0xFF2B483B), onSecondaryContainer = Color(0xFFD4F1E0),
+    tertiary = Color(0xFFF4C575), onTertiary = Color(0xFF432D06),
+    tertiaryContainer = Color(0xFF604619), onTertiaryContainer = Color(0xFFFFDEA3),
+    background = Color(0xFF0D1511), onBackground = Color(0xFFE3EEE6),
+    surface = Color(0xFF121C17), onSurface = Color(0xFFE3EEE6),
+    surfaceVariant = Color(0xFF24352C), onSurfaceVariant = Color(0xFFBFCFC4),
+    surfaceContainer = Color(0xFF1B2921), surfaceContainerHigh = Color(0xFF24352C),
+    outline = Color(0xFF879B8D), outlineVariant = Color(0xFF43574A)
 )
 
 @Composable
 fun GullyCricketTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current

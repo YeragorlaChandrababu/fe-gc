@@ -1,6 +1,8 @@
 package com.fegc.gullycricket.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -8,6 +10,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -33,6 +45,14 @@ fun PublicContentScreen(
     onBack: () -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf("") }
+    var section by remember { mutableStateOf("All") }
+    fun matchesSearch(match: PublicMatch) = query.isBlank() ||
+        listOf(match.homeTeam, match.awayTeam, match.venue).any { it.contains(query, ignoreCase = true) }
+    val publicMatches = state.matches.filter(::matchesSearch).sortedByDescending { it.updatedAt }
+    val sharedMatches = state.sharedMatches.filter(::matchesSearch).sortedByDescending { it.updatedAt }
+    val tournaments = state.tournaments.filter { it.name.contains(query, ignoreCase = true) ||
+        it.standings.any { standing -> standing.teamName.contains(query, ignoreCase = true) } }
     val snackbarHostState = rememberAppSnackbarHostState()
     ShowAppErrorSnackbar(state.error, snackbarHostState, viewModel::clearError)
 
@@ -40,11 +60,11 @@ fun PublicContentScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Public scores & tournaments") },
+                title = { Text("Match centre") },
                 navigationIcon = { BackIconButton(onBack) },
                 actions = {
                     Text(
-                        "LIVE",
+                        "PUBLIC",
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.padding(end = 16.dp)
@@ -61,45 +81,58 @@ fun PublicContentScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                Text(
-                    "Matches shared with you",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(top = 12.dp)
-                )
-            }
-            if (state.sharedMatches.isEmpty()) {
-                item { Text("No matches have been shared with this account.") }
-            } else {
-                items(state.sharedMatches, key = { "shared-${it.id}" }) { match ->
-                    PublicMatchCard(match)
+                Card(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("CRICKET MATCH CENTRE", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("Follow the action", style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("${state.matches.size} published matches · ${state.tournaments.size} tournaments",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        TextButton(onClick = viewModel::refresh, enabled = !state.isBusy) {
+                            Text(if (state.isBusy) "Refreshing…" else "Refresh scores & tables")
+                        }
+                    }
                 }
             }
             item {
-                Text(
-                    "Published match scores",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(top = 12.dp)
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it },
+                    label = { Text("Search teams, venues or tournaments") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp)
                 )
-            }
-            if (state.matches.isEmpty()) {
-                item { Text("No matches have been published yet.") }
-            } else {
-                items(state.matches, key = { "match-${it.id}" }) { match ->
-                    PublicMatchCard(match)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("All", "Matches", "Tables").forEach { option ->
+                        FilterChip(selected = section == option, onClick = { section = option },
+                            label = { Text(option) })
+                    }
                 }
             }
-            item {
-                Text(
-                    "Published tournament tables",
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
+            if (section != "Tables") {
+                item { Text("Published match scores", style = MaterialTheme.typography.titleLarge) }
+                if (publicMatches.isEmpty()) {
+                    item { Text("No published matches match this view.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                } else {
+                    items(publicMatches, key = { "match-${it.id}" }) { match -> PublicMatchCard(match) }
+                }
+                item { Text("Shared with you", style = MaterialTheme.typography.titleLarge) }
+                if (sharedMatches.isEmpty()) {
+                    item { Text("No shared matches match this view.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                } else {
+                    items(sharedMatches, key = { "shared-${it.id}" }) { match -> PublicMatchCard(match) }
+                }
             }
-            if (state.tournaments.isEmpty()) {
-                item { Text("No tournaments have been published yet.") }
-            } else {
-                items(state.tournaments, key = { "tournament-${it.id}" }) { tournament ->
-                    PublicTournamentCard(tournament)
+            if (section != "Matches") {
+                item { Text("Tournament tables", style = MaterialTheme.typography.titleLarge) }
+                if (tournaments.isEmpty()) {
+                    item { Text("No published tournaments match this view.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                } else {
+                    items(tournaments, key = { "tournament-${it.id}" }) { tournament -> PublicTournamentCard(tournament) }
                 }
             }
         }
@@ -108,20 +141,27 @@ fun PublicContentScreen(
 
 @Composable
 private fun PublicMatchCard(match: PublicMatch) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                "${match.homeTeam} vs ${match.awayTeam}",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(match.status)
-            match.inningsScores.forEach { score -> Text(score) }
-            match.result?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
-            if (match.venue.isNotBlank()) Text("Venue: ${match.venue}")
-            Text("Updated ${match.updatedAt.formatPublicDate()}")
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${match.homeTeam} vs ${match.awayTeam}", modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
+                    Text(match.status, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            }
+            match.inningsScores.forEach { score ->
+                Text(score, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            }
+            match.result?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
+            if (match.venue.isNotBlank()) Text(match.venue, style = MaterialTheme.typography.bodySmall)
+            Text("Updated ${match.updatedAt.formatPublicDate()}", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
