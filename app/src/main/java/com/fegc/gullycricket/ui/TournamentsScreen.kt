@@ -65,6 +65,7 @@ fun TournamentsScreen(
 ) {
     val tables by viewModel.tables.collectAsStateWithLifecycle()
     val savedFixtures by viewModel.fixtures.collectAsStateWithLifecycle()
+    val linkedFixtureMatches by viewModel.linkedFixtureMatches.collectAsStateWithLifecycle()
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val invitations by viewModel.invitations.collectAsStateWithLifecycle()
@@ -446,6 +447,24 @@ private fun TournamentCard(
                         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("Round ${saved.round} · Match #${saved.matchNumber}", style = MaterialTheme.typography.labelMedium)
                             Text("${saved.homeTeam.name} vs ${saved.awayTeam.name}", style = MaterialTheme.typography.titleSmall)
+                            val linkedMatch = saved.matchId?.let(linkedFixtureMatches::get)
+                            linkedMatch?.let { match ->
+                                val first = match.firstInnings
+                                val second = match.secondInnings
+                                Text(
+                                    buildString {
+                                        append("${match.firstBattingTeam}: ${first.runs}/${first.wickets} (${first.legalBalls / 6}.${first.legalBalls % 6})")
+                                        if (second != null) {
+                                            append("  ·  ${match.secondBattingTeam}: ${second.runs}/${second.wickets} (${second.legalBalls / 6}.${second.legalBalls % 6})")
+                                        }
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                match.result?.statement?.let { result ->
+                                    Text(result, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
                             Text(
                                 "${saved.status.name} · ${saved.overs} overs" +
                                     (saved.venue.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") +

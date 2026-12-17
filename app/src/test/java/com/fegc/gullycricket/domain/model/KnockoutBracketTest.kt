@@ -65,6 +65,21 @@ class KnockoutBracketTest {
     }
 
     @Test
+    fun resolvesBothFinalistsFromConfirmedSemifinalWinners() {
+        val teams = teams(4)
+        val fixtures = generateKnockoutTournamentFixtures(teams)
+        val resolved = resolveKnockoutFixtureParticipants(
+            fixtures,
+            mapOf(1 to teams[3], 2 to teams[2])
+        ).single { it.round == 2 }
+
+        assertEquals(teams[3], resolved.homeTeam)
+        assertEquals(teams[2], resolved.awayTeam)
+        assertTrue(!resolved.homeTeam.isKnockoutPlaceholder())
+        assertTrue(!resolved.awayTeam.isKnockoutPlaceholder())
+    }
+
+    @Test
     fun rejectsDuplicateTeamIds() {
         val duplicate = listOf(TournamentTeam("x", "One"), TournamentTeam("x", "Two"))
         try {

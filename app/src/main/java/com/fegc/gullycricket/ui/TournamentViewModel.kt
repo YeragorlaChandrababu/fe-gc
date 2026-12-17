@@ -51,7 +51,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalCoroutinesApi::class)
 class TournamentViewModel @Inject constructor(
     repository: TournamentRepository,
-    matches: MatchRepository,
+    private val matches: MatchRepository,
     private val organizationRepository: OrganizationRepository,
     private val createTournament: CreateTournamentUseCase,
     private val publishLocalTournament: PublishLocalTournamentUseCase,
@@ -75,6 +75,8 @@ class TournamentViewModel @Inject constructor(
 
     private val _fixtures = MutableStateFlow<List<PersistedTournamentFixture>>(emptyList())
     val fixtures: StateFlow<List<PersistedTournamentFixture>> = _fixtures
+    private val _linkedFixtureMatches = MutableStateFlow<Map<String, MatchSession>>(emptyMap())
+    val linkedFixtureMatches: StateFlow<Map<String, MatchSession>> = _linkedFixtureMatches
 
     private val _publishedTournamentIds = MutableStateFlow<Set<String>>(emptySet())
     val publishedTournamentIds: StateFlow<Set<String>> = _publishedTournamentIds
@@ -100,17 +102,48 @@ class TournamentViewModel @Inject constructor(
     init {
         combine(repository.observeFixtures(), matches.observeMatches()) { fixtures, matchList ->
             val matchById = matchList.associateBy { it.id }
-            fixtures.map { fixture ->
+            val winnersByMatchNumber = fixtures.mapNotNull { fixture ->
+                val match = fixture.matchId?.let(matchById::get) ?: return@mapNotNull null
+                if (match.status != MatchStatus.COMPLETED) return@mapNotNull null
+                val winnerName = match.result?.winnerName ?: return@mapNotNull null
+                val winner = listOf(fixture.homeTeam, fixture.awayTeam)
+                    .firstOrNull { it.name.equals(winnerName, ignoreCase = true) }
+                    ?: return@mapNotNull null
+                fixture.matchNumber to winner
+            }.toMap()
+            val resolvedFixtures = com.fegc.gullycricket.domain.model.resolveKnockoutFixtureParticipants(
+                fixtures.map { fixture ->
+                    com.fegc.gullycricket.domain.model.TournamentFixture(
+                        round = fixture.round,
+                        matchNumber = fixture.matchNumber,
+                        homeTeam = fixture.homeTeam,
+                        awayTeam = fixture.awayTeam
+                    )
+                },
+                winnersByMatchNumber
+            ).associateBy { it.round to it.matchNumber }
+            val displayedFixtures = fixtures.map { fixture ->
                 val linkedMatch = fixture.matchId?.let(matchById::get)
-                when {
-                    linkedMatch?.status == MatchStatus.COMPLETED ->
-                        fixture.copy(status = com.fegc.gullycricket.domain.model.TournamentFixtureStatus.COMPLETED)
-                    linkedMatch != null && fixture.status != com.fegc.gullycricket.domain.model.TournamentFixtureStatus.CANCELLED ->
-                        fixture.copy(status = com.fegc.gullycricket.domain.model.TournamentFixtureStatus.LIVE)
-                    else -> fixture
-                }
+                val resolved = resolvedFixtures[fixture.round to fixture.matchNumber]
+                fixture.copy(
+                    homeTeam = resolved?.homeTeam ?: fixture.homeTeam,
+                    awayTeam = resolved?.awayTeam ?: fixture.awayTeam,
+                    status = when {
+                        linkedMatch?.status == MatchStatus.COMPLETED ->
+                            com.fegc.gullycricket.domain.model.TournamentFixtureStatus.COMPLETED
+                        linkedMatch != null && fixture.status != com.fegc.gullycricket.domain.model.TournamentFixtureStatus.CANCELLED ->
+                            com.fegc.gullycricket.domain.model.TournamentFixtureStatus.LIVE
+                        else -> fixture.status
+                    }
+                )
             }
-        }.onEach { _fixtures.value = it }
+            displayedFixtures to matchById
+        }.onEach { (updatedFixtures, matchById) ->
+            _fixtures.value = updatedFixtures
+            _linkedFixtureMatches.value = updatedFixtures.mapNotNull { fixture ->
+                fixture.matchId?.let { id -> matchById[id]?.let { id to it } }
+            }.toMap()
+        }
             .catch { error -> reportError("Could not load fixture schedules", error) }
             .launchIn(viewModelScope)
         observeLinkedTournamentIds().onEach { _publishedTournamentIds.value = it }
