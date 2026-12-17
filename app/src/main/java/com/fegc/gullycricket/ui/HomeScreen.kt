@@ -186,42 +186,14 @@ fun HomeScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(
-                modifier = Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                listOf("All", "Active", "Completed").forEach { option ->
-                    FilterChip(
-                        selected = filter == option,
-                        onClick = { filter = option },
-                        label = { Text(option) }
-                    )
-                }
-            }
+            CricketDropdown("Match status", filter, listOf("All", "Active", "Completed"), { it }, { filter = it })
             TextButton(onClick = { showFilters = !showFilters }) {
                 Text(if (showFilters) "Hide advanced filters" else "Team and date filters")
             }
             if (showFilters) {
             if (teams.isNotEmpty()) {
-                Row(
-                    modifier = Modifier.horizontalScroll(
-                        androidx.compose.foundation.rememberScrollState()
-                    ),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = selectedTeam == null,
-                        onClick = { selectedTeam = null },
-                        label = { Text("All teams") }
-                    )
-                    teams.forEach { team ->
-                        FilterChip(
-                            selected = selectedTeam == team,
-                            onClick = { selectedTeam = team },
-                            label = { Text(team) }
-                        )
-                    }
-                }
+                CricketDropdown("Team", selectedTeam, listOf<String?>(null) + teams,
+                    { it ?: "All teams" }, { selectedTeam = it }, placeholder = "All teams")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { showDatePicker { fromDate = it } }) {

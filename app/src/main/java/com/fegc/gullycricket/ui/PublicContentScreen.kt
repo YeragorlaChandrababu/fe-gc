@@ -136,11 +136,7 @@ fun PublicContentScreen(
             if (state.isBusy) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
             if (section == "Matches") {
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("All", "Live", "Final").forEach { option ->
-                            FilterChip(selected = matchFilter == option, onClick = { matchFilter = option }, label = { Text(option) })
-                        }
-                    }
+                    CricketDropdown("Match status", matchFilter, listOf("All", "Live", "Final"), { it }, { matchFilter = it })
                     if (visibleMatches.isNotEmpty()) {
                         Text("Swipe to select a match", style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)

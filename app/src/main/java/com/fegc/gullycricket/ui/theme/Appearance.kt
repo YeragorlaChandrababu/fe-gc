@@ -45,11 +45,7 @@ internal fun CricketAppearanceProvider(content: @Composable () -> Unit) {
 internal fun AppearanceSettings() {
     val appearance = LocalAppearance.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Appearance", style = MaterialTheme.typography.titleMedium)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AppAppearance.entries.forEach { mode ->
-                FilterChip(selected = mode == appearance.mode, onClick = { appearance.select(mode) }, label = { Text(mode.label) })
-            }
-        }
+        com.fegc.gullycricket.ui.CricketDropdown("Appearance", appearance.mode,
+            AppAppearance.entries, { it.label }, appearance.select)
     }
 }

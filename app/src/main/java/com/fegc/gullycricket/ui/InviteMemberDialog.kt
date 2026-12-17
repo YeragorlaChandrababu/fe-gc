@@ -39,18 +39,7 @@ fun InviteMemberDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Text("Assign role")
-                roles.chunked(2).forEach { roleRow ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        roleRow.forEach { role ->
-                            FilterChip(
-                                selected = selectedRole == role,
-                                onClick = { selectedRole = role },
-                                label = { Text(role.lowercase().replace('_', ' ')) }
-                            )
-                        }
-                    }
-                }
+                CricketDropdown("Assign role", selectedRole, roles, { it.cricketOptionLabel() }, { selectedRole = it })
             }
         },
         confirmButton = {

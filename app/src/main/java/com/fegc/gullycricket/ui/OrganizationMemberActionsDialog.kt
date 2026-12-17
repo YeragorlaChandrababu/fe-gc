@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -59,13 +60,12 @@ fun OrganizationMemberActionsDialog(
                             }
                             Text(member.status.name.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelSmall)
                             if (member.role != "OWNER") {
-                                Column {
-                                    availableRoles.filter { it != member.role }.forEach { role ->
-                                        TextButton(
-                                            enabled = member.status == MembershipStatus.ACTIVE,
-                                            onClick = { onChangeRole(member.userId, role) }
-                                        ) { Text("Set $role") }
-                                    }
+                                Column(Modifier.widthIn(max = 132.dp)) {
+                                    CricketDropdown("Role", member.role, (listOf(member.role) + availableRoles).distinct(),
+                                        { it.cricketOptionLabel() },
+                                        { role -> if (role != member.role) onChangeRole(member.userId, role) },
+                                        modifier = Modifier.widthIn(max = 124.dp),
+                                        enabled = member.status == MembershipStatus.ACTIVE)
                                     TextButton(onClick = {
                                         if (member.status == MembershipStatus.SUSPENDED) onReinvite(member.userId)
                                         else onSuspend(member.userId)

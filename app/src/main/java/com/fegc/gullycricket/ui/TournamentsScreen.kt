@@ -380,19 +380,8 @@ private fun SharedTournamentCard(
                 }
             }
             if (canManageFixtures) {
-                Text("FIXTURE FORMAT", style = MaterialTheme.typography.labelMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = sharedFixtureFormat == "LEAGUE",
-                        onClick = { sharedFixtureFormat = "LEAGUE" },
-                        label = { Text("League") }
-                    )
-                    FilterChip(
-                        selected = sharedFixtureFormat == "KNOCKOUT",
-                        onClick = { sharedFixtureFormat = "KNOCKOUT" },
-                        label = { Text("Knockout") }
-                    )
-                }
+                CricketDropdown("Fixture format", sharedFixtureFormat, listOf("LEAGUE", "KNOCKOUT"),
+                    { it.cricketOptionLabel() }, { sharedFixtureFormat = it })
                 OutlinedButton(
                     onClick = {
                         val generated = if (sharedFixtureFormat == "KNOCKOUT") {
@@ -483,12 +472,9 @@ private fun TournamentCard(
                     else -> generateRoundRobinFixtures(table.tournament.teams)
                 }
             }
-            Text("FIXTURE FORMAT", style = MaterialTheme.typography.labelLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = fixtureFormat == "SINGLE", onClick = { fixtureFormat = "SINGLE"; showAllFixtures = false }, label = { Text("Single league") })
-                FilterChip(selected = fixtureFormat == "DOUBLE", onClick = { fixtureFormat = "DOUBLE"; showAllFixtures = false }, label = { Text("Home & away") })
-                FilterChip(selected = fixtureFormat == "KNOCKOUT", onClick = { fixtureFormat = "KNOCKOUT"; showAllFixtures = false }, label = { Text("Knockout") })
-            }
+            CricketDropdown("Fixture format", fixtureFormat, listOf("SINGLE", "DOUBLE", "KNOCKOUT"),
+                { when (it) { "SINGLE" -> "Single league"; "DOUBLE" -> "Home & away"; else -> "Knockout" } },
+                { fixtureFormat = it; showAllFixtures = false })
             Text(
                 "FIXTURES · " + when (fixtureFormat) {
                     "DOUBLE" -> "DOUBLE ROUND ROBIN"
@@ -514,11 +500,7 @@ private fun TournamentCard(
             if (savedFixtures.isNotEmpty()) {
                 Text("MATCH CENTRE", style = MaterialTheme.typography.labelLarge)
                 val fixtureFilters = listOf("ALL", "SCHEDULED", "LIVE", "COMPLETED", "CANCELLED")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    fixtureFilters.forEach { filter ->
-                        FilterChip(selected = fixtureFilter == filter, onClick = { fixtureFilter = filter }, label = { Text(filter.lowercase().replaceFirstChar { it.uppercase() }) })
-                    }
-                }
+                CricketDropdown("Fixture status", fixtureFilter, fixtureFilters, { it.cricketOptionLabel() }, { fixtureFilter = it })
                 Text("SAVED FIXTURES · ${savedFixtures.size}", style = MaterialTheme.typography.labelLarge)
                 savedFixtures.filter { fixtureFilter == "ALL" || it.status.name == fixtureFilter }.forEach { saved ->
                     Card(Modifier.fillMaxWidth()) {
@@ -550,15 +532,11 @@ private fun TournamentCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED, com.fegc.gullycricket.domain.model.TournamentFixtureStatus.LIVE, com.fegc.gullycricket.domain.model.TournamentFixtureStatus.CANCELLED).forEach { status ->
-                                    FilterChip(
-                                        selected = saved.status == status,
-                                        onClick = { onUpdateFixture(saved.copy(status = status)) },
-                                        label = { Text(status.name.lowercase().replaceFirstChar { it.uppercase() }) }
-                                    )
-                                }
-                            }
+                            CricketDropdown("Fixture status", saved.status,
+                                listOf(com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED,
+                                    com.fegc.gullycricket.domain.model.TournamentFixtureStatus.LIVE,
+                                    com.fegc.gullycricket.domain.model.TournamentFixtureStatus.CANCELLED),
+                                { it.name.cricketOptionLabel() }, { status -> if (status != saved.status) onUpdateFixture(saved.copy(status = status)) })
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick = { editingFixture = saved }) { Text("Schedule details") }
                                 TextButton(
@@ -722,15 +700,8 @@ private fun RegistrationReviewDialog(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("ALL", "PENDING", "APPROVED", "REJECTED").forEach { filter ->
-                        FilterChip(
-                            selected = selectedFilter == filter,
-                            onClick = { onFilterChange(filter) },
-                            label = { Text(filter.lowercase().replaceFirstChar { it.uppercase() }) }
-                        )
-                    }
-                }
+                CricketDropdown("Registration status", selectedFilter,
+                    listOf("ALL", "PENDING", "APPROVED", "REJECTED"), { it.cricketOptionLabel() }, onFilterChange)
                 val filteredRegistrations = registrations.filter {
                     selectedFilter == "ALL" || it.status.name == selectedFilter
                 }

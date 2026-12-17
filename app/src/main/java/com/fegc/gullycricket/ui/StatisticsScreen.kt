@@ -115,10 +115,8 @@ fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CricketHero("ANALYTICS", "Performance centre", "Explore team results and recorded player statistics.") { }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !completedOnly, onClick = { completedOnly = false }, label = { Text("All matches") })
-                        FilterChip(selected = completedOnly, onClick = { completedOnly = true }, label = { Text("Completed only") })
-                    }
+                    CricketDropdown("Matches", completedOnly, listOf(false, true),
+                        { if (it) "Completed only" else "All matches" }, { completedOnly = it })
                     Text("SEASON SNAPSHOT", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SummaryMetric(

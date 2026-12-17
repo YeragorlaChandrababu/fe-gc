@@ -291,14 +291,10 @@ private fun ScoringContent(
                 )
             }
             if (state.striker == null) {
-                ChaseRosterChips("Available batters", eligibleBatters, nextStriker, state.nonStriker) { nextStriker = it }
-                OutlinedTextField(
-                    value = nextStriker,
-                    onValueChange = { nextStriker = it },
-                    label = { Text("Next striker") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                CricketNameField("Next striker", nextStriker, { nextStriker = it },
+                    eligibleBatters.filterNot { it.name.equals(state.nonStriker, true) },
+                    { it.jerseyNumber?.let { number -> "#$number ${it.name}" } ?: it.name },
+                    { nextStriker = it.name }, selected = eligibleBatters.firstOrNull { it.name.equals(nextStriker, true) })
                 Button(
                     onClick = {
                         onAction(InningsAction.BatterSelected(nextStriker, BattingEnd.STRIKER))
@@ -311,14 +307,10 @@ private fun ScoringContent(
                 }
             }
             if (state.nonStriker == null) {
-                ChaseRosterChips("Available batters", eligibleBatters, nextNonStriker, state.striker) { nextNonStriker = it }
-                OutlinedTextField(
-                    value = nextNonStriker,
-                    onValueChange = { nextNonStriker = it },
-                    label = { Text("Next non-striker") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                CricketNameField("Next non-striker", nextNonStriker, { nextNonStriker = it },
+                    eligibleBatters.filterNot { it.name.equals(state.striker, true) },
+                    { it.jerseyNumber?.let { number -> "#$number ${it.name}" } ?: it.name },
+                    { nextNonStriker = it.name }, selected = eligibleBatters.firstOrNull { it.name.equals(nextNonStriker, true) })
                 Button(
                     onClick = {
                         onAction(
@@ -335,14 +327,10 @@ private fun ScoringContent(
 
             if (overNeedsBowler) {
                 Text("Over complete — select the next bowler.")
-                ChaseRosterChips("Available bowlers", activeBowlers, nextBowler, null) { nextBowler = it }
-                OutlinedTextField(
-                    value = nextBowler,
-                    onValueChange = { nextBowler = it },
-                    label = { Text("Next bowler") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                CricketNameField("Next bowler", nextBowler, { nextBowler = it },
+                    activeBowlers,
+                    { it.jerseyNumber?.let { number -> "#$number ${it.name}" } ?: it.name },
+                    { nextBowler = it.name }, selected = activeBowlers.firstOrNull { it.name.equals(nextBowler, true) })
                 Button(
                     onClick = {
                         onAction(InningsAction.BowlerSelected(nextBowler))
@@ -598,45 +586,15 @@ private fun SecondInningsStartCard(
                     }
                 }
             }
-            Text("OPENING BATTERS", style = MaterialTheme.typography.labelLarge)
-            ChaseRosterChips(
-                title = "Striker · on strike",
-                players = batters,
-                selectedPlayer = striker,
-                excludedPlayer = nonStriker,
-                onSelect = onStrikerChange
-            )
-            OutlinedTextField(
-                value = striker, onValueChange = onStrikerChange,
-                label = { Text("Opening striker") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            ChaseRosterChips(
-                title = "Non-striker",
-                players = batters,
-                selectedPlayer = nonStriker,
-                excludedPlayer = striker,
-                onSelect = onNonStrikerChange
-            )
-            OutlinedTextField(
-                value = nonStriker, onValueChange = onNonStrikerChange,
-                label = { Text("Opening non-striker") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            HorizontalDivider()
-            Text("OPENING BOWLER", style = MaterialTheme.typography.labelLarge)
-            ChaseRosterChips(
-                title = "Choose from the fielding team",
-                players = bowlers,
-                selectedPlayer = bowler,
-                excludedPlayer = null,
-                onSelect = onBowlerChange
-            )
-            OutlinedTextField(
-                value = bowler, onValueChange = onBowlerChange,
-                label = { Text("Opening bowler") }, singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Text("OPENING PLAYERS", style = MaterialTheme.typography.labelLarge)
+            CricketNameField("Opening striker", striker, onStrikerChange,
+                batters.filterNot { it.name.equals(nonStriker, true) }, { it.name },
+                { onStrikerChange(it.name) }, selected = batters.firstOrNull { it.name.equals(striker, true) }, enabled = !isBusy)
+            CricketNameField("Opening non-striker", nonStriker, onNonStrikerChange,
+                batters.filterNot { it.name.equals(striker, true) }, { it.name },
+                { onNonStrikerChange(it.name) }, selected = batters.firstOrNull { it.name.equals(nonStriker, true) }, enabled = !isBusy)
+            CricketNameField("Opening bowler", bowler, onBowlerChange, bowlers, { it.name },
+                { onBowlerChange(it.name) }, selected = bowlers.firstOrNull { it.name.equals(bowler, true) }, enabled = !isBusy)
             if (duplicateBatters) {
                 Text("Select two different opening batters.",
                     color = MaterialTheme.colorScheme.error)
@@ -665,38 +623,6 @@ private fun SecondInningsStartCard(
                 } else {
                     Text("Start second innings", fontWeight = FontWeight.Bold)
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ChaseRosterChips(
-    title: String,
-    players: List<PlayerProfile>,
-    selectedPlayer: String,
-    excludedPlayer: String?,
-    onSelect: (String) -> Unit
-) {
-    if (players.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.labelMedium)
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            players.forEach { player ->
-                val isExcluded = excludedPlayer?.equals(player.name, ignoreCase = true) == true
-                FilterChip(
-                    selected = selectedPlayer.equals(player.name, ignoreCase = true),
-                    enabled = !isExcluded,
-                    onClick = { onSelect(player.name) },
-                    label = {
-                        Text(
-                            player.jerseyNumber?.let { "#$it ${player.name}" } ?: player.name
-                        )
-                    }
-                )
             }
         }
     }
@@ -984,25 +910,10 @@ private fun DismissalDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                dismissalOptions.forEach { option ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(
-                            selected = dismissal == option,
-                            onClick = { dismissal = option }
-                        )
-                        Text(option.name.lowercase().replace('_', ' '))
-                    }
-                }
-                Text("Dismissed batter", style = MaterialTheme.typography.titleSmall)
-                listOfNotNull(state.striker, state.nonStriker).forEach { batter ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(
-                            selected = dismissedBatter == batter,
-                            onClick = { dismissedBatter = batter }
-                        )
-                        Text(batter)
-                    }
-                }
+                CricketDropdown("Dismissal type", dismissal, dismissalOptions,
+                    { it.name.cricketOptionLabel() }, { dismissal = it })
+                CricketDropdown("Dismissed batter", dismissedBatter,
+                    listOfNotNull(state.striker, state.nonStriker), { it }, { dismissedBatter = it })
             }
         },
         confirmButton = {

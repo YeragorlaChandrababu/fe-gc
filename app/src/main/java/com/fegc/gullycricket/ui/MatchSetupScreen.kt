@@ -148,141 +148,59 @@ fun MatchSetupScreen(
                 }
             }
             Text("1 · Teams", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
-                value = homeTeam,
-                readOnly = isSharedFixture,
+            CricketNameField(
+                label = "Team A", value = homeTeam, readOnly = isSharedFixture,
                 onValueChange = { value ->
                     if (homeTeam != value) resetOpeningPlayers()
                     homeTeam = value
                     homeTeamId = if (isSharedFixture) null else teams.firstOrNull { it.name.equals(value.trim(), true) }?.id
                 },
-                label = { Text("Team A") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (!isSharedFixture) SavedTeamChips(
-                title = "Choose saved Team A",
-                teams = selectableTeams.filter { it.id != awayTeamId },
-                selectedTeamId = homeTeamId,
+                options = selectableTeams.filter { it.id != awayTeamId },
+                optionLabel = { it.name }, selected = selectableTeams.firstOrNull { it.id == homeTeamId },
                 onSelect = { team ->
                     if (homeTeamId != team.id) resetOpeningPlayers()
                     homeTeam = team.name; homeTeamId = team.id
                 }
             )
-            OutlinedTextField(
-                value = awayTeam,
-                readOnly = isSharedFixture,
+            CricketNameField(
+                label = "Team B", value = awayTeam, readOnly = isSharedFixture,
                 onValueChange = { value ->
                     if (awayTeam != value) resetOpeningPlayers()
                     awayTeam = value
                     awayTeamId = if (isSharedFixture) null else teams.firstOrNull { it.name.equals(value.trim(), true) }?.id
                 },
-                label = { Text("Team B") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (!isSharedFixture) SavedTeamChips(
-                title = "Choose saved Team B",
-                teams = selectableTeams.filter { it.id != homeTeamId },
-                selectedTeamId = awayTeamId,
+                options = selectableTeams.filter { it.id != homeTeamId },
+                optionLabel = { it.name }, selected = selectableTeams.firstOrNull { it.id == awayTeamId },
                 onSelect = { team ->
                     if (awayTeamId != team.id) resetOpeningPlayers()
                     awayTeam = team.name; awayTeamId = team.id
                 }
             )
             Text("2 · Match format", style = MaterialTheme.typography.titleLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(5, 10, 15, 20, 50).forEach { preset ->
-                    FilterChip(selected = overs.toIntOrNull() == preset, onClick = { overs = preset.toString() },
-                        label = { Text("$preset overs") })
-                }
-            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = overs,
-                    onValueChange = { overs = it.filter(Char::isDigit).take(2) },
-                    label = { Text("Overs") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = wickets,
-                    onValueChange = { wickets = it.filter(Char::isDigit).take(2) },
-                    label = { Text("Wicket limit") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
+                CricketDropdown("Overs", overs.toIntOrNull(), (1..50).toList(), { it.toString() },
+                    { overs = it.toString() }, modifier = Modifier.weight(1f))
+                CricketDropdown("Wicket limit", wickets.toIntOrNull(), (1..10).toList(), { it.toString() },
+                    { wickets = it.toString() }, modifier = Modifier.weight(1f))
             }
             Text("3 · Toss", style = MaterialTheme.typography.titleLarge)
-            Text("Toss winner", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = tossWonByHome,
-                    onClick = { if (!tossWonByHome) resetOpeningPlayers(); tossWonByHome = true },
-                    label = { Text(homeTeam.ifBlank { "Team A" }) }
-                )
-                FilterChip(
-                    selected = !tossWonByHome,
-                    onClick = { if (tossWonByHome) resetOpeningPlayers(); tossWonByHome = false },
-                    label = { Text(awayTeam.ifBlank { "Team B" }) }
-                )
-            }
-            Text("Toss decision", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TossDecision.entries.forEach { decision ->
-                    FilterChip(
-                        selected = tossDecision == decision,
-                        onClick = { if (tossDecision != decision) resetOpeningPlayers(); tossDecision = decision },
-                        label = {
-                            Text(if (decision == TossDecision.BAT) "Bat first" else "Bowl first")
-                        }
-                    )
-                }
-            }
+            CricketDropdown("Toss winner", tossWonByHome, listOf(true, false),
+                { if (it) homeTeam.ifBlank { "Team A" } else awayTeam.ifBlank { "Team B" } },
+                { if (tossWonByHome != it) resetOpeningPlayers(); tossWonByHome = it })
+            CricketDropdown("Toss decision", tossDecision, TossDecision.entries,
+                { if (it == TossDecision.BAT) "Bat first" else "Bowl first" },
+                { if (tossDecision != it) resetOpeningPlayers(); tossDecision = it })
             Text("4 · Opening players", style = MaterialTheme.typography.titleLarge)
             Text("${battingTeamName.ifBlank { "Batting team" }} batting · ${bowlingTeamName.ifBlank { "Fielding team" }} bowling",
                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
-            OutlinedTextField(
-                value = striker,
-                onValueChange = { striker = it },
-                label = { Text("Opening striker") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            SavedPlayerChips(
-                title = "Choose opening striker",
-                players = battingRoster.filterNot { it.name.equals(nonStriker.trim(), ignoreCase = true) },
-                selectedPlayer = striker,
-                onSelect = { striker = it }
-            )
-            OutlinedTextField(
-                value = nonStriker,
-                onValueChange = { nonStriker = it },
-                label = { Text("Opening non-striker") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            SavedPlayerChips(
-                title = "Choose opening non-striker",
-                players = battingRoster.filterNot { it.name.equals(striker.trim(), ignoreCase = true) },
-                selectedPlayer = nonStriker,
-                onSelect = { nonStriker = it }
-            )
-            OutlinedTextField(
-                value = bowler,
-                onValueChange = { bowler = it },
-                label = { Text("Opening bowler") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            SavedPlayerChips(
-                title = "Choose opening bowler",
-                players = bowlingRoster,
-                selectedPlayer = bowler,
-                onSelect = { bowler = it }
-            )
+            CricketNameField("Opening striker", striker, { striker = it },
+                battingRoster.filterNot { it.name.equals(nonStriker.trim(), true) }, { it.name },
+                { striker = it.name }, selected = battingRoster.firstOrNull { it.name.equals(striker, true) })
+            CricketNameField("Opening non-striker", nonStriker, { nonStriker = it },
+                battingRoster.filterNot { it.name.equals(striker.trim(), true) }, { it.name },
+                { nonStriker = it.name }, selected = battingRoster.firstOrNull { it.name.equals(nonStriker, true) })
+            CricketNameField("Opening bowler", bowler, { bowler = it }, bowlingRoster, { it.name },
+                { bowler = it.name }, selected = bowlingRoster.firstOrNull { it.name.equals(bowler, true) })
             OutlinedTextField(
                 value = venue,
                 onValueChange = { venue = it },
@@ -290,21 +208,9 @@ fun MatchSetupScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Ball type", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BallType.entries.forEach { option ->
-                    FilterChip(
-                        selected = ballType == option,
-                        onClick = { ballType = option },
-                        label = {
-                            Text(option.name.lowercase().replaceFirstChar { it.uppercase() })
-                        }
-                    )
-                }
-            }
+            CricketDropdown("Ball type", ballType, BallType.entries, { it.name.cricketOptionLabel() }, { ballType = it })
             if (!isSharedFixture) {
-                Text("Tournament (optional)", style = MaterialTheme.typography.titleMedium)
-                SavedTournamentChips(
+                SavedTournamentDropdown(
                     tournaments = tournaments,
                     selectedTournamentId = tournamentId,
                     onSelect = { selected ->
@@ -365,76 +271,17 @@ fun MatchSetupScreen(
 }
 
 @Composable
-private fun SavedTournamentChips(
+private fun SavedTournamentDropdown(
     tournaments: List<TournamentTable>,
     selectedTournamentId: String?,
     onSelect: (TournamentProfile?) -> Unit
 ) {
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        FilterChip(
-            selected = selectedTournamentId == null,
-            onClick = { onSelect(null) },
-            label = { Text("None") }
-        )
-        tournaments.forEach { table ->
-            FilterChip(
-                selected = selectedTournamentId == table.tournament.id,
-                onClick = { onSelect(table.tournament) },
-                label = { Text(table.tournament.name) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun SavedPlayerChips(
-    title: String,
-    players: List<PlayerProfile>,
-    selectedPlayer: String,
-    onSelect: (String) -> Unit
-) {
-    if (players.isEmpty()) return
-    Column {
-        Text(title, style = MaterialTheme.typography.labelLarge)
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            players.forEach { player ->
-                FilterChip(
-                    selected = selectedPlayer.equals(player.name, ignoreCase = true),
-                    onClick = { onSelect(player.name) },
-                    label = { Text(player.name) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SavedTeamChips(
-    title: String,
-    teams: List<TeamProfile>,
-    selectedTeamId: String?,
-    onSelect: (TeamProfile) -> Unit
-) {
-    if (teams.isEmpty()) return
-    Column {
-        Text(title, style = MaterialTheme.typography.labelLarge)
-        Row(
-            modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            teams.forEach { team ->
-                FilterChip(
-                    selected = selectedTeamId == team.id,
-                    onClick = { onSelect(team) },
-                    label = { Text(team.name) }
-                )
-            }
-        }
-    }
+    val profiles = tournaments.map { it.tournament }
+    CricketDropdown(
+        label = "Tournament (optional)",
+        selected = selectedTournamentId ?: "",
+        options = listOf("") + profiles.map { it.id },
+        optionLabel = { id -> profiles.firstOrNull { it.id == id }?.name ?: "None" },
+        onSelect = { id -> onSelect(profiles.firstOrNull { it.id == id }) }
+    )
 }

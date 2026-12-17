@@ -492,19 +492,8 @@ private fun AddPlayerDialog(
                 )
                 OutlinedTextField(batting, { batting = it }, label = { Text("Batting style") }, singleLine = true)
                 OutlinedTextField(bowling, { bowling = it }, label = { Text("Bowling style") }, singleLine = true)
-                PlayerRole.entries.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        row.forEach { option ->
-                            FilterChip(
-                                selected = role == option,
-                                onClick = { role = option },
-                                label = {
-                                    Text(option.name.lowercase().replace('_', ' '))
-                                }
-                            )
-                        }
-                    }
-                }
+                CricketDropdown("Player role", role, PlayerRole.entries,
+                    { it.name.cricketOptionLabel() }, { role = it })
             }
         },
         confirmButton = {
