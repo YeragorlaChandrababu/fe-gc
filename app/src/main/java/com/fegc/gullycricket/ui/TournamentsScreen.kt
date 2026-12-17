@@ -348,7 +348,15 @@ private fun SharedTournamentCard(
                             Column(horizontalAlignment = Alignment.End) {
                                 TextButton(onClick = { editingFixture = fixture }) { Text("Edit") }
                                 if (fixture.matchId == null && fixture.status == com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED && !awaitingWinner) {
-                                    TextButton(onClick = { onCreateFixture(fixture) }) { Text("Start match") }
+                                    TextButton(
+                                        onClick = {
+                                            viewModel.prepareSharedFixtureForStart(
+                                                savedFixture = savedFixture,
+                                                resolvedFixture = fixture,
+                                                onReady = onCreateFixture
+                                            )
+                                        }
+                                    ) { Text("Start match") }
                                 } else if (fixture.matchId != null) {
                                     Text("Match linked", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
