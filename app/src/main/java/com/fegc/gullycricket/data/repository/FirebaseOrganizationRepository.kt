@@ -14,8 +14,6 @@ import com.fegc.gullycricket.domain.model.NewPlayer
 import com.fegc.gullycricket.domain.model.PlayerProfile
 import com.fegc.gullycricket.domain.model.PlayerRole
 import com.fegc.gullycricket.domain.model.TeamRegistrationStatus
-import com.fegc.gullycricket.domain.model.TournamentTeam
-import com.fegc.gullycricket.domain.model.PublicMatchRegistration
 import com.fegc.gullycricket.domain.model.OrganizationMembership
 import com.fegc.gullycricket.domain.model.OrganizationAuditEvent
 import com.fegc.gullycricket.domain.model.OrganizationInvitation
@@ -29,6 +27,8 @@ import com.fegc.gullycricket.domain.model.PersistedTournamentFixture
 import com.fegc.gullycricket.domain.model.TournamentFixtureStatus
 import com.fegc.gullycricket.domain.model.TournamentTeam
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
+import com.fegc.gullycricket.domain.model.PublicMatch
+import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
 import com.fegc.gullycricket.domain.repository.OrganizationRepository
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -1188,7 +1188,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             val ids = registrations.filter { it.getString("status") == "PENDING" || it.getString("status") == "APPROVED" }
                 .mapNotNull { it.getString("teamId") }.distinct()
             if (ids.isEmpty()) return@forEach
-            val available = teamDao.getTeams(ids).map { it.id }.toSet()
+            val available = tournamentDao.getTeams(ids).map { it.id }.toSet()
             val localTeamIds = ids.filter { it in available }
             if (localTeamIds.size < 2) return@forEach
             val now = System.currentTimeMillis()
