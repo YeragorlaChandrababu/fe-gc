@@ -295,7 +295,7 @@ private fun TeamCard(
                     Text(
                         listOfNotNull(
                             team.location.takeIf { it.isNotBlank() },
-                            if (isPublished) "Cloud team" else "Local team"
+                            if (isPublished) "Account-linked team" else "Local team"
                         ).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -401,9 +401,9 @@ private fun TeamCard(
             ) {
                 Text(
                     when {
-                        isPublished -> "Published to account ✓"
-                        isPublishing -> "Publishing team…"
-                        else -> "Publish team and squad to account"
+                        isPublished -> "Automatic backup enabled"
+                        isPublishing -> "Enabling backup…"
+                        else -> "Back up team and squad"
                     }
                 )
             }

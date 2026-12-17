@@ -477,9 +477,9 @@ private fun TournamentCard(
             ) {
                 Text(
                     when {
-                        isCloudPublished -> "Published to account ✓"
-                        isCloudPublishing -> "Publishing tournament…"
-                        else -> "Publish tournament and registrations"
+                        isCloudPublished -> "Automatic backup enabled"
+                        isCloudPublishing -> "Enabling backup…"
+                        else -> "Back up league and teams"
                     }
                 )
             }

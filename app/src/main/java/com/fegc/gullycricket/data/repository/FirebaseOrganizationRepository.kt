@@ -46,6 +46,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.google.firebase.firestore.FieldPath
 
 class FirebaseOrganizationRepository @Inject constructor(
     private val auth: FirebaseAuth,
@@ -719,6 +722,12 @@ class FirebaseOrganizationRepository @Inject constructor(
 
     override suspend fun publishLocalTeam(team: TeamProfile) {
         val uid = requireSignedInUser()
+        database.organizationSyncDao().queueInitialBackup(team.id, "TEAM", uid, System.currentTimeMillis(), UUID.randomUUID().toString())
+        syncScheduler.enqueueOrganizationsForCurrentAccount()
+    }
+
+    private suspend fun createTeamBackup(team: TeamProfile, uid: String) {
+        require(auth.currentUser?.uid == uid) { "Account changed before backup" }
         require(team.id.isNotBlank()) { "Local team ID is missing" }
         require(team.name.isNotBlank() && team.name.trim().length <= 40) {
             "Team name must contain 1 to 40 characters"
@@ -769,7 +778,6 @@ class FirebaseOrganizationRepository @Inject constructor(
             ))
         }
         batch.commit().await()
-        linkLocalOrganization(team.id, "TEAM", uid)
     }
     override suspend fun inviteTeamMember(
         teamId: String,
@@ -868,6 +876,18 @@ class FirebaseOrganizationRepository @Inject constructor(
 
     override suspend fun publishLocalTournament(tournament: TournamentProfile) {
         val uid = requireSignedInUser()
+        database.withTransaction {
+            val syncDao = database.organizationSyncDao()
+            tournament.teams.forEach { team ->
+                syncDao.queueInitialBackup(team.id, "TEAM", uid, System.currentTimeMillis(), UUID.randomUUID().toString())
+            }
+            syncDao.queueInitialBackup(tournament.id, "TOURNAMENT", uid, System.currentTimeMillis(), UUID.randomUUID().toString())
+        }
+        syncScheduler.enqueueOrganizationsForCurrentAccount()
+    }
+
+    private suspend fun createTournamentBackup(tournament: TournamentProfile, uid: String) {
+        require(auth.currentUser?.uid == uid) { "Account changed before backup" }
         require(tournament.id.isNotBlank()) { "Local tournament ID is missing" }
         require(tournament.name.isNotBlank() && tournament.name.trim().length <= 60) {
             "Tournament name must contain 1 to 60 characters"
@@ -894,7 +914,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         val batch = firestore.batch()
         batch.set(tournamentReference, mapOf(
             "id" to tournament.id, "ownerId" to uid, "name" to tournament.name.trim(),
-            "isPublic" to true, "status" to "REGISTRATION", "logoUrl" to null,
+            "isPublic" to false, "status" to "REGISTRATION", "logoUrl" to null,
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp(), "syncVersion" to 0L
         ))
@@ -916,7 +936,6 @@ class FirebaseOrganizationRepository @Inject constructor(
             )
         }
         batch.commit().await()
-        linkLocalOrganization(tournament.id, "TOURNAMENT", uid)
     }
     override suspend fun inviteTournamentMember(
         tournamentId: String,
@@ -1174,7 +1193,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         val syncDao = database.organizationSyncDao()
         val pendingIds = syncDao.getPending(accountId).map { it.id }.toSet()
         val remoteTournaments = firestore.collection(TOURNAMENTS).whereEqualTo("ownerId", accountId)
-            .whereEqualTo("isPublic", true).get().await().documents
+            .get().await().documents
         remoteTournaments.forEach { document ->
             val tournamentId = document.id
             val link = syncDao.getLink(tournamentId, "TOURNAMENT")
@@ -1255,18 +1274,50 @@ class FirebaseOrganizationRepository @Inject constructor(
         syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
 
-    override suspend fun syncLinkedOrganizations(accountId: String) {
+    override suspend fun syncLinkedOrganizations(accountId: String) = organizationSyncMutex.withLock {
         require(auth.currentUser?.uid == accountId) { "Account changed before organization sync" }
         restoreOwnedTeams(accountId)
         restoreOwnedTournaments(accountId)
         val syncDao = database.organizationSyncDao()
-        syncDao.getPending(accountId).forEach { change ->
+        // Leagues depend on their teams already existing in Firestore.
+        syncDao.getPending(accountId).sortedBy { if (it.organizationType == "TEAM") 0 else 1 }.forEach { change ->
+            require(auth.currentUser?.uid == accountId) { "Account changed before organization sync" }
+            ensureOrganizationBackupExists(accountId, change.localId, change.organizationType)
             val uploaded = when (change.organizationType) {
                 "TEAM" -> syncTeamSnapshot(accountId, change)
                 "TOURNAMENT" -> syncTournamentSnapshot(accountId, change)
                 else -> error("Unsupported organization type: " + change.organizationType)
             }
             if (uploaded) syncDao.acknowledge(change, System.currentTimeMillis())
+        }
+    }
+
+    private suspend fun ensureOrganizationBackupExists(accountId: String, localId: String, type: String) {
+        val link = requireNotNull(database.organizationSyncDao().getLink(localId, type))
+        require(link.ownerUid == accountId)
+        if (link.lastSyncedAt != null || link.remoteVersion != 0L) return
+        val collection = if (type == "TEAM") TEAMS else TOURNAMENTS
+        // An owner-scoped query permits a missing document without reading other accounts' records.
+        val remote = firestore.collection(collection).whereEqualTo("ownerId", accountId)
+            .whereEqualTo(FieldPath.documentId(), link.remoteId).get().await()
+        if (!remote.isEmpty) return
+        require(auth.currentUser?.uid == accountId)
+        when (type) {
+            "TEAM" -> {
+                val local = requireNotNull(database.teamDao().getTeamWithPlayers(localId))
+                createTeamBackup(TeamProfile(
+                    local.team.id, local.team.name, local.team.location, local.team.colorHex,
+                    local.team.captainId, local.team.viceCaptainId,
+                    local.players.map { PlayerProfile(it.id, it.name, it.nickname, it.jerseyNumber,
+                        it.battingStyle, it.bowlingStyle, PlayerRole.valueOf(it.role)) }
+                ), accountId)
+            }
+            "TOURNAMENT" -> {
+                val local = requireNotNull(database.tournamentDao().getTournamentWithTeams(localId))
+                createTournamentBackup(TournamentProfile(local.tournament.id, local.tournament.name,
+                    local.teams.map { TournamentTeam(it.id, it.name) }), accountId)
+            }
+            else -> error("Unsupported organization type")
         }
     }
 
@@ -1473,6 +1524,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         }
 
     private companion object {
+        val organizationSyncMutex = Mutex()
         const val TEAMS = "teams"
         const val TOURNAMENTS = "tournaments"
         const val MEMBERS = "members"

@@ -28,7 +28,7 @@ class OrganizationSyncWorker(appContext: Context, workerParams: WorkerParameters
         return try {
             repeat(3) {
                 val dao = dependencies.cricketDatabase().organizationSyncDao()
-                if (dao.getPending(expectedAccountId).isEmpty()) return Result.success()
+                // Always run at least one restore pass, including a new device with an empty outbox.
                 if (dependencies.firebaseAuth().currentUser?.uid != expectedAccountId) return Result.success()
                 dependencies.organizationRepository().syncLinkedOrganizations(expectedAccountId)
                 if (dao.getPending(expectedAccountId).isEmpty()) return Result.success()

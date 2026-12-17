@@ -367,7 +367,8 @@ service cloud.firestore {
               exists(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid))
               && get(/databases/$(database)/documents/tournaments/$(tournamentId)/members/$(request.auth.uid)).data.status in ["ACTIVE", "INVITED"]
             )));
-      allow list: if resource.data.isPublic == true;
+      allow list: if resource.data.isPublic == true
+        || (request.auth != null && resource.data.ownerId == request.auth.uid);
       allow create: if request.auth != null
         && request.resource.data.id == tournamentId
         && request.resource.data.ownerId == request.auth.uid
@@ -489,7 +490,8 @@ service cloud.firestore {
         allow create: if request.auth != null
           && isActiveTeamMember(teamId)
           && isTeamManager(teamId)
-          && getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.isPublic == true
+          && (getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.isPublic == true
+            || getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.ownerId == request.auth.uid)
           && getAfter(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == "REGISTRATION"
           && request.resource.data.teamId == teamId
           && request.resource.data.teamName == get(/databases/$(database)/documents/teams/$(teamId)).data.name

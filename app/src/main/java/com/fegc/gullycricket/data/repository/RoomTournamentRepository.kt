@@ -33,6 +33,7 @@ class RoomTournamentRepository @Inject constructor(
     override suspend fun createTournament(name: String, teamIds: List<String>): String {
         val tournamentId = UUID.randomUUID().toString()
         val distinctTeamIds = teamIds.distinct()
+        val accountId = syncScheduler.currentAccountId()
         database.withTransaction {
             require(name.isNotBlank()) { "Enter a tournament name" }
             require(dao.findTournamentByName(name.trim()) == null) {
@@ -51,7 +52,16 @@ class RoomTournamentRepository @Inject constructor(
             dao.insertTournamentTeams(
                 distinctTeamIds.map { TournamentTeamEntity(tournamentId, it) }
             )
+            if (accountId != null) {
+                val syncDao = database.organizationSyncDao()
+                // Explicitly selected teams are dependencies of this league backup.
+                distinctTeamIds.forEach { teamId ->
+                    syncDao.queueInitialBackup(teamId, "TEAM", accountId, System.currentTimeMillis(), UUID.randomUUID().toString())
+                }
+                syncDao.queueInitialBackup(tournamentId, "TOURNAMENT", accountId, System.currentTimeMillis(), UUID.randomUUID().toString())
+            }
         }
+        if (accountId != null) syncScheduler.enqueueOrganizationsForCurrentAccount()
         return tournamentId
     }
 

@@ -48,31 +48,35 @@ class FirebaseUserProfileRepository @Inject constructor(
         requireCurrentUser(userId)
         val reference = profileDocument(userId)
         val user = requireNotNull(firebaseAuth.currentUser)
-        val displayName = validateDisplayName(
-            user.displayName?.takeIf(String::isNotBlank)
-                ?: user.email?.substringBefore('@')?.takeIf(String::isNotBlank)
-                ?: "Cricket fan"
-        )
-        val profile = buildMap<String, Any> {
-            put("uid", userId)
-            put("displayName", displayName)
-            user.email?.let { put("email", it) }
-            user.photoUrl?.toString()?.let { put("photoUrl", it) }
-            put("updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
-        }
-        // Transactionally create only when absent: a second device signing in
-        // must never overwrite a profile that was just customized elsewhere.
+        val suggestedName = user.displayName?.takeIf(String::isNotBlank)
+            ?.trim()?.take(60)
+        // Do not fabricate a name from an email address. The account screen asks
+        // for a name when neither Auth nor the saved cricket profile has one.
+        val existing = reference.get().await()
+        if (!existing.exists() && suggestedName == null) return
+        val publicReference = publicProfileDocument(userId)
         firestore.runTransaction { transaction ->
-            if (!transaction.get(reference).exists()) {
-                transaction.set(reference, profile, SetOptions.merge())
+            val saved = transaction.get(reference)
+            val public = transaction.get(publicReference)
+            val name = saved.getString("displayName")?.takeIf(String::isNotBlank)
+                ?: suggestedName?.let(::validateDisplayName)
+                ?: return@runTransaction Unit
+            val photo = saved.getString("photoUrl") ?: user.photoUrl?.toString()
+            if (!saved.exists()) {
+                val data = buildMap<String, Any> {
+                    put("uid", userId)
+                    put("displayName", name)
+                    user.email?.let { put("email", it) }
+                    photo?.let { put("photoUrl", it) }
+                    put("updatedAt", com.google.firebase.firestore.FieldValue.serverTimestamp())
+                }
+                transaction.set(reference, data)
+            }
+            if (!public.exists() || public.getString("displayName") != name ||
+                public.getString("photoUrl").orEmpty() != photo.orEmpty()) {
+                transaction.set(publicReference, publicProfileData(userId, name, photo), SetOptions.merge())
             }
         }.await()
-        val savedProfile = reference.get().await()
-        writePublicProfile(
-            userId,
-            savedProfile.getString("displayName") ?: displayName,
-            savedProfile.getString("photoUrl")
-        )
     }
 
     override suspend fun updateDisplayName(userId: String, displayName: String) {

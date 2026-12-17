@@ -57,12 +57,16 @@ class AccountViewModel @Inject constructor(
     init {
         observeAccount()
             .flatMapLatest { account ->
-                _state.update { it.copy(account = account, profile = null) }
+                _state.update { it.copy(account = account, profile = null, syncSummary = null) }
                 if (account == null) {
                     flowOf(null)
                 } else {
                     ensureProfileFor(account.id)
                     observeUserProfile(account.id)
+                        .catch { error ->
+                            reportError("Could not load your profile", error)
+                            emit(null)
+                        }
                 }
             }
             .onEach { profile -> _state.update { it.copy(profile = profile) } }
@@ -143,7 +147,7 @@ class AccountViewModel @Inject constructor(
                     it.copy(
                         syncSummary = "Uploaded ${summary.uploaded}, restored ${summary.restored}, " +
                             "${summary.unchanged} unchanged, ${summary.conflicts} conflicts. " +
-                            "Teams and tournaments remain on this device."
+                            "Team and league backup runs automatically."
                     )
                 }
             } catch (error: Exception) {

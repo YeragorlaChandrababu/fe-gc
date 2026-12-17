@@ -35,7 +35,7 @@ fun InviteMemberDialog(
                 OutlinedTextField(
                     value = userId,
                     onValueChange = { userId = it },
-                    label = { Text("Firebase user ID") },
+                    label = { Text("Invitation code") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

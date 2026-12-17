@@ -338,6 +338,17 @@ interface OrganizationSyncDao {
         if (incrementRevision(id, ownerUid, updatedAt, operationToken) == 0) insertPending(OrganizationSyncOutboxEntity(id, localId, type, ownerUid, 1, updatedAt, operationToken))
         return true
     }
+    @androidx.room.Transaction suspend fun queueInitialBackup(localId: String, type: String, ownerUid: String, now: Long, token: String): Boolean {
+        val existing = getLink(localId, type)
+        require(existing == null || existing.ownerUid == ownerUid) { "This item belongs to another account" }
+        if (existing != null) return false
+        linkAndMarkPending(OrganizationSyncLinkEntity(
+            localId = localId, organizationType = type, remoteId = localId,
+            ownerUid = ownerUid, lastSyncedRevision = 0, linkedAt = now, lastSyncedAt = null
+        ), token)
+        return true
+    }
+
     @androidx.room.Transaction suspend fun linkAndMarkPending(link: OrganizationSyncLinkEntity, operationToken: String) {
         val existing = getLink(link.localId, link.organizationType)
         require(existing == null || existing.ownerUid == link.ownerUid) { "This local organization is already linked to another account" }

@@ -15,6 +15,8 @@ import {
   deleteDoc,
   getDocs,
   collection,
+  query,
+  where,
   serverTimestamp,
   writeBatch,
 } from "firebase/firestore";
@@ -1074,5 +1076,21 @@ describe("organization member lifecycle controls", () => {
     });
     await assertFails(deleteDoc(doc(userDb("captain-a"), "teams/roles-team/members/player-a")));
     await assertFails(deleteDoc(doc(userDb("player-a"), "teams/roles-team/members/captain-a")));
+  });
+});
+
+describe("private organization backup", () => {
+  it("restores private leagues by owner query without exposing them to others", async () => {
+    const owner = userDb("owner-a");
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), "tournaments/private-league"), {
+        id: "private-league", name: "Private League", ownerId: "owner-a", isPublic: false
+      });
+    });
+    const owned = await assertSucceeds(getDocs(query(collection(owner, "tournaments"), where("ownerId", "==", "owner-a"))));
+    assert.equal(owned.size, 1);
+    await assertFails(getDoc(doc(userDb("owner-b"), "tournaments/private-league")));
+    await assertFails(getDocs(query(collection(userDb("owner-b"), "tournaments"), where("ownerId", "==", "owner-a"))));
+    await assertFails(getDoc(doc(anonymousDb(), "tournaments/private-league")));
   });
 });

@@ -16,7 +16,7 @@ class FirebaseAccountRepository @Inject constructor(
     override fun observeAccount(): Flow<Account?> = callbackFlow {
         val listener = FirebaseAuth.AuthStateListener { auth ->
             val account = auth.currentUser?.let { user ->
-                Account(id = user.uid, email = user.email)
+                Account(id = user.uid, email = user.email, displayName = user.displayName)
             }
             trySend(account)
         }

@@ -28,6 +28,7 @@ class RoomTeamRepository @Inject constructor(
 
     override suspend fun createTeam(team: NewTeam): String {
         val id = UUID.randomUUID().toString()
+        val accountId = syncScheduler.currentAccountId()
         database.withTransaction {
             require(dao.findTeamByName(team.name.trim()) == null) {
                 "A team with that name already exists"
@@ -37,7 +38,11 @@ class RoomTeamRepository @Inject constructor(
                 colorHex = team.colorHex.uppercase(), captainId = null,
                 viceCaptainId = null, createdAt = System.currentTimeMillis()
             ))
+            if (accountId != null) {
+                database.organizationSyncDao().queueInitialBackup(id, "TEAM", accountId, System.currentTimeMillis(), UUID.randomUUID().toString())
+            }
         }
+        if (accountId != null) syncScheduler.enqueueOrganizationsForCurrentAccount()
         return id
     }
 

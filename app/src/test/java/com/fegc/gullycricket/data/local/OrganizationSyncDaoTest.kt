@@ -15,6 +15,25 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class OrganizationSyncDaoTest {
     @Test
+    fun initialBackupIsDurableIdempotentAndAccountScoped() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, CricketDatabase::class.java)
+            .allowMainThreadQueries().build()
+        try {
+            val dao = database.organizationSyncDao()
+            assertTrue(dao.queueInitialBackup("team-1", "TEAM", "account-a", 100L, "first"))
+            assertFalse(dao.queueInitialBackup("team-1", "TEAM", "account-a", 200L, "second"))
+            assertEquals("first", dao.getPending("account-a").single().operationToken)
+            assertTrue(dao.getPending("account-b").isEmpty())
+            val failure = runCatching { dao.queueInitialBackup("team-1", "TEAM", "account-b", 300L, "wrong") }
+            assertTrue(failure.isFailure)
+            assertEquals("account-a", dao.getLink("team-1", "TEAM")?.ownerUid)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun outboxIsAccountScopedAndAcknowledgesOnlyTheUploadedRevision() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = Room.inMemoryDatabaseBuilder(context, CricketDatabase::class.java)

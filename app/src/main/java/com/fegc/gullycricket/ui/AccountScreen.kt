@@ -3,6 +3,10 @@ package com.fegc.gullycricket.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -58,7 +61,14 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var creatingAccount by remember { mutableStateOf(false) }
-    var displayName by remember { mutableStateOf("") }
+    var displayName by remember(state.account?.id) { mutableStateOf("") }
+    var showSignOut by remember { mutableStateOf(false) }
+    val preferredName = state.profile?.displayName?.takeIf { it.isNotBlank() }
+        ?: state.account?.displayName?.takeIf { it.isNotBlank() }
+    LaunchedEffect(state.account?.id, preferredName) {
+        displayName = preferredName.orEmpty()
+        password = ""
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -79,15 +89,14 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
         ) {
             CricketHero(
                 "YOUR ACCOUNT",
-                state.profile?.displayName?.takeIf { it.isNotBlank() } ?: if (state.account != null) "Cricket profile" else "Join your cricket community",
+                preferredName ?: if (state.account != null) "Complete your profile" else "Join your cricket community",
                 if (state.account != null) "Manage your profile, match backup and account access." else "Sign in to share match scores and back up your matches. Local scoring works without signing in."
             ) { }
             if (state.account != null) {
-                LaunchedEffect(state.profile?.displayName) {
-                    state.profile?.displayName?.let { displayName = it }
-                }
-                Text("Signed in as ${state.account?.email ?: "Firebase user"}")
-                Text("Player profile", style = MaterialTheme.typography.titleMedium)
+                state.account?.email?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                Text(if (preferredName == null) "What should we call you?" else "Player profile",
+                    style = MaterialTheme.typography.titleMedium)
+                if (preferredName == null) Text("Enter your name to complete your cricket profile.", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
                     value = displayName,
                     onValueChange = { displayName = it },
@@ -100,34 +109,31 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                 Button(
                     onClick = { viewModel.saveDisplayName(displayName) },
                     enabled = !state.isBusy && displayName.trim().isNotBlank() &&
-                        displayName.trim() != state.profile?.displayName,
+                        displayName.trim().length <= 60 && displayName.trim() != state.profile?.displayName,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Save profile")
                 }
-                Text("Your user ID", style = MaterialTheme.typography.titleSmall)
-                SelectionContainer {
-                    Text(state.account?.id.orEmpty())
+                androidx.compose.material3.HorizontalDivider()
+                Text("Backup & sync", style = MaterialTheme.typography.titleMedium)
+                Text("Automatic backup when connected", style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary)
+                Text("Matches and account-linked teams, players and leagues sync in the background. Older local-only teams can be backed up from Teams.",
+                    style = MaterialTheme.typography.bodySmall)
+                state.syncSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                TextButton(onClick = viewModel::syncMatches, enabled = !state.isBusy) {
+                    Text("Retry match backup")
                 }
-                Text(
-                    "Share this ID with someone who wants to grant you access to a match.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Button(
-                    onClick = viewModel::syncMatches,
-                    enabled = !state.isBusy,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(if (state.isBusy) "Syncing…" else "Sync match data")
-                }
-                state.syncSummary?.let { Text(it) }
-                Button(
-                    onClick = viewModel::signOut,
-                    enabled = !state.isBusy,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Sign out")
-                }
+                androidx.compose.material3.HorizontalDivider()
+                Text("Invitations", style = MaterialTheme.typography.titleMedium)
+                Text("Share an invitation code only when someone needs to invite you.", style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = {
+                    val id = state.account?.id ?: return@OutlinedButton
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Cricket invitation code", id))
+                }, modifier = Modifier.fillMaxWidth()) { Text("Copy invitation code") }
+                OutlinedButton(onClick = { showSignOut = true }, enabled = !state.isBusy,
+                    modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
             } else {
                 Button(
                     onClick = {
@@ -256,6 +262,15 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
             }
 
         }
+    }
+    if (showSignOut) {
+        AlertDialog(
+            onDismissRequest = { showSignOut = false },
+            title = { Text("Sign out?") },
+            text = { Text("Saved data remains on this device. Account backup resumes when you sign in again.") },
+            confirmButton = { TextButton(onClick = { showSignOut = false; viewModel.signOut() }) { Text("Sign out") } },
+            dismissButton = { TextButton(onClick = { showSignOut = false }) { Text("Cancel") } }
+        )
     }
 }
 
