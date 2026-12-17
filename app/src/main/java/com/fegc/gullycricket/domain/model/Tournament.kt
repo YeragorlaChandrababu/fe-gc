@@ -41,7 +41,7 @@ fun calculateTournamentStandings(
             it.homeTeamId == team.id || it.awayTeamId == team.id
         }
         val won = teamMatches.count { match ->
-            match.result?.winnerName?.let { it.equals(team.name, ignoreCase = true) } == true
+            match.result?.winnerName?.let { it.trim().equals(team.name.trim(), ignoreCase = true) } == true
         }
         val tied = teamMatches.count { it.result == MatchResult.Tied }
         val runsScored = teamMatches.sumOf { match ->
@@ -78,14 +78,17 @@ fun calculateTournamentStandings(
     )
 }
 
+private fun sameTournamentTeamName(first: String, second: String): Boolean =
+    first.trim().equals(second.trim(), ignoreCase = true)
+
 private fun MatchSession.inningsForTeam(teamName: String) =
     listOfNotNull(firstInnings to firstBattingTeam, secondInnings to secondBattingTeam)
-        .firstOrNull { (_, battingTeam) -> battingTeam == teamName }
+        .firstOrNull { (_, battingTeam) -> sameTournamentTeamName(battingTeam, teamName) }
         ?.first
 
 private fun MatchSession.inningsForOpponent(teamName: String) =
     listOfNotNull(firstInnings to firstBattingTeam, secondInnings to secondBattingTeam)
-        .firstOrNull { (_, battingTeam) -> battingTeam != teamName }
+        .firstOrNull { (_, battingTeam) -> !sameTournamentTeamName(battingTeam, teamName) }
         ?.first
 
 private fun com.fegc.gullycricket.domain.scoring.InningsState.ballsForNetRunRate(
