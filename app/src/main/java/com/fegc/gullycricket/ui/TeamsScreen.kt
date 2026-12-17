@@ -136,10 +136,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
             if (teams.isEmpty()) {
-                Text(
-                    "Create a team, then add its players.",
-                    modifier = Modifier.padding(16.dp)
-                )
+                ManagementEmptyCard("Build your squad", "Create a team, add players and manage your roster in one place.", "Create team") { showCreateTeam = true }
             } else if (visibleTeams.isEmpty()) {
                 Text("No teams or players match that search.", modifier = Modifier.padding(16.dp))
             } else {

@@ -295,6 +295,7 @@ private fun HomeStatistics(matches: List<MatchSession>) {
     val leadingWicketTaker = bowlers
         .groupBy { it.key }
         .mapValues { (_, entries) -> entries.sumOf { it.value.wickets } }
+        .filterValues { it > 0 }
         .maxByOrNull { it.value }
         ?.let { "${it.key} · ${it.value}" }
         ?: "—"

@@ -78,13 +78,13 @@ fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
     }.sortedWith(compareByDescending<TeamStatistic> { it.wins }.thenByDescending { it.played })
     val runLeaders = batting.entries.sortedByDescending { it.value.runs }.take(10)
     val highestScores = batting.entries.sortedByDescending { it.value.highest }.take(10)
-    val wicketLeaders = bowling.entries.sortedByDescending { it.value.wickets }.take(10)
+    val wicketLeaders = bowling.entries.filter { it.value.wickets > 0 }.sortedByDescending { it.value.wickets }.take(10)
     val economyLeaders = bowling.entries
         .filter { it.value.balls >= 6 }
         .sortedBy { it.value.economy }
         .take(10)
-    val sixLeaders = batting.entries.sortedByDescending { it.value.sixes }.take(10)
-    val fourLeaders = batting.entries.sortedByDescending { it.value.fours }.take(10)
+    val sixLeaders = batting.entries.filter { it.value.sixes > 0 }.sortedByDescending { it.value.sixes }.take(10)
+    val fourLeaders = batting.entries.filter { it.value.fours > 0 }.sortedByDescending { it.value.fours }.take(10)
 
     Scaffold(
         topBar = {
@@ -117,7 +117,7 @@ fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
                         )
                         SummaryMetric(
                             title = "Players",
-                            value = "${batting.size}",
+                            value = "${(batting.keys + bowling.keys).size}",
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -144,7 +144,12 @@ fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
-                            HorizontalDivider()
+                            if (stat.played > 0) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { (stat.winPercentage / 100.0).toFloat() },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             Text(
                                 "${stat.played} played  ·  ${stat.wins} won  ·  " +
                                     "${stat.losses} lost  ·  ${stat.ties} tied",

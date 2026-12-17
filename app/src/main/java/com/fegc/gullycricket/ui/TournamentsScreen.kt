@@ -132,7 +132,11 @@ fun TournamentsScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             ) { Text("Accept tournament invitation") }
             if (tables.isEmpty()) {
-                Text("Create a tournament with at least two saved teams.")
+                ManagementEmptyCard(
+                    "Your next tournament",
+                    if (teams.size < 2) "Add at least two teams in Teams & players to organize a tournament." else "Set up fixtures, standings and a competition format.",
+                    if (teams.size < 2) null else "Create tournament"
+                ) { showCreate = true }
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
