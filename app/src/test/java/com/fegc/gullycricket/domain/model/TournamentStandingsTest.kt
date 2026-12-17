@@ -107,4 +107,27 @@ class TournamentStandingsTest {
             result = result
         )
     }
+
+    @Test
+    fun renamedTeamRetainsWinsAndNetRunRateAndDuplicatesAreNotCounted() {
+        val tournament = TournamentProfile("cup", "Cup", listOf(TournamentTeam("a", "New Warriors"), TournamentTeam("b", "Titans")))
+        val match = completedMatch("rename", "Warriors", 80, 60, MatchResult.WonByRuns("Warriors", 20))
+        val rows = calculateTournamentStandings(tournament, listOf(match, match)).associateBy { it.team.id }
+        assertEquals(1, rows.getValue("a").played)
+        assertEquals(2, rows.getValue("a").points)
+        assertEquals(10.0, rows.getValue("a").netRunRate, 0.001)
+        assertEquals(-10.0, rows.getValue("b").netRunRate, 0.001)
+    }
+
+    @Test
+    fun allOutUsesFullQuotaWhileSuccessfulChaseUsesActualLegalBalls() {
+        val tournament = TournamentProfile("cup", "Cup", listOf(TournamentTeam("a", "Warriors"), TournamentTeam("b", "Titans")))
+        val base = completedMatch("all-out", "Warriors", 40, 41, MatchResult.WonByWickets("Titans", 8))
+        val first = base.firstInnings.copy(wickets = 10, legalBalls = 6)
+        val second = requireNotNull(base.secondInnings).copy(wickets = 2, legalBalls = 9)
+        val match = base.copy(firstInnings = first, secondInnings = second, innings = second)
+        val rows = calculateTournamentStandings(tournament, listOf(match)).associateBy { it.team.id }
+        assertEquals(20.0 - 41 * 6.0 / 9, rows.getValue("a").netRunRate, 0.001)
+        assertEquals(2, rows.getValue("b").points)
+    }
 }

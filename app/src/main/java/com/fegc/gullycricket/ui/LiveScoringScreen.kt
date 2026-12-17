@@ -61,6 +61,7 @@ import com.fegc.gullycricket.domain.scoring.BallOutcome
 import com.fegc.gullycricket.domain.scoring.BattingEnd
 import com.fegc.gullycricket.domain.scoring.Delivery
 import com.fegc.gullycricket.domain.scoring.DismissalType
+import com.fegc.gullycricket.domain.scoring.requiresStriker
 import com.fegc.gullycricket.domain.scoring.ExtraType
 import com.fegc.gullycricket.domain.scoring.InningsAction
 import com.fegc.gullycricket.domain.scoring.InningsState
@@ -684,7 +685,7 @@ private fun ScoreSummary(match: MatchSession, state: InningsState) {
                         wickets = state.wickets
                     )
                     Text(
-                        "Need $runsNeeded from $ballsRemaining balls  •  RRR ${
+                        "Need $runsNeeded from $ballsRemaining balls · ${match.wicketLimit - state.wickets} wickets left · RRR ${
                             "%.2f".format(Locale.US, requiredRate)
                         }",
                         style = MaterialTheme.typography.titleSmall,
@@ -891,17 +892,19 @@ private fun DismissalDialog(
     onDismiss: () -> Unit,
     onConfirm: (Delivery) -> Unit
 ) {
-    val dismissalOptions = if (state.freeHit) {
-        listOf(DismissalType.RUN_OUT)
-    } else {
-        DismissalType.entries
-    }
+    var extraType by remember(state.freeHit) { mutableStateOf(ExtraType.NONE) }
+    val dismissalOptions = com.fegc.gullycricket.domain.scoring.supportedDismissals(extraType, state.freeHit)
     var dismissal by remember(state.freeHit) {
         mutableStateOf(if (state.freeHit) DismissalType.RUN_OUT else DismissalType.BOWLED)
     }
     var dismissedBatter by remember(state.striker, state.nonStriker) {
         mutableStateOf(state.striker ?: state.nonStriker.orEmpty())
     }
+    val effectiveDismissal = dismissal.takeIf { it in dismissalOptions } ?: dismissalOptions.first()
+    val eligible = if (effectiveDismissal.requiresStriker()) {
+        listOfNotNull(state.striker)
+    } else listOfNotNull(state.striker, state.nonStriker)
+    val effectiveBatter = dismissedBatter.takeIf { it in eligible } ?: eligible.firstOrNull().orEmpty()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Record wicket") },
@@ -910,10 +913,18 @@ private fun DismissalDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                CricketDropdown("Dismissal type", dismissal, dismissalOptions,
+                CricketDropdown("Delivery", extraType, listOf(ExtraType.NONE, ExtraType.WIDE, ExtraType.NO_BALL),
+                    { if (it == ExtraType.NONE) "Legal ball" else it.name.cricketOptionLabel() }, { extraType = it })
+                CricketDropdown("Dismissal type", effectiveDismissal, dismissalOptions,
                     { it.name.cricketOptionLabel() }, { dismissal = it })
-                CricketDropdown("Dismissed batter", dismissedBatter,
-                    listOfNotNull(state.striker, state.nonStriker), { it }, { dismissedBatter = it })
+                CricketDropdown("Dismissed batter", effectiveBatter, eligible, { it }, { dismissedBatter = it })
+                if (extraType != ExtraType.NONE) {
+                    Text("One penalty extra; no legal ball added.", style = MaterialTheme.typography.bodySmall)
+                }
+                if (effectiveDismissal == DismissalType.RUN_OUT) {
+                    Text("This records a run out with no completed runs. Complex running or crossing decisions need additional scoring support.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         },
         confirmButton = {
@@ -921,12 +932,13 @@ private fun DismissalDialog(
                 onClick = {
                     onConfirm(
                         Delivery(
-                            dismissal = dismissal,
-                            dismissedBatter = dismissedBatter
+                            extraType = extraType,
+                            dismissal = effectiveDismissal,
+                            dismissedBatter = effectiveBatter
                         )
                     )
                 },
-                enabled = dismissedBatter.isNotBlank()
+                enabled = effectiveBatter.isNotBlank()
             ) { Text("Confirm") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }

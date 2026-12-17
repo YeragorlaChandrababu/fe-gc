@@ -76,6 +76,10 @@ data class Delivery(
     val countsAsLegalBall: Boolean
         get() = extraType != ExtraType.WIDE && extraType != ExtraType.NO_BALL
 
+    // Batting balls faced and valid balls in an over are different statistics.
+    val countsAsBallFaced: Boolean
+        get() = extraType != ExtraType.WIDE
+
     val runsChargedToBowler: Int
         get() = runsOffBat + if (extraType == ExtraType.WIDE || extraType == ExtraType.NO_BALL) {
             countedExtras
@@ -218,8 +222,9 @@ private fun applyDelivery(
         delivery.extraType != ExtraType.WIDE ||
             delivery.dismissal == null ||
             delivery.dismissal == DismissalType.RUN_OUT ||
-            delivery.dismissal == DismissalType.STUMPED
-    ) { "Only a run out or stumping is allowed from a wide" }
+            delivery.dismissal == DismissalType.STUMPED ||
+            delivery.dismissal == DismissalType.HIT_WICKET
+    ) { "A wide permits run out, stumped or hit wicket among supported dismissals" }
     require(
         delivery.dismissal == null ||
             delivery.dismissedBatter == striker ||
@@ -253,7 +258,7 @@ private fun applyDelivery(
     val strikerStats = batterStats[striker] ?: BatterStats()
     batterStats[striker] = strikerStats.copy(
         runs = strikerStats.runs + delivery.runsOffBat,
-        balls = strikerStats.balls + if (delivery.countsAsLegalBall) 1 else 0,
+        balls = strikerStats.balls + if (delivery.countsAsBallFaced) 1 else 0,
         fours = strikerStats.fours + if (delivery.runsOffBat == 4) 1 else 0,
         sixes = strikerStats.sixes + if (delivery.runsOffBat == 6) 1 else 0,
         isOut = strikerStats.isOut ||
@@ -350,8 +355,7 @@ private fun applyDelivery(
 }
 
 private fun Delivery.toBallOutcome(runs: Int, overNumber: Int): BallOutcome {
-    val label = when {
-        dismissal != null -> "W"
+    val scoringLabel = when {
         extraType == ExtraType.WIDE -> if (extraRuns == 0) "Wd" else "Wd+$extraRuns"
         extraType == ExtraType.NO_BALL ->
             if (totalRuns == 1) "Nb" else "Nb+${totalRuns - 1}"
@@ -361,8 +365,12 @@ private fun Delivery.toBallOutcome(runs: Int, overNumber: Int): BallOutcome {
     }
     return BallOutcome(
         runs = runs,
-        label = label,
-        isWicket = dismissal != null,
+        label = when {
+            dismissal == DismissalType.RETIRED_HURT -> if (totalRuns == 0) "RH" else "$scoringLabel+RH"
+            dismissal != null -> if (totalRuns == 0) "W" else "$scoringLabel+W"
+            else -> scoringLabel
+        },
+        isWicket = dismissal != null && dismissal != DismissalType.RETIRED_HURT,
         overNumber = overNumber
     )
 }
@@ -424,4 +432,40 @@ private fun selectBowler(
         bowlers = state.bowlers + (bowler to (state.bowlers[bowler] ?: BowlerStats())),
         bowlerSelectedForOver = true
     )
+}
+
+
+/** Supported delivery dismissals. Retirement is kept in the existing event model
+ * for compatibility; rare non-delivery dismissals need a separate action type. */
+fun supportedDismissals(extraType: ExtraType, freeHit: Boolean): List<DismissalType> = when {
+    freeHit || extraType == ExtraType.NO_BALL -> listOf(DismissalType.RUN_OUT)
+    extraType == ExtraType.WIDE -> listOf(DismissalType.RUN_OUT, DismissalType.STUMPED, DismissalType.HIT_WICKET)
+    else -> DismissalType.entries
+}
+
+fun DismissalType.requiresStriker(): Boolean = this in setOf(
+    DismissalType.BOWLED, DismissalType.CAUGHT, DismissalType.STUMPED,
+    DismissalType.LBW, DismissalType.HIT_WICKET
+)
+
+/** Validate new recordings without invalidating older saved action histories. */
+fun validateNewScoringAction(state: InningsState, action: InningsAction) {
+    if (action !is InningsAction.Ball) return
+    val delivery = action.delivery
+    require(delivery.extraType !in setOf(ExtraType.BYE, ExtraType.LEG_BYE) || delivery.runsOffBat == 0) {
+        "Byes and leg-byes cannot be combined with runs off the bat"
+    }
+    require(delivery.extraType !in setOf(ExtraType.BYE, ExtraType.LEG_BYE) || delivery.extraRuns > 0) {
+        "Enter at least one bye or leg-bye"
+    }
+    val dismissal = delivery.dismissal ?: return
+    require(dismissal in supportedDismissals(delivery.extraType, state.freeHit)) {
+        "This dismissal is not supported for the selected delivery"
+    }
+    if (dismissal.requiresStriker()) {
+        require(delivery.dismissedBatter == state.striker) { "Only the striker can be dismissed in this way" }
+        require(delivery.runsOffBat == 0 && delivery.extraRuns == 0) {
+            "Do not award completed runs for this dismissal"
+        }
+    }
 }

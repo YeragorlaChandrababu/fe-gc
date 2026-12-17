@@ -45,7 +45,8 @@ class CricketScoringTest {
         assertEquals(0, state.legalBalls)
         assertEquals(5, state.bowlers.getValue("X").runsConceded)
         assertEquals(4, state.batters.getValue("A").runs)
-        assertEquals(0, state.batters.getValue("A").balls)
+        assertEquals(1, state.batters.getValue("A").balls)
+        assertEquals(400.0, state.batters.getValue("A").strikeRate, 0.001)
         assertEquals(0, state.partnershipBalls)
         assertEquals("A", state.striker)
         assertTrue(state.freeHit)
@@ -308,7 +309,7 @@ class CricketScoringTest {
             readyState
         )
 
-        assertEquals(listOf("4", "Wd", "Nb+1", "W"), state.ballOutcomes.map { it.label })
+        assertEquals(listOf("4", "Wd", "Nb+1", "1+W"), state.ballOutcomes.map { it.label })
         assertEquals(listOf(8), state.overRuns)
         assertEquals(0, state.partnershipRuns)
         assertEquals(0, state.partnershipBalls)
@@ -385,4 +386,53 @@ class CricketScoringTest {
         assertTrue(state.wicketFalls.isEmpty())
     }
 
+
+    @Test
+    fun wicketOnWideKeepsPenaltyAndDoesNotConsumeBall() {
+        val action = InningsAction.Ball(Delivery(extraType = ExtraType.WIDE,
+            dismissal = DismissalType.HIT_WICKET, dismissedBatter = "A"))
+        validateNewScoringAction(readyState, action)
+        val result = applyAction(readyState, action, rules)
+        assertEquals(1, result.runs)
+        assertEquals(1, result.wickets)
+        assertEquals(0, result.legalBalls)
+        assertEquals(0, result.batters.getValue("A").balls)
+        assertEquals(1, result.bowlers.getValue("X").wickets)
+        assertEquals("Wd+W", result.ballOutcomes.single().label)
+    }
+
+    @Test
+    fun noBallRunOutCountsFacedBallButNotBowlerWicketAndRetainsFreeHit() {
+        val action = InningsAction.Ball(Delivery(extraType = ExtraType.NO_BALL,
+            dismissal = DismissalType.RUN_OUT, dismissedBatter = "B"))
+        validateNewScoringAction(readyState, action)
+        val result = applyAction(readyState, action, rules)
+        assertEquals(1, result.runs)
+        assertEquals(1, result.wickets)
+        assertEquals(0, result.legalBalls)
+        assertEquals(1, result.batters.getValue("A").balls)
+        assertEquals(0, result.bowlers.getValue("X").wickets)
+        assertTrue(result.freeHit)
+        assertEquals("Nb+W", result.ballOutcomes.single().label)
+    }
+
+    @Test
+    fun invalidNewDismissalsRejectedWithoutBreakingOldReplay() {
+        val wrongBatter = InningsAction.Ball(Delivery(dismissal = DismissalType.BOWLED, dismissedBatter = "B"))
+        assertThrows(IllegalArgumentException::class.java) { validateNewScoringAction(readyState, wrongBatter) }
+        assertEquals(1, replayActions(listOf(wrongBatter), rules, readyState).wickets)
+        val caughtWithRuns = InningsAction.Ball(Delivery(runsOffBat = 2, dismissal = DismissalType.CAUGHT, dismissedBatter = "A"))
+        assertThrows(IllegalArgumentException::class.java) { validateNewScoringAction(readyState, caughtWithRuns) }
+        val byeWithBatRuns = InningsAction.Ball(Delivery(runsOffBat = 1, extraType = ExtraType.BYE, extraRuns = 1))
+        assertThrows(IllegalArgumentException::class.java) { validateNewScoringAction(readyState, byeWithBatRuns) }
+    }
+
+    @Test
+    fun freeHitCarriesThroughWideAndOnlySupportedRunOutIsAvailable() {
+        val noBall = applyAction(readyState, InningsAction.Ball(Delivery(extraType = ExtraType.NO_BALL)), rules)
+        val wide = applyAction(noBall, InningsAction.Ball(Delivery(extraType = ExtraType.WIDE)), rules)
+        assertTrue(wide.freeHit)
+        assertEquals(listOf(DismissalType.RUN_OUT), supportedDismissals(ExtraType.WIDE, wide.freeHit))
+        assertFalse(applyAction(wide, InningsAction.Ball(Delivery()), rules).freeHit)
+    }
 }

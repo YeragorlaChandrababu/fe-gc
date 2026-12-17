@@ -33,28 +33,31 @@ fun calculateTournamentStandings(
     val completedMatches = matches.filter {
         it.tournamentId == tournament.id &&
             it.status == MatchStatus.COMPLETED &&
-            it.result != null
-    }
+            it.result != null &&
+            it.secondInnings != null
+    }.distinctBy { it.id }
 
     return tournament.teams.map { team ->
         val teamMatches = completedMatches.filter {
             it.homeTeamId == team.id || it.awayTeamId == team.id
         }
         val won = teamMatches.count { match ->
-            match.result?.winnerName?.let { it.trim().equals(team.name.trim(), ignoreCase = true) } == true
+            match.result?.winnerName?.let { winner ->
+                sameTournamentTeamName(winner, match.teamNameForId(team.id))
+            } == true
         }
         val tied = teamMatches.count { it.result == MatchResult.Tied }
         val runsScored = teamMatches.sumOf { match ->
-            match.inningsForTeam(team.name)?.runs ?: 0
+            match.inningsForTeamId(team.id)?.runs ?: 0
         }
         val ballsFaced = teamMatches.sumOf { match ->
-            match.inningsForTeam(team.name)?.ballsForNetRunRate(match) ?: 0
+            match.inningsForTeamId(team.id)?.ballsForNetRunRate(match) ?: 0
         }
         val runsConceded = teamMatches.sumOf { match ->
-            match.inningsForOpponent(team.name)?.runs ?: 0
+            match.inningsForOpponentId(team.id)?.runs ?: 0
         }
         val ballsBowled = teamMatches.sumOf { match ->
-            match.inningsForOpponent(team.name)?.ballsForNetRunRate(match) ?: 0
+            match.inningsForOpponentId(team.id)?.ballsForNetRunRate(match) ?: 0
         }
         val nrr = if (ballsFaced == 0 || ballsBowled == 0) {
             0.0
@@ -81,15 +84,14 @@ fun calculateTournamentStandings(
 private fun sameTournamentTeamName(first: String, second: String): Boolean =
     first.trim().equals(second.trim(), ignoreCase = true)
 
-private fun MatchSession.inningsForTeam(teamName: String) =
-    listOfNotNull(firstInnings to firstBattingTeam, secondInnings to secondBattingTeam)
-        .firstOrNull { (_, battingTeam) -> sameTournamentTeamName(battingTeam, teamName) }
-        ?.first
+private fun MatchSession.teamNameForId(teamId: String): String =
+    if (homeTeamId == teamId) homeTeam else awayTeam
 
-private fun MatchSession.inningsForOpponent(teamName: String) =
-    listOfNotNull(firstInnings to firstBattingTeam, secondInnings to secondBattingTeam)
-        .firstOrNull { (_, battingTeam) -> !sameTournamentTeamName(battingTeam, teamName) }
-        ?.first
+private fun MatchSession.inningsForTeamId(teamId: String) =
+    if (sameTournamentTeamName(firstBattingTeam, teamNameForId(teamId))) firstInnings else secondInnings
+
+private fun MatchSession.inningsForOpponentId(teamId: String) =
+    if (sameTournamentTeamName(firstBattingTeam, teamNameForId(teamId))) secondInnings else firstInnings
 
 private fun com.fegc.gullycricket.domain.scoring.InningsState.ballsForNetRunRate(
     match: MatchSession

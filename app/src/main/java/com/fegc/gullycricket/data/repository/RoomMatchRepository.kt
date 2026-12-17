@@ -158,6 +158,7 @@ class RoomMatchRepository @Inject constructor(
                 rulesFor(match, innings),
                 innings.toInitialState()
             )
+            com.fegc.gullycricket.domain.scoring.validateNewScoringAction(state, action)
             applyAction(state, action, rulesFor(match, innings))
             val nextSequence = (actions.lastOrNull()?.sequence ?: -1) + 1
             dao.insertAction(action.toEntity(matchId, innings.number, nextSequence))

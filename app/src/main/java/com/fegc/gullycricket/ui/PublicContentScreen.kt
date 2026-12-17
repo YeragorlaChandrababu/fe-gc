@@ -423,7 +423,7 @@ private fun SelectedMatchDetails(match: PublicMatch, tab: String) {
                             val target = match.scorecard.first().state.runs + 1
                             val needed = (target - state.runs).coerceAtLeast(0)
                             val balls = match.oversLimit?.let { (it * 6 - state.legalBalls).coerceAtLeast(0) }
-                            Text(if (balls != null) "Need $needed from $balls balls" else "Need $needed runs",
+                            Text(if (balls != null && balls > 0) "Need $needed from $balls balls · RRR ${"%.2f".format(Locale.US, needed * 6.0 / balls)}" else "Need $needed runs",
                                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                         }
                         if (!state.completed) {
