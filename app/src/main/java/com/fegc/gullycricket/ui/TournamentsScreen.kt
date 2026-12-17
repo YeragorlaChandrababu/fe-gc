@@ -272,8 +272,10 @@ private fun SharedTournamentCard(
             if (!summary.status.equals("COMPLETED", ignoreCase = true)) return@mapNotNull null
             val result = summary.result?.trim()?.takeIf(String::isNotEmpty)
                 ?: return@mapNotNull null
+            val winnerName = summary.winnerName?.trim()?.takeIf(String::isNotEmpty)
+                ?: return@mapNotNull null
             val winner = listOf(fixture.homeTeam, fixture.awayTeam).firstOrNull { team ->
-                result.startsWith("${team.name.trim()} won by ", ignoreCase = true)
+                team.name.trim().equals(winnerName, ignoreCase = true)
             } ?: return@mapNotNull null
             fixture.matchNumber to winner
         }.toMap()
@@ -316,8 +318,8 @@ private fun SharedTournamentCard(
                         fixture.awayTeam.isKnockoutPlaceholder()
                     val linkedSummary = fixture.matchId?.let { id -> matchSummaries.firstOrNull { it.id == id } }
                     val displayStatus = when {
-                        linkedSummary?.status == "COMPLETED" -> "COMPLETED"
-                        linkedSummary != null -> "LIVE"
+                        linkedSummary?.status?.equals("COMPLETED", ignoreCase = true) == true -> "COMPLETED"
+                        linkedSummary != null && !linkedSummary.status.equals("COMPLETED", ignoreCase = true) -> "LIVE"
                         else -> fixture.status.name
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
