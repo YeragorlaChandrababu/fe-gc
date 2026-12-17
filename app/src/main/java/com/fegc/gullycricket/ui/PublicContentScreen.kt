@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.FilterChip
@@ -56,7 +59,7 @@ fun PublicContentScreen(
     fun matchesSearch(match: PublicMatch) = query.isBlank() ||
         listOf(match.homeTeam, match.awayTeam, match.venue).any { it.contains(query, ignoreCase = true) }
     fun statusMatches(match: PublicMatch) = when (matchFilter) {
-        "Live" -> match.status.equals("IN_PROGRESS", true) || match.status.equals("AWAITING_SECOND_INNINGS", true)
+        "Live" -> match.status.uppercase() in setOf("LIVE", "IN_PROGRESS", "AWAITING_SECOND_INNINGS")
         "Final" -> match.status.equals("COMPLETED", true)
         else -> true
     }
@@ -104,7 +107,7 @@ fun PublicContentScreen(
                             fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         Text("${state.matches.size} published matches · ${state.tournaments.size} tournaments",
                             color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        TextButton(onClick = viewModel::refresh, enabled = !state.isBusy) {
+                        TextButton(onClick = viewModel::retryFeeds, enabled = !state.isBusy) {
                             Text(if (state.isBusy) "Refreshing…" else "Refresh scores & tables")
                         }
                     }
@@ -124,6 +127,7 @@ fun PublicContentScreen(
                     }
                 }
             }
+            if (state.isBusy) item { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
             if (section != "Tables") {
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -133,13 +137,21 @@ fun PublicContentScreen(
                     }
                     Text("Published match scores", style = MaterialTheme.typography.titleLarge)
                 }
-                if (publicMatches.isEmpty()) {
+                state.publicFeedError?.let { message ->
+                    item { ScoreFeedNotice(message, viewModel::retryFeeds) }
+                }
+                if (publicMatches.isEmpty() && state.publicFeedError == null && !state.isBusy) {
                     item { Text("No published matches match this view.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 } else {
                     items(publicMatches, key = { "match-${it.id}" }) { match -> PublicMatchCard(match) }
                 }
                 item { Text("Shared with you", style = MaterialTheme.typography.titleLarge) }
-                if (sharedMatches.isEmpty()) {
+                state.sharedFeedError?.let { message ->
+                    item { ScoreFeedNotice(message, viewModel::retryFeeds) }
+                }
+                if (state.accountId == null) {
+                    item { Text("Sign in to follow matches shared with you.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                } else if (sharedMatches.isEmpty() && state.sharedFeedError == null && !state.isBusy) {
                     item { Text("No shared matches match this view.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 } else {
                     items(sharedMatches, key = { "shared-${it.id}" }) { match -> PublicMatchCard(match) }
@@ -147,7 +159,10 @@ fun PublicContentScreen(
             }
             if (section != "Matches") {
                 item { Text("Tournament tables", style = MaterialTheme.typography.titleLarge) }
-                if (tournaments.isEmpty()) {
+                state.tableFeedError?.let { message ->
+                    item { ScoreFeedNotice(message, viewModel::retryFeeds) }
+                }
+                if (tournaments.isEmpty() && state.tableFeedError == null && !state.isBusy) {
                     item { Text("No published tournaments match this view.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 } else {
                     items(tournaments, key = { "tournament-${it.id}" }) { tournament -> PublicTournamentCard(tournament) }
@@ -169,14 +184,28 @@ private fun PublicMatchCard(match: PublicMatch) {
                 Text("${match.homeTeam} vs ${match.awayTeam}", modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
-                    Text(match.status, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    Text(when (match.status.uppercase()) {
+                        "IN_PROGRESS", "LIVE" -> "LIVE"
+                        "AWAITING_SECOND_INNINGS" -> "INNINGS BREAK"
+                        "COMPLETED" -> "FINAL"
+                        else -> match.status.replace('_', ' ')
+                    }, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }
-            match.inningsScores.forEach { score ->
-                Text(score, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            match.inningsScores.forEachIndexed { index, score ->
+                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("INNINGS ${index + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                androidx.compose.animation.AnimatedContent(targetState = score, label = "public innings score") { value ->
+                    Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                }
             }
-            match.result?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
+            match.result?.let {
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) {
+                    Text(it, modifier = Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
             if (match.venue.isNotBlank()) Text(match.venue, style = MaterialTheme.typography.bodySmall)
             Text("Updated ${match.updatedAt.formatPublicDate()}", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -193,12 +222,17 @@ private fun PublicTournamentCard(tournament: PublicTournament) {
         ) {
             Text(tournament.name, style = MaterialTheme.typography.titleMedium)
             tournament.standings.forEachIndexed { index, standing ->
-                Text(
-                    "${index + 1}. ${standing.teamName}  " +
-                        "P ${standing.played} · W ${standing.won} · L ${standing.lost} · " +
-                        "T ${standing.tied} · Pts ${standing.points} · " +
-                        "NRR ${"%.2f".format(Locale.US, standing.netRunRate)}"
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${index + 1}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    Column(Modifier.weight(1f)) {
+                        Text(standing.teamName, style = MaterialTheme.typography.titleMedium)
+                        Text("P ${standing.played} · W ${standing.won} · L ${standing.lost} · T ${standing.tied}",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    ScoreMetric("NRR", "%+.2f".format(Locale.US, standing.netRunRate))
+                    ScoreMetric("Pts", standing.points.toString())
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
             Text("Updated ${tournament.updatedAt.formatPublicDate()}")
         }
@@ -235,6 +269,17 @@ fun CloudUnavailableScreen(title: String, onBack: () -> Unit) {
                     "secret and create a new APK " +
                     "to enable accounts, sharing, and public scores."
             )
+        }
+    }
+}
+
+
+@Composable
+private fun ScoreFeedNotice(message: String, onRetry: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(message, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = onRetry) { Text("Retry", color = MaterialTheme.colorScheme.onErrorContainer) }
         }
     }
 }

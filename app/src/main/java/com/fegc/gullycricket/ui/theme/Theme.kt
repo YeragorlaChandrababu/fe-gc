@@ -8,6 +8,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -77,9 +78,17 @@ fun GullyCricketTheme(
             extraLarge = RoundedCornerShape(28.dp)
         ),
         typography = defaultTypography.copy(
-            headlineSmall = defaultTypography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-            titleLarge = defaultTypography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-            titleMedium = defaultTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+            displayMedium = defaultTypography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum", letterSpacing = (-1).sp),
+            displaySmall = defaultTypography.displaySmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"),
+            headlineMedium = defaultTypography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
+            headlineSmall = defaultTypography.headlineSmall.copy(fontWeight = FontWeight.Bold, lineHeight = 30.sp),
+            titleLarge = defaultTypography.titleLarge.copy(fontWeight = FontWeight.SemiBold, lineHeight = 28.sp),
+            titleMedium = defaultTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold, lineHeight = 24.sp),
+            titleSmall = defaultTypography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            bodyLarge = defaultTypography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp),
+            bodyMedium = defaultTypography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
+            bodySmall = defaultTypography.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+            labelMedium = defaultTypography.labelMedium.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp)
         ),
         content = content
     )

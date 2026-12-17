@@ -1,5 +1,10 @@
 package com.fegc.gullycricket.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -119,5 +124,28 @@ internal fun MatchStatusPill(status: MatchStatus) {
         contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
         shape = RoundedCornerShape(50)) {
         Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+    }
+}
+
+
+@Composable
+internal fun AnimatedCricketScore(score: String, modifier: Modifier = Modifier) {
+    AnimatedContent(
+        targetState = score,
+        modifier = modifier,
+        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+        label = "cricket score"
+    ) { value ->
+        Text(value, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+@Composable
+internal fun ScoreMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

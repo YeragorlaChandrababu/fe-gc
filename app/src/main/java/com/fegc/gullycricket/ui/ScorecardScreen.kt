@@ -13,6 +13,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -150,6 +158,7 @@ private fun matchSummary(match: MatchSession): String = buildString {
 
 @Composable
 private fun ScorecardContent(match: MatchSession, modifier: Modifier = Modifier) {
+    var selectedInnings by rememberSaveable(match.id) { mutableStateOf(1) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -167,21 +176,23 @@ private fun ScorecardContent(match: MatchSession, modifier: Modifier = Modifier)
                 DashboardMetric(match.secondBattingTeam, "${it.runs}/${it.wickets}", Modifier.fillMaxWidth())
             }
         }
-        InningsScorecard(
-            title = "1st innings",
-            battingTeam = match.firstBattingTeam,
-            bowlingTeam = match.secondBattingTeam,
-            state = match.firstInnings
-        )
-        match.secondInnings?.let { second ->
-            InningsScorecard(
-                title = "2nd innings — target ${match.firstInnings.runs + 1}",
-                battingTeam = match.secondBattingTeam,
-                bowlingTeam = match.firstBattingTeam,
-                state = second
-            )
+        MatchStatusPill(match.status)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = selectedInnings == 1, onClick = { selectedInnings = 1 },
+                label = { Text("1st innings") })
+            FilterChip(selected = selectedInnings == 2, onClick = { selectedInnings = 2 },
+                enabled = match.secondInnings != null, label = { Text("2nd innings") })
         }
-        match.result?.let { Text(it.statement, style = MaterialTheme.typography.titleLarge) }
+        val second = match.secondInnings
+        if (selectedInnings == 2 && second != null) {
+            InningsScorecard("2nd innings · Target ${match.firstInnings.runs + 1}",
+                match.secondBattingTeam, match.firstBattingTeam, second)
+        } else {
+            InningsScorecard("1st innings", match.firstBattingTeam, match.secondBattingTeam, match.firstInnings)
+        }
+        match.venue.takeIf { it.isNotBlank() }?.let {
+            Text("Venue · $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -192,70 +203,86 @@ private fun InningsScorecard(
     bowlingTeam: String,
     state: InningsState
 ) {
-    Text(title, style = MaterialTheme.typography.titleMedium)
-    Text(
-        "$battingTeam  ${state.runs}/${state.wickets} (${state.overs} overs)",
-        style = MaterialTheme.typography.headlineSmall
-    )
-    Text("Batting — $battingTeam", style = MaterialTheme.typography.titleSmall)
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(battingTeam, style = MaterialTheme.typography.titleLarge)
+            AnimatedCricketScore("${state.runs}/${state.wickets}")
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ScoreMetric("Overs", state.overs.toString(), Modifier.weight(1f))
+                ScoreMetric("Run rate", "%.2f".format(Locale.US, state.runRate), Modifier.weight(1f))
+                ScoreMetric("Extras", state.extras.values.sum().toString(), Modifier.weight(1f))
+            }
+        }
+    }
+    Text("Batting · $battingTeam", style = MaterialTheme.typography.titleLarge)
     if (state.batters.isEmpty()) {
-        Text("No batting entries yet.")
+        Text("No batting entries yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
-        state.batters.entries
-            .sortedByDescending { it.value.runs }
-            .forEach { (name, stats) -> BatterCard(name, stats) }
+        state.batters.entries.forEach { (name, stats) -> BatterCard(name, stats) }
     }
 
-    Text("Bowling — $bowlingTeam", style = MaterialTheme.typography.titleSmall)
+    Text("Bowling · $bowlingTeam", style = MaterialTheme.typography.titleLarge)
     if (state.bowlers.isEmpty()) {
-        Text("No bowling entries yet.")
+        Text("No bowling entries yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     } else {
-        state.bowlers.entries
-            .sortedByDescending { it.value.legalBalls }
-            .forEach { (name, stats) -> BowlerCard(name, stats) }
+        state.bowlers.entries.forEach { (name, stats) -> BowlerCard(name, stats) }
     }
-    Text(
-        "Extras: ${state.extras.values.sum()} " +
-            "(Wd ${state.extras[ExtraType.WIDE] ?: 0}, " +
-            "Nb ${state.extras[ExtraType.NO_BALL] ?: 0}, " +
-            "B ${state.extras[ExtraType.BYE] ?: 0}, " +
-            "Lb ${state.extras[ExtraType.LEG_BYE] ?: 0})"
-    )
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Extras · ${state.extras.values.sum()}", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ScoreMetric("Wides", (state.extras[ExtraType.WIDE] ?: 0).toString(), Modifier.weight(1f))
+                ScoreMetric("No balls", (state.extras[ExtraType.NO_BALL] ?: 0).toString(), Modifier.weight(1f))
+                ScoreMetric("Byes", (state.extras[ExtraType.BYE] ?: 0).toString(), Modifier.weight(1f))
+                ScoreMetric("Leg byes", (state.extras[ExtraType.LEG_BYE] ?: 0).toString(), Modifier.weight(1f))
+            }
+        }
+    }
 }
 
 @Composable
 private fun BatterCard(name: String, stats: BatterStats) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Text(name, style = MaterialTheme.typography.titleSmall)
-            Text(
-                "${when {
-                    stats.dismissal == DismissalType.RETIRED_HURT -> "Retired hurt"
-                    stats.isOut -> stats.dismissal?.name?.lowercase()?.replace('_', ' ') ?: "Out"
-                    else -> "Not out"
-                }}  •  " +
-                    "${stats.runs} runs off ${stats.balls} balls"
-            )
-            Text(
-                "${stats.fours} fours  •  ${stats.sixes} sixes  •  " +
-                    "SR ${"%.2f".format(Locale.US, stats.strikeRate)}"
-            )
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    Text(when {
+                        stats.dismissal == DismissalType.RETIRED_HURT -> "Retired hurt"
+                        stats.isOut -> stats.dismissal?.name?.lowercase()?.replace('_', ' ') ?: "Out"
+                        else -> "Not out"
+                    }, style = MaterialTheme.typography.bodySmall,
+                        color = if (stats.isOut) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                }
+                Text("${stats.runs} (${stats.balls})", style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold)
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ScoreMetric("Fours", stats.fours.toString(), Modifier.weight(1f))
+                ScoreMetric("Sixes", stats.sixes.toString(), Modifier.weight(1f))
+                ScoreMetric("Strike rate", "%.1f".format(Locale.US, stats.strikeRate), Modifier.weight(1.5f))
+            }
         }
     }
 }
 
 @Composable
 private fun BowlerCard(name: String, stats: BowlerStats) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp)) {
-            Text(name, style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("${stats.legalBalls / 6}.${stats.legalBalls % 6} overs")
-                Text("M ${stats.maidens}")
-                Text("R ${stats.runsConceded}")
-                Text("W ${stats.wickets}")
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text("${stats.wickets}/${stats.runsConceded}", style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold)
             }
-            Text("Economy ${"%.2f".format(Locale.US, stats.economy)}")
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ScoreMetric("Overs", "${stats.legalBalls / 6}.${stats.legalBalls % 6}", Modifier.weight(1f))
+                ScoreMetric("Maidens", stats.maidens.toString(), Modifier.weight(1f))
+                ScoreMetric("Economy", "%.2f".format(Locale.US, stats.economy), Modifier.weight(1.5f))
+            }
         }
     }
 }

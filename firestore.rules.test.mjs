@@ -1094,3 +1094,32 @@ describe("private organization backup", () => {
     await assertFails(getDoc(doc(anonymousDb(), "tournaments/private-league")));
   });
 });
+
+describe("shared score discovery", () => {
+  it("lists only the recipient index and protects scores after revocation", async () => {
+    const owner = userDb("owner-a");
+    const recipient = userDb("recipient-b");
+    const grant = doc(owner, "matchShares/indexed-match");
+    const index = doc(owner, "sharedMatches/recipient-b/index/indexed-match");
+    const score = doc(owner, "sharedMatches/recipient-b/matches/indexed-match");
+    const batch = writeBatch(owner);
+    batch.set(grant, { ownerId: "owner-a", recipientIds: ["recipient-b"] });
+    batch.set(index, { matchId: "indexed-match", ownerId: "owner-a" });
+    batch.set(score, { id: "indexed-match", ownerId: "owner-a", isPublic: false });
+    await assertSucceeds(batch.commit());
+    const listing = await assertSucceeds(getDocs(collection(recipient, "sharedMatches/recipient-b/index")));
+    assert.equal(listing.size, 1);
+    await assertFails(getDocs(collection(userDb("outsider-c"), "sharedMatches/recipient-b/index")));
+    await assertFails(getDocs(collection(recipient, "sharedMatches/recipient-b/matches")));
+    await assertSucceeds(getDoc(doc(recipient, score.path)));
+    await assertSucceeds(updateDoc(grant, { recipientIds: [] }));
+    await assertFails(getDoc(doc(recipient, score.path)));
+    await assertFails(setDoc(doc(owner, "sharedMatches/recipient-b/index/indexed-match"), { matchId: "indexed-match", ownerId: "owner-a" }));
+    await assertSucceeds(deleteDoc(index));
+  });
+  it("rejects index entries without a matching owner and grant", async () => {
+    await assertFails(setDoc(doc(userDb("owner-a"), "sharedMatches/recipient-b/index/forged"), {
+      matchId: "forged", ownerId: "owner-a"
+    }));
+  });
+});

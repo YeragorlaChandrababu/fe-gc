@@ -376,11 +376,9 @@ private fun MatchCard(
                 "${match.homeTeam} vs ${match.awayTeam}",
                 style = MaterialTheme.typography.titleMedium
             )
-            Text(
-                "${match.innings.runs}/${match.innings.wickets}  •  " +
-                    "${match.innings.overs} overs of ${match.oversLimit}",
-                style = MaterialTheme.typography.headlineSmall
-            )
+            AnimatedCricketScore("${match.innings.runs}/${match.innings.wickets}")
+            Text("${match.innings.overs} of ${match.oversLimit} overs",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             Text("${match.battingTeam} batting")
             if (match.status == MatchStatus.IN_PROGRESS) {
                 Text("CRR ${"%.2f".format(Locale.US, match.innings.runRate)}")

@@ -72,6 +72,21 @@ service cloud.firestore {
         && resource.data.ownerId == request.auth.uid;
     }
 
+    // Discovery contains only match/owner IDs. Score payloads still require a
+    // fresh canonical ACL check on every individual document read.
+    match /sharedMatches/{recipientId}/index/{matchId} {
+      allow get, list: if request.auth != null && request.auth.uid == recipientId;
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly(["matchId", "ownerId"])
+        && request.resource.data.matchId == matchId
+        && request.resource.data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/matchShares/$(matchId)).data.ownerId == request.auth.uid
+        && recipientId in getAfter(/databases/$(database)/documents/matchShares/$(matchId)).data.recipientIds;
+      allow delete: if request.auth != null
+        && (resource.data.ownerId == request.auth.uid
+          || get(/databases/$(database)/documents/matchShares/$(matchId)).data.ownerId == request.auth.uid);
+    }
+
     match /sharedMatches/{recipientId}/matches/{matchId} {
       function shareRecord() {
         return getAfter(
@@ -88,9 +103,10 @@ service cloud.firestore {
           ).data.recipientIds;
       }
 
-      allow read: if request.auth != null
+      allow get: if request.auth != null
         && request.auth.uid == recipientId
         && hasActiveGrant();
+      allow list: if false;
       allow create, update: if request.auth != null
         && request.resource.data.ownerId == request.auth.uid
         && request.resource.data.id == matchId

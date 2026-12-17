@@ -733,15 +733,7 @@ private fun ScoreSummary(match: MatchSession, state: InningsState) {
                         color = colors.onSurfaceVariant
                     )
                 }
-                Text(
-                    when (match.status) {
-                        MatchStatus.IN_PROGRESS -> "LIVE"
-                        MatchStatus.AWAITING_SECOND_INNINGS -> "INNINGS BREAK"
-                        MatchStatus.COMPLETED -> "FINAL"
-                    },
-                    color = colors.primary,
-                    style = MaterialTheme.typography.labelLarge
-                )
+                MatchStatusPill(match.status)
             }
 
             AnimatedContent(targetState = state.runs to state.wickets, label = "live-score") { score ->
@@ -752,10 +744,10 @@ private fun ScoreSummary(match: MatchSession, state: InningsState) {
                     fontWeight = FontWeight.Bold
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                Text("CRR ${"%.2f".format(Locale.US, state.runRate)}")
-                Text("Overs ${state.overs}")
-                match.target?.let { Text("Target $it") }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ScoreMetric("Current run rate", "%.2f".format(Locale.US, state.runRate), Modifier.weight(1f))
+                ScoreMetric("Overs", state.overs.toString(), Modifier.weight(1f))
+                match.target?.let { ScoreMetric("Target", it.toString(), Modifier.weight(1f)) }
             }
 
             if (match.currentInningsNumber == 2 && !state.completed) {

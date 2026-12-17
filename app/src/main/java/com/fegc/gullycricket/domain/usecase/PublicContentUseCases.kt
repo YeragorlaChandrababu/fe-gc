@@ -17,6 +17,9 @@ class LoadPublicContentUseCase @Inject constructor(
 
     fun observeSharedMatches(userId: String) = repository.observeSharedMatches(userId)
 
+    suspend fun loadTournaments() = repository.observePublicTournaments()
+    suspend fun loadRecipients() = repository.observeSharedMatchRecipients()
+
     suspend operator fun invoke() = PublicContentSnapshot(
         publicTournaments = repository.observePublicTournaments(),
         matchRecipients = repository.observeSharedMatchRecipients()

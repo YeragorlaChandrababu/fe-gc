@@ -18,6 +18,7 @@ import com.fegc.gullycricket.domain.usecase.UpdateLiveMatchUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -40,7 +41,10 @@ data class PublicContentUiState(
     val sharedMatches: List<PublicMatch> = emptyList(),
     val matchRecipients: Map<String, List<String>> = emptyMap(),
     val isBusy: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val publicFeedError: String? = null,
+    val sharedFeedError: String? = null,
+    val tableFeedError: String? = null
 )
 
 @HiltViewModel
@@ -61,6 +65,7 @@ class PublicContentViewModel @Inject constructor(
     private var hasObservedAccount = false
     private val liveUpdateMutex = Mutex()
     private val sharedScoresVisible = MutableStateFlow(false)
+    private val feedRetry = MutableStateFlow(0)
 
     fun setSharedScoresVisible(visible: Boolean) {
         sharedScoresVisible.value = visible
@@ -68,10 +73,14 @@ class PublicContentViewModel @Inject constructor(
     }
 
     init {
-        loadPublicContent.observePublicMatches()
-            .onEach { matches -> _state.update { it.copy(matches = matches) } }
-            .catch { error -> reportError("Could not receive live public scores", error) }
-            .launchIn(viewModelScope)
+        feedRetry.flatMapLatest {
+            loadPublicContent.observePublicMatches()
+                .onEach { matches -> _state.update { it.copy(matches = matches, publicFeedError = null) } }
+                .catch { error ->
+                    Log.w(TAG, "Public score feed unavailable", error)
+                    _state.update { it.copy(publicFeedError = "Public scores are temporarily unavailable. Retry when connected.") }
+                }
+        }.launchIn(viewModelScope)
 
         accountRepository.observeAccount()
             .onEach { account ->
@@ -79,7 +88,9 @@ class PublicContentViewModel @Inject constructor(
                 hasObservedAccount = true
                 _state.update {
                     it.copy(accountId = account?.id,
-                        sharedMatches = if (changed) emptyList() else it.sharedMatches)
+                        sharedMatches = if (changed) emptyList() else it.sharedMatches,
+                        matchRecipients = if (changed) emptyMap() else it.matchRecipients,
+                        sharedFeedError = if (changed) null else it.sharedFeedError)
                 }
                 if (changed) refresh()
             }
@@ -91,11 +102,14 @@ class PublicContentViewModel @Inject constructor(
             .distinctUntilChanged()
             .combine(sharedScoresVisible) { userId, visible -> userId.takeIf { visible } }
             .distinctUntilChanged()
-            .flatMapLatest { userId ->
+            .combine(feedRetry) { userId, retry -> userId to retry }
+            .flatMapLatest { (userId, _) ->
                 if (userId == null) flowOf(emptyList()) else
                     loadPublicContent.observeSharedMatches(userId)
+                        .onEach { _state.update { it.copy(sharedFeedError = null) } }
                         .catch { error ->
-                            reportError("Could not receive live shared scores", error)
+                            Log.w(TAG, "Shared score feed unavailable", error)
+                            _state.update { it.copy(sharedFeedError = "Shared scores are temporarily unavailable. Please retry.") }
                             emit(emptyList())
                         }
             }
@@ -104,18 +118,17 @@ class PublicContentViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
+    fun retryFeeds() {
+        feedRetry.update { it + 1 }
+        refresh()
+    }
+
     fun refresh() {
         if (_state.value.isBusy) return
         viewModelScope.launch {
             _state.update { it.copy(isBusy = true, error = null) }
             try {
-                val content = loadPublicContent()
-                _state.update {
-                    it.copy(
-                        tournaments = content.publicTournaments,
-                        matchRecipients = content.matchRecipients
-                    )
-                }
+                refreshSnapshot()
             } catch (error: Exception) {
                 reportError("Could not load public content", error)
             } finally {
@@ -193,18 +206,33 @@ class PublicContentViewModel @Inject constructor(
             _state.update { it.copy(isBusy = true, error = null) }
             try {
                 action()
-                val content = loadPublicContent()
-                _state.update {
-                    it.copy(
-                        tournaments = content.publicTournaments,
-                        matchRecipients = content.matchRecipients
-                    )
-                }
+                refreshSnapshot()
             } catch (error: Exception) {
                 reportError(context, error)
             } finally {
                 _state.update { it.copy(isBusy = false) }
             }
+        }
+    }
+
+    private suspend fun refreshSnapshot() {
+        val accountId = _state.value.accountId
+        try {
+            val tournaments = loadPublicContent.loadTournaments()
+            _state.update { it.copy(tournaments = tournaments, tableFeedError = null) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(TAG, "Tournament tables unavailable", failure)
+            _state.update { it.copy(tableFeedError = "Tournament tables are temporarily unavailable.") }
+        }
+        try {
+            val recipients = loadPublicContent.loadRecipients()
+            _state.update { if (it.accountId == accountId) it.copy(matchRecipients = recipients) else it }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(TAG, "Match access list unavailable", failure)
         }
     }
 

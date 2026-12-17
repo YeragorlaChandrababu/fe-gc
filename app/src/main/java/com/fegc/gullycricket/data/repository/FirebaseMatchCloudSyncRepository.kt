@@ -32,6 +32,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.ListenerRegistration
 import javax.inject.Inject
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.Dispatchers
@@ -152,18 +154,63 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
             firestore.collection(PUBLIC_MATCHES).whereEqualTo("isPublic", true)
         )
 
-    override fun observeSharedMatches(userId: String): Flow<List<PublicMatch>> {
-        if (userId.isBlank()) return flowOf(emptyList())
-        return observeMatches(
-            firestore.collection(SHARED_MATCHES)
-                .document(userId)
-                .collection(MATCHES)
-        )
+    override fun observeSharedMatches(userId: String): Flow<List<PublicMatch>> = callbackFlow {
+        if (userId.isBlank() || firebaseAuth.currentUser?.uid != userId) {
+            trySend(emptyList())
+            close()
+            return@callbackFlow
+        }
+        // Rules are not filters: enumerate only the recipient's index, then
+        // observe individual score documents whose current ACL is checked.
+        val listeners = mutableMapOf<String, ListenerRegistration>()
+        val scores = mutableMapOf<String, PublicMatch>()
+        fun publish() { trySend(scores.values.sortedByDescending { it.updatedAt }) }
+        val index = firestore.collection(SHARED_MATCHES).document(userId)
+            .collection(SHARE_INDEX).addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                } else if (snapshot != null) {
+                    val ids = snapshot.documents.map { it.id }.toSet()
+                    (listeners.keys - ids).forEach { id ->
+                        listeners.remove(id)?.remove()
+                        scores.remove(id)
+                    }
+                    (ids - listeners.keys).forEach { id ->
+                        listeners[id] = firestore.collection(SHARED_MATCHES).document(userId)
+                            .collection(MATCHES).document(id).addSnapshotListener { document, failure ->
+                                if (failure != null || document == null || !document.exists()) {
+                                    scores.remove(id)
+                                    // A stale index entry must not expose a revoked score or
+                                    // terminate the other independently authorized matches.
+                                    if (failure != null && failure.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                                        android.util.Log.w("SharedScores", "Could not load one shared score", failure)
+                                    }
+                                } else if (id in listeners && firebaseAuth.currentUser?.uid == userId) {
+                                    runCatching { document.toPublicMatch() }
+                                        .onSuccess { scores[id] = it }
+                                        .onFailure { scores.remove(id) }
+                                }
+                                publish()
+                            }
+                    }
+                    publish()
+                }
+            }
+        awaitClose {
+            index.remove()
+            listeners.values.forEach { it.remove() }
+        }
     }
+
+    private fun shareIndex(recipientId: String, matchId: String) =
+        firestore.collection(SHARED_MATCHES).document(recipientId).collection(SHARE_INDEX).document(matchId)
+
+    private fun shareIndexData(matchId: String, ownerId: String) =
+        mapOf("matchId" to matchId, "ownerId" to ownerId)
 
     override suspend fun observeSharedMatchRecipients(): Map<String, List<String>> {
         val userId = firebaseAuth.currentUser?.uid ?: return emptyMap()
-        return firestore.collection(MATCH_SHARES)
+        val recipientsByMatch = firestore.collection(MATCH_SHARES)
             .whereEqualTo("ownerId", userId)
             .get()
             .await()
@@ -174,6 +221,29 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                 }
                 document.id to recipients
             }
+        // Backfill legacy shares once per owner/match/recipient on this device.
+        // This writes only IDs, never the protected score payload.
+        recipientsByMatch.forEach { (matchId, recipients) ->
+            val missing = recipients.distinct().filter { recipient ->
+                !syncPreferences.getBoolean("share-index-v1:$userId:$matchId:$recipient", false)
+            }
+            missing.chunked(MAX_BATCH_WRITES).forEach { chunk ->
+                if (firebaseAuth.currentUser?.uid != userId) return emptyMap()
+                try {
+                    val batch = firestore.batch()
+                    chunk.forEach { recipient -> batch.set(shareIndex(recipient, matchId), shareIndexData(matchId, userId)) }
+                    batch.commit().await()
+                    syncPreferences.edit().apply {
+                        chunk.forEach { putBoolean("share-index-v1:$userId:$matchId:$it", true) }
+                    }.apply()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    android.util.Log.w("SharedScores", "Could not migrate legacy share index", failure)
+                }
+            }
+        }
+        return recipientsByMatch
     }
 
     override suspend fun shareMatchWithUser(matchId: String, userId: String) {
@@ -211,6 +281,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                 )
             )
             transaction.set(sharedMatch, summary.toCloudDocument(isPublic = false))
+            transaction.set(shareIndex(recipientId, matchId), shareIndexData(matchId, ownerId))
         }.await()
     }
     override suspend fun revokeMatchAccess(matchId: String, userId: String) {
@@ -242,6 +313,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                     )
                 )
                 transaction.delete(sharedMatch)
+                transaction.delete(shareIndex(recipientId, matchId))
             }
         }.await()
     }
@@ -511,6 +583,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         const val PUBLIC_TOURNAMENTS = "publicTournaments"
         const val MATCH_SHARES = "matchShares"
         const val SHARED_MATCHES = "sharedMatches"
+        const val SHARE_INDEX = "index"
         const val MATCHES = "matches"
         const val TOURNAMENT_MATCH_LINKS = "tournamentMatchLinks"
         const val MAX_SHARED_USERS = 500
