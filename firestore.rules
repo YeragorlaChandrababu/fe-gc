@@ -439,10 +439,11 @@ service cloud.firestore {
             && data.inningsScores is list
             && data.status in ["IN_PROGRESS", "AWAITING_SECOND_INNINGS", "COMPLETED", "LIVE"]
             && (data.result == null || data.result is string)
+            && (!("winnerName" in data) || data.winnerName == null || data.winnerName is string)
             && data.updatedAt == request.time
             && data.keys().hasOnly([
               "id", "tournamentId", "ownerId", "isPublic", "homeTeam", "awayTeam",
-              "venue", "inningsScores", "status", "result", "updatedAt"
+              "venue", "inningsScores", "status", "result", "winnerName", "updatedAt"
             ]);
         }
         allow get, list: if isActiveTournamentMember(tournamentId);

@@ -1,5 +1,14 @@
 package com.fegc.gullycricket.domain.model
 
+import com.fegc.gullycricket.domain.scoring.InningsState
+
+/** Compact replay-derived snapshot; no private action log or account data. */
+data class PublishedInnings(
+    val battingTeam: String,
+    val state: InningsState,
+    val overTotals: List<Int> = emptyList()
+)
+
 data class PublicMatch(
     val id: String,
     val ownerId: String,
@@ -11,7 +20,9 @@ data class PublicMatch(
     val result: String?,
     val updatedAt: Long,
     /** Structured winner for bracket progression; null for ties or unfinished matches. */
-    val winnerName: String? = null
+    val winnerName: String? = null,
+    val oversLimit: Int? = null,
+    val scorecard: List<PublishedInnings> = emptyList()
 )
 
 data class PublicTournament(

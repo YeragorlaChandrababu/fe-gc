@@ -351,4 +351,38 @@ class CricketScoringTest {
         assertEquals(3, state.runs)
         assertTrue(state.completed)
     }
+
+    @Test
+    fun scorecardHistoryIsRebuiltFromDeliveriesAndUndo() {
+        val events = listOf(
+            InningsAction.Ball(Delivery(runsOffBat = 4)),
+            InningsAction.Ball(Delivery(extraType = ExtraType.WIDE, extraRuns = 2)),
+            InningsAction.Ball(Delivery(extraType = ExtraType.NO_BALL)),
+            InningsAction.Ball(Delivery()),
+            InningsAction.Ball(Delivery(dismissal = DismissalType.BOWLED, dismissedBatter = "A"))
+        )
+        val final = replayActions(events, rules, readyState)
+        assertEquals(listOf("A", "B"), final.batters.keys.toList())
+        assertEquals(3, final.bowlers.getValue("X").wides)
+        assertEquals(1, final.bowlers.getValue("X").noBalls)
+        assertEquals("X", final.batters.getValue("A").dismissalBowler)
+        assertEquals(listOf(WicketFall("A", 8, 1, "0.3")), final.wicketFalls)
+        assertEquals(listOf(Partnership("A", "B", 8, 3)), final.partnerships)
+        val undone = replayActions(events.dropLast(1), rules, readyState)
+        assertTrue(undone.wicketFalls.isEmpty())
+        assertTrue(undone.partnerships.isEmpty())
+        assertEquals(8, undone.partnershipRuns)
+    }
+
+    @Test
+    fun completedInningsRecordsUnbrokenStand() {
+        val state = replayActions(
+            List(6) { InningsAction.Ball(Delivery(runsOffBat = 2)) },
+            InningsRules(oversLimit = 1, wicketLimit = 10), readyState
+        )
+        assertTrue(state.completed)
+        assertEquals(listOf(Partnership("A", "B", 12, 6)), state.partnerships)
+        assertTrue(state.wicketFalls.isEmpty())
+    }
+
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,9 +75,9 @@ fun GullyCricketApp() {
         }
     ) {
         val destinations = listOf(
-            Triple("home", "Home", Icons.Filled.Home),
             Triple("public", "Scores", Icons.Filled.Search),
             Triple("teams", "Teams", Icons.Filled.Person),
+            Triple("home", "Home", Icons.Filled.Home),
             Triple("tournaments", "Leagues", Icons.Filled.Star),
             Triple("account", "Account", Icons.Filled.AccountCircle)
         )
@@ -88,7 +89,8 @@ fun GullyCricketApp() {
                             NavigationBarItem(
                                 selected = (currentRoute ?: "home") == route,
                                 onClick = { openDestination(route) },
-                                icon = { Icon(icon, contentDescription = null) },
+                                icon = { Icon(icon, contentDescription = null,
+                                    modifier = if (route == "home") Modifier.size(28.dp) else Modifier.size(24.dp)) },
                                 label = { Text(label) }
                             )
                         }

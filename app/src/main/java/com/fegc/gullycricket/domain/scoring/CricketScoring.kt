@@ -97,7 +97,8 @@ data class BatterStats(
     val fours: Int = 0,
     val sixes: Int = 0,
     val isOut: Boolean = false,
-    val dismissal: DismissalType? = null
+    val dismissal: DismissalType? = null,
+    val dismissalBowler: String? = null
 ) {
     val strikeRate: Double
         get() = if (balls == 0) 0.0 else runs * 100.0 / balls
@@ -107,7 +108,9 @@ data class BowlerStats(
     val legalBalls: Int = 0,
     val runsConceded: Int = 0,
     val wickets: Int = 0,
-    val maidens: Int = 0
+    val maidens: Int = 0,
+    val wides: Int = 0,
+    val noBalls: Int = 0
 ) {
     val economy: Double
         get() = if (legalBalls == 0) 0.0 else runsConceded * 6.0 / legalBalls
@@ -119,6 +122,10 @@ data class BallOutcome(
     val isWicket: Boolean,
     val overNumber: Int
 )
+
+data class WicketFall(val batter: String, val runs: Int, val wickets: Int, val overs: String)
+
+data class Partnership(val firstBatter: String, val secondBatter: String, val runs: Int, val balls: Int)
 
 data class InningsState(
     val runs: Int = 0,
@@ -137,7 +144,9 @@ data class InningsState(
     val bowlerSelectedForOver: Boolean = false,
     val ballOutcomes: List<BallOutcome> = emptyList(),
     val partnershipRuns: Int = 0,
-    val partnershipBalls: Int = 0
+    val partnershipBalls: Int = 0,
+    val wicketFalls: List<WicketFall> = emptyList(),
+    val partnerships: List<Partnership> = emptyList()
 ) {
     val overs: String
         get() = "${legalBalls / 6}.${legalBalls % 6}"
@@ -234,6 +243,13 @@ private fun applyDelivery(
     }
 
     val batterStats = state.batters.toMutableMap()
+    // Register both openers before the first delivery, preserving batting order.
+    listOfNotNull(state.striker, state.nonStriker).forEach { name ->
+        if (name !in batterStats) batterStats[name] = BatterStats()
+    }
+    val creditedBowler = delivery.dismissal?.takeUnless {
+        it in setOf(DismissalType.RUN_OUT, DismissalType.RETIRED_OUT, DismissalType.RETIRED_HURT)
+    }?.let { state.bowler }
     val strikerStats = batterStats[striker] ?: BatterStats()
     batterStats[striker] = strikerStats.copy(
         runs = strikerStats.runs + delivery.runsOffBat,
@@ -244,14 +260,16 @@ private fun applyDelivery(
             delivery.dismissal != null &&
             delivery.dismissal != DismissalType.RETIRED_HURT &&
             delivery.dismissedBatter == striker,
-        dismissal = if (delivery.dismissedBatter == striker) delivery.dismissal else strikerStats.dismissal
+        dismissal = if (delivery.dismissedBatter == striker) delivery.dismissal else strikerStats.dismissal,
+        dismissalBowler = if (delivery.dismissedBatter == striker) creditedBowler else strikerStats.dismissalBowler
     )
     if (delivery.dismissal != null && delivery.dismissedBatter != striker) {
         delivery.dismissedBatter?.let { dismissedBatter ->
             val dismissedStats = batterStats[dismissedBatter] ?: BatterStats()
             batterStats[dismissedBatter] = dismissedStats.copy(
                 isOut = delivery.dismissal != DismissalType.RETIRED_HURT,
-                dismissal = delivery.dismissal
+                dismissal = delivery.dismissal,
+                dismissalBowler = creditedBowler
             )
         }
     }
@@ -269,7 +287,9 @@ private fun applyDelivery(
                 DismissalType.RETIRED_HURT
             )) 1 else 0,
         maidens = previousBowlerStats.maidens +
-            if (overCompleted && state.currentOverBowlerRuns + delivery.runsChargedToBowler == 0) 1 else 0
+            if (overCompleted && state.currentOverBowlerRuns + delivery.runsChargedToBowler == 0) 1 else 0,
+        wides = previousBowlerStats.wides + if (delivery.extraType == ExtraType.WIDE) delivery.countedExtras else 0,
+        noBalls = previousBowlerStats.noBalls + if (delivery.extraType == ExtraType.NO_BALL) delivery.countedExtras else 0
     )
     val nextBowlerRuns = state.currentOverBowlerRuns + delivery.runsChargedToBowler
     val nextWickets = state.wickets + if (
@@ -290,6 +310,15 @@ private fun applyDelivery(
         legalBalls >= rules.oversLimit * rules.ballsPerOver ||
         rules.target != null && state.runs + delivery.totalRuns >= rules.target
     val partnershipEnded = delivery.dismissal != null
+    val standRuns = state.partnershipRuns + delivery.totalRuns
+    val standBalls = state.partnershipBalls + if (delivery.countsAsLegalBall) 1 else 0
+    val wicketFalls = if (nextWickets > state.wickets) {
+        state.wicketFalls + WicketFall(requireNotNull(delivery.dismissedBatter),
+            state.runs + delivery.totalRuns, nextWickets, "${legalBalls / rules.ballsPerOver}.${legalBalls % rules.ballsPerOver}")
+    } else state.wicketFalls
+    val partnerships = if (partnershipEnded || completed) {
+        state.partnerships + Partnership(striker, requireNotNull(state.nonStriker), standRuns, standBalls)
+    } else state.partnerships
 
     return state.copy(
         runs = state.runs + delivery.totalRuns,
@@ -313,12 +342,10 @@ private fun applyDelivery(
             runs = delivery.totalRuns,
             overNumber = state.legalBalls / rules.ballsPerOver
         ),
-        partnershipRuns = if (partnershipEnded) 0 else state.partnershipRuns + delivery.totalRuns,
-        partnershipBalls = if (partnershipEnded) {
-            0
-        } else {
-            state.partnershipBalls + if (delivery.countsAsLegalBall) 1 else 0
-        }
+        wicketFalls = wicketFalls,
+        partnerships = partnerships,
+        partnershipRuns = if (partnershipEnded || completed) 0 else standRuns,
+        partnershipBalls = if (partnershipEnded || completed) 0 else standBalls
     )
 }
 
@@ -358,7 +385,7 @@ private fun selectBatter(state: InningsState, action: InningsAction.BatterSelect
 
     val batterName = previousName ?: name
     val batterStats = if (isReturningRetiredHurt) {
-        state.batters + (batterName to requireNotNull(previousStats).copy(dismissal = null))
+        state.batters + (batterName to requireNotNull(previousStats).copy(dismissal = null, dismissalBowler = null))
     } else {
         state.batters + (batterName to BatterStats())
     }

@@ -202,7 +202,7 @@ private fun ScorecardContent(match: MatchSession, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun InningsScorecard(
+internal fun InningsScorecard(
     title: String,
     battingTeam: String,
     bowlingTeam: String,
@@ -257,17 +257,39 @@ private fun InningsScorecard(
     ScorecardTable(
         title = "Bowling · $bowlingTeam",
         nameHeading = "Bowler",
-        headings = listOf("O", "M", "R", "W", "ECO"),
-        numericWeights = listOf(0.9f, 0.65f, 0.8f, 0.7f, 1.15f),
+        headings = listOf("O", "M", "R", "W", "WD", "NB", "ECO"),
+        numericWeights = listOf(0.9f, 0.65f, 0.8f, 0.7f, 0.7f, 0.7f, 1.15f),
         emphasizedColumn = 3,
         rows = state.bowlers.entries.map { (name, stats) ->
             ScorecardRow(name, null, listOf(
                 "${stats.legalBalls / 6}.${stats.legalBalls % 6}",
                 stats.maidens.toString(), stats.runsConceded.toString(), stats.wickets.toString(),
+                stats.wides.toString(), stats.noBalls.toString(),
                 if (stats.legalBalls == 0) "—" else "%.2f".format(Locale.US, stats.economy)
             ))
         },
         emptyMessage = "No bowling entries yet."
+    )
+    ScorecardTable(
+        title = "Fall of wickets", nameHeading = "Batter",
+        headings = listOf("Score", "Over"), numericWeights = listOf(1.3f, 1f),
+        emphasizedColumn = 0,
+        rows = state.wicketFalls.map { ScorecardRow(it.batter, null, listOf("${it.runs}-${it.wickets}", it.overs)) },
+        emptyMessage = "No wickets recorded."
+    )
+    val currentStand = if (!state.completed && state.striker != null && state.nonStriker != null) {
+        listOf(com.fegc.gullycricket.domain.scoring.Partnership(state.striker, state.nonStriker, state.partnershipRuns, state.partnershipBalls))
+    } else emptyList()
+    ScorecardTable(
+        title = "Partnerships", nameHeading = "Batters",
+        headings = listOf("Runs", "Balls"), numericWeights = listOf(1f, 1f),
+        emphasizedColumn = 0,
+        rows = (state.partnerships + currentStand).mapIndexed { index, stand ->
+            ScorecardRow(stand.firstBatter + " & " + stand.secondBatter,
+                if (index == state.partnerships.size && currentStand.isNotEmpty()) "Current stand" else null,
+                listOf(stand.runs.toString(), stand.balls.toString()))
+        },
+        emptyMessage = "No partnerships recorded."
     )
 }
 
@@ -290,7 +312,8 @@ private fun battingRows(state: InningsState): List<ScorecardRow> {
             name = if (onStrike) "$name *" else name,
             detail = when {
                 stats.dismissal == DismissalType.RETIRED_HURT -> "Retired hurt"
-                stats.isOut -> stats.dismissal?.name?.lowercase()?.replace('_', ' ') ?: "Out"
+                stats.isOut -> (stats.dismissal?.name?.lowercase()?.replace('_', ' ') ?: "Out") +
+                    (stats.dismissalBowler?.let { " · b $it" } ?: "")
                 else -> "Not out"
             },
             values = listOf(stats.runs.toString(), stats.balls.toString(),
@@ -328,7 +351,7 @@ private fun ScorecardTable(
                 // system fonts, the entire table scrolls horizontally as one unit.
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                    val tableWidth = maxWidth.coerceAtLeast(320.dp * fontScale)
+                    val tableWidth = maxWidth.coerceAtLeast((if (headings.size > 5) 400.dp else 320.dp) * fontScale)
                     Column(Modifier.horizontalScroll(rememberScrollState()).width(tableWidth)) {
                         Row(
                             Modifier.fillMaxWidth().background(colors.surfaceContainerHigh)

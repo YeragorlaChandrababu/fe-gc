@@ -11,6 +11,7 @@ import com.fegc.gullycricket.domain.model.BallType
 import com.fegc.gullycricket.domain.model.canRestoreCloudMatch
 import com.fegc.gullycricket.domain.model.MatchSyncResolution
 import com.fegc.gullycricket.domain.model.MatchSyncSummary
+import com.fegc.gullycricket.domain.model.PublishedInnings
 import com.fegc.gullycricket.domain.model.PublicMatch
 import com.fegc.gullycricket.domain.model.PublicTournament
 import com.fegc.gullycricket.domain.model.PublicTournamentStanding
@@ -354,7 +355,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                 add(
                     firestore.collection("tournaments").document(tournamentId)
                         .collection("matchSummaries").document(matchId) to
-                        (summary.toCloudDocument(isPublic = false) + ("tournamentId" to tournamentId))
+                        (summary.toCloudDocument(isPublic = false, includeScorecard = false) + ("tournamentId" to tournamentId))
                 )
             }
         }
@@ -605,7 +606,7 @@ private data class MatchBackup(
     fun asMatchWithData() = MatchWithData(match, innings, actions)
 }
 
-private fun PublicMatch.toCloudDocument(isPublic: Boolean): Map<String, Any?> = mapOf(
+private fun PublicMatch.toCloudDocument(isPublic: Boolean, includeScorecard: Boolean = true): Map<String, Any?> = mapOf(
     "id" to id,
     "ownerId" to ownerId,
     "isPublic" to isPublic,
@@ -617,7 +618,7 @@ private fun PublicMatch.toCloudDocument(isPublic: Boolean): Map<String, Any?> = 
     "result" to result,
     "winnerName" to winnerName,
     "updatedAt" to FieldValue.serverTimestamp()
-)
+) + if (includeScorecard) mapOf("oversLimit" to oversLimit, "scorecard" to scorecard.map { it.toPublishedMap() }) else emptyMap()
 
 private fun DocumentSnapshot.toPublicMatch(): PublicMatch {
     val ownerId = requireNotNull(getString("ownerId")) {
@@ -648,7 +649,9 @@ private fun DocumentSnapshot.toPublicMatch(): PublicMatch {
         // Older shared-match documents only stored the display statement.
         winnerName = getString("winnerName") ?: getString("result")
             ?.takeIf { it.contains(" won by ", ignoreCase = true) }
-            ?.substringBeforeLast(" won by ")
+            ?.substringBeforeLast(" won by "),
+        oversLimit = getLong("oversLimit")?.toInt()?.takeIf { it in 1..50 },
+        scorecard = decodePublishedScorecard(get("scorecard"))
     )
 }
 
@@ -710,13 +713,18 @@ private fun MatchBackup.toPublicMatch(ownerId: String, updatedAt: Long): PublicM
             "${inning.battingTeam} ${state.runs}/${state.wickets} (${state.overs})"
         },
         status = when {
-            completed -> "Completed"
-            states[1]?.completed == true -> "First innings complete"
-            else -> "In progress"
+            completed -> "COMPLETED"
+            states[2] == null && states[1]?.completed == true -> "AWAITING_SECOND_INNINGS"
+            else -> "IN_PROGRESS"
         },
         result = matchResult?.statement,
         updatedAt = updatedAt,
-        winnerName = matchResult?.winnerName
+        winnerName = matchResult?.winnerName,
+        oversLimit = match.oversLimit,
+        scorecard = orderedInnings.map { inning ->
+            val state = requireNotNull(states[inning.number])
+            PublishedInnings(inning.battingTeam, state, state.overRuns)
+        }
     )
 }
 
