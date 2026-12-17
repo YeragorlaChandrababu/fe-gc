@@ -1,0 +1,62 @@
+package com.fegc.gullycricket.domain.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class KnockoutBracketTest {
+    @Test
+    fun fourTeamsProduceSemifinalsAndFinalWithSeededPairings() {
+        val teams = teams(4)
+        val rounds = generateKnockoutBracket(teams)
+
+        assertEquals(2, rounds.size)
+        assertEquals(2, rounds[0].size)
+        assertEquals(1, rounds[1].size)
+        assertEquals(teams[0], (rounds[0][0].home as KnockoutEntrant.Team).team)
+        assertEquals(teams[3], (rounds[0][0].away as KnockoutEntrant.Team).team)
+        assertEquals(KnockoutEntrant.WinnerOf(rounds[0][0].matchNumber), rounds[1][0].home)
+    }
+
+    @Test
+    fun fiveTeamsAutomaticallyAdvanceThreeByesAndCreateCorrectLaterRounds() {
+        val teams = teams(5)
+        val rounds = generateKnockoutBracket(teams)
+
+        assertEquals(3, rounds.size)
+        assertEquals(1, rounds[0].size)
+        assertEquals(2, rounds[1].size)
+        assertEquals(1, rounds[2].size)
+        assertEquals(KnockoutEntrant.Team(teams[0]), rounds[1][0].home)
+        assertEquals(KnockoutEntrant.Team(teams[1]), rounds[1][1].home)
+        assertEquals(KnockoutEntrant.Team(teams[2]), rounds[1][1].away)
+        assertEquals(
+            KnockoutEntrant.WinnerOf(rounds[1][0].matchNumber),
+            rounds[2][0].home
+        )
+    }
+
+    @Test
+    fun rejectsDuplicateTeamIds() {
+        val duplicate = listOf(TournamentTeam("x", "One"), TournamentTeam("x", "Two"))
+        try {
+            generateKnockoutBracket(duplicate)
+            throw AssertionError("Expected duplicate IDs to be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("only appear once"))
+        }
+    }
+
+    @Test
+    fun rejectsLessThanTwoTeams() {
+        try {
+            generateKnockoutBracket(listOf(TournamentTeam("x", "One")))
+            throw AssertionError("Expected a minimum of two teams")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("at least two"))
+        }
+    }
+
+    private fun teams(count: Int) =
+        (1..count).map { TournamentTeam("team-$it", "Team $it") }
+}
