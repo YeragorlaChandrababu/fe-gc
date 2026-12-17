@@ -1,6 +1,12 @@
 package com.fegc.gullycricket.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,7 +61,10 @@ private data class CareerBowling(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
-    val matches by viewModel.matches.collectAsStateWithLifecycle()
+    val savedMatches by viewModel.matches.collectAsStateWithLifecycle()
+    var completedOnly by rememberSaveable { mutableStateOf(false) }
+    var playerQuery by rememberSaveable { mutableStateOf("") }
+    val matches = if (completedOnly) savedMatches.filter { it.status == MatchStatus.COMPLETED } else savedMatches
     val batting = matches.flatMap(MatchSession::battingInnings).flatMap { state ->
         state.batters.map { (name, stats) -> name to stats }
     }.groupBy({ it.first }, { it.second }).mapValues { (_, entries) ->
@@ -76,6 +85,8 @@ fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
         }
         TeamStatistic(team, played, wins, ties, played - wins - ties)
     }.sortedWith(compareByDescending<TeamStatistic> { it.wins }.thenByDescending { it.played })
+    val playerNames = (batting.keys + bowling.keys).sortedWith(String.CASE_INSENSITIVE_ORDER)
+    val matchingPlayers = playerNames.filter { it.contains(playerQuery.trim(), ignoreCase = true) }
     val runLeaders = batting.entries.sortedByDescending { it.value.runs }.take(10)
     val highestScores = batting.entries.sortedByDescending { it.value.highest }.take(10)
     val wicketLeaders = bowling.entries.filter { it.value.wickets > 0 }.sortedByDescending { it.value.wickets }.take(10)
@@ -103,6 +114,11 @@ fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("PERFORMANCE CENTRE", style = MaterialTheme.typography.headlineSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !completedOnly, onClick = { completedOnly = false }, label = { Text("All matches") })
+                        FilterChip(selected = completedOnly, onClick = { completedOnly = true }, label = { Text("Completed only") })
+                    }
                     Text("SEASON SNAPSHOT", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SummaryMetric(
@@ -122,6 +138,25 @@ fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
                         )
                     }
                 }
+            }
+            item {
+                StatisticsSectionHeading("Player performance", "Totals from saved matches, grouped by recorded player name")
+                OutlinedTextField(
+                    value = playerQuery, onValueChange = { playerQuery = it },
+                    label = { Text("Search player") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)
+                )
+            }
+            if (playerQuery.isNotBlank()) {
+                if (matchingPlayers.isEmpty()) {
+                    item { EmptyStatHint("No recorded player matches your search.") }
+                } else {
+                    items(matchingPlayers, key = { "profile-$it" }) { name ->
+                        PlayerPerformanceCard(name, batting[name], bowling[name])
+                    }
+                }
+            } else {
+                item { EmptyStatHint("Search a name to view batting and bowling performance together.") }
             }
             item { StatisticsSectionHeading("Team results") }
             if (teamStats.isEmpty()) {
@@ -376,3 +411,35 @@ private fun CareerBowling.add(stats: BowlerStats) = copy(
     balls = balls + stats.legalBalls,
     wickets = wickets + stats.wickets
 )
+
+
+@Composable
+private fun PlayerPerformanceCard(name: String, batting: CareerBatting?, bowling: CareerBowling?) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(name, style = MaterialTheme.typography.titleLarge)
+            if (batting != null) {
+                Text("BATTING", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SummaryMetric("Runs", batting.runs.toString(), Modifier.weight(1f))
+                    SummaryMetric("Best", batting.highest.toString(), Modifier.weight(1f))
+                    SummaryMetric("Strike rate", if (batting.balls == 0) "—" else "%.1f".format(Locale.US, batting.runs * 100.0 / batting.balls), Modifier.weight(1f))
+                }
+                Text("${batting.balls} balls · ${batting.fours} fours · ${batting.sixes} sixes", style = MaterialTheme.typography.bodySmall)
+            }
+            if (bowling != null) {
+                Text("BOWLING", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SummaryMetric("Wickets", bowling.wickets.toString(), Modifier.weight(1f))
+                    SummaryMetric("Runs", bowling.runs.toString(), Modifier.weight(1f))
+                    SummaryMetric("Economy", if (bowling.balls == 0) "—" else "%.2f".format(Locale.US, bowling.economy), Modifier.weight(1f))
+                }
+                Text("${bowling.balls / 6}.${bowling.balls % 6} overs bowled", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}

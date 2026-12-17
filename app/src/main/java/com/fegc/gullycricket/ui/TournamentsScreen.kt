@@ -1,5 +1,9 @@
 package com.fegc.gullycricket.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -443,7 +447,18 @@ private fun TournamentCard(
             Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(table.tournament.name, style = MaterialTheme.typography.titleLarge)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("TOURNAMENT CENTRE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text(table.tournament.name, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("${table.tournament.teams.size} teams · ${savedFixtures.size} saved fixtures · ${savedFixtures.count { it.status.name == "COMPLETED" }} completed",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
             TextButton(onClick = onInvite) { Text("Invite organizer or member") }
             OutlinedButton(onClick = onReviewRegistrations, modifier = Modifier.fillMaxWidth()) {
                 Text("Review team registrations")
@@ -471,7 +486,7 @@ private fun TournamentCard(
                 }
             }
             Text("FIXTURE FORMAT", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = fixtureFormat == "SINGLE", onClick = { fixtureFormat = "SINGLE"; showAllFixtures = false }, label = { Text("Single league") })
                 FilterChip(selected = fixtureFormat == "DOUBLE", onClick = { fixtureFormat = "DOUBLE"; showAllFixtures = false }, label = { Text("Home & away") })
                 FilterChip(selected = fixtureFormat == "KNOCKOUT", onClick = { fixtureFormat = "KNOCKOUT"; showAllFixtures = false }, label = { Text("Knockout") })
@@ -491,6 +506,9 @@ private fun TournamentCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (fixtureFormat == "KNOCKOUT") {
+                KnockoutRoundPreview(fixtures)
+            }
             OutlinedButton(
                 onClick = { onSaveFixtures(fixtures) },
                 modifier = Modifier.fillMaxWidth()
@@ -498,7 +516,7 @@ private fun TournamentCard(
             if (savedFixtures.isNotEmpty()) {
                 Text("MATCH CENTRE", style = MaterialTheme.typography.labelLarge)
                 val fixtureFilters = listOf("ALL", "SCHEDULED", "LIVE", "COMPLETED", "CANCELLED")
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     fixtureFilters.forEach { filter ->
                         FilterChip(selected = fixtureFilter == filter, onClick = { fixtureFilter = filter }, label = { Text(filter.lowercase().replaceFirstChar { it.uppercase() }) })
                     }
@@ -548,12 +566,14 @@ private fun TournamentCard(
                                 TextButton(
                                     onClick = { onCreateScheduledFixture(saved) },
                                     enabled = saved.matchId == null &&
+                                        saved.status.name == "SCHEDULED" &&
                                         !saved.homeTeam.isKnockoutPlaceholder() &&
                                         !saved.awayTeam.isKnockoutPlaceholder()
                                 ) {
                                     Text(
                                         when {
                                             saved.matchId != null -> "Match linked"
+                                            saved.status.name != "SCHEDULED" -> "Not scheduled"
                                             saved.homeTeam.isKnockoutPlaceholder() || saved.awayTeam.isKnockoutPlaceholder() -> "Await winner"
                                             else -> "Create match"
                                         }
@@ -850,4 +870,38 @@ private fun CreateTournamentDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+
+@Composable
+private fun KnockoutRoundPreview(fixtures: List<com.fegc.gullycricket.domain.model.TournamentFixture>) {
+    val rounds = fixtures.groupBy { it.round }.toSortedMap()
+    if (rounds.isEmpty()) return
+    Text("BRACKET PREVIEW", style = MaterialTheme.typography.labelLarge)
+    Text("Generated pairings · save the schedule to track results", style = MaterialTheme.typography.bodySmall)
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        rounds.forEach { (round, matches) ->
+            Column(Modifier.width(180.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (round == rounds.keys.last()) "Final" else "Round $round",
+                    style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                matches.forEach { fixture ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("MATCH ${fixture.matchNumber}", style = MaterialTheme.typography.labelSmall)
+                            Text(fixture.homeTeam.name, style = MaterialTheme.typography.bodyMedium)
+                            HorizontalDivider()
+                            Text(fixture.awayTeam.name, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
