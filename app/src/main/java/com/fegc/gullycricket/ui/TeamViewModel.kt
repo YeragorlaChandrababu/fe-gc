@@ -17,6 +17,7 @@ import com.fegc.gullycricket.domain.usecase.ObserveOrganizationSyncConflictsUseC
 import com.fegc.gullycricket.domain.usecase.ResolveOrganizationConflictKeepLocalUseCase
 import com.fegc.gullycricket.domain.usecase.ResolveOrganizationConflictUseCloudUseCase
 import com.fegc.gullycricket.domain.repository.TeamRepository
+import com.fegc.gullycricket.domain.repository.OrganizationRepository
 import com.fegc.gullycricket.domain.usecase.AddPlayerUseCase
 import com.fegc.gullycricket.domain.usecase.CreateTeamUseCase
 import com.fegc.gullycricket.domain.usecase.PublishLocalTeamUseCase
@@ -39,6 +40,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class TeamViewModel @Inject constructor(
     private val repository: TeamRepository,
+    private val organizationRepository: OrganizationRepository,
     private val createTeam: CreateTeamUseCase,
     private val addPlayer: AddPlayerUseCase,
     private val publishLocalTeam: PublishLocalTeamUseCase,
@@ -82,7 +84,7 @@ class TeamViewModel @Inject constructor(
         observeOrganizationSyncConflicts().onEach { conflicts -> _syncConflicts.value = conflicts.filter { it.organizationType == OrganizationType.TEAM } }
             .catch { error -> reportError("Could not load synchronization conflicts", error) }
             .launchIn(viewModelScope)
-        repository.observeMyOrganizations().onEach { _joinedOrganizations.value = it }
+        organizationRepository.observeMyOrganizations().onEach { _joinedOrganizations.value = it }
             .catch { error -> reportError("Could not load joined organizations", error) }
             .launchIn(viewModelScope)
         observeMyInvitations().onEach { _invitations.value = it }.catch { error -> reportError("Could not load invitations", error) }.launchIn(viewModelScope)
