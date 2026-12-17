@@ -191,6 +191,9 @@ class RoomMatchRepository @Inject constructor(
         database.withTransaction {
             val match = requireNotNull(dao.getMatch(matchId)) { "Match was not found" }
             require(match.currentInningsNumber == 1) { "The second innings has already started" }
+            require(striker.isNotBlank()) { "Enter an opening striker" }
+            require(nonStriker.isNotBlank()) { "Enter an opening non-striker" }
+            require(openingBowler.isNotBlank()) { "Enter an opening bowler" }
             require(!striker.trim().equals(nonStriker.trim(), ignoreCase = true)) {
                 "The opening batters must be different"
             }

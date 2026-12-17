@@ -92,7 +92,7 @@ fun LiveScoringScreen(
     val isBusy by viewModel.isBusy.collectAsStateWithLifecycle()
     val snackbarHostState = rememberAppSnackbarHostState()
     ShowAppErrorSnackbar(
-        if (match?.status == MatchStatus.AWAITING_SECOND_INNINGS) null else error,
+        error,
         snackbarHostState,
         viewModel::clearError
     )
@@ -454,92 +454,130 @@ private fun SecondInningsStartCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        ),
+        shape = RoundedCornerShape(24.dp)
     ) {
         Column(
-            Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text("CHASE SETUP", style = MaterialTheme.typography.labelLarge)
-            Text(
-                "${match.firstBattingTeam} finished on " +
-                    "${match.firstInnings.runs}/${match.firstInnings.wickets}",
-                style = MaterialTheme.typography.titleMedium
-            )
-            Text(
-                "${match.secondBattingTeam} need $chaseTarget to win",
-                color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.titleSmall
-            )
-            HorizontalDivider()
-
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("SECOND INNINGS", style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary)
+                    Text("Time to chase", style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold)
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text("INNINGS BREAK", modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("TARGET", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("$chaseTarget", style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("${match.secondBattingTeam} need $chaseTarget to win",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(match.firstBattingTeam, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("${match.firstInnings.runs}/${match.firstInnings.wickets}",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("${match.firstInnings.overs} overs",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
+            }
+            Text("OPENING BATTERS", style = MaterialTheme.typography.labelLarge)
             ChaseRosterChips(
-                title = "Choose from ${match.secondBattingTeam}",
+                title = "Striker · on strike",
                 players = batters,
                 selectedPlayer = striker,
                 excludedPlayer = nonStriker,
                 onSelect = onStrikerChange
             )
             OutlinedTextField(
-                value = striker,
-                onValueChange = onStrikerChange,
-                label = { Text("Opening striker") },
-                singleLine = true,
+                value = striker, onValueChange = onStrikerChange,
+                label = { Text("Opening striker") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             ChaseRosterChips(
-                title = "Choose non-striker",
+                title = "Non-striker",
                 players = batters,
                 selectedPlayer = nonStriker,
                 excludedPlayer = striker,
                 onSelect = onNonStrikerChange
             )
             OutlinedTextField(
-                value = nonStriker,
-                onValueChange = onNonStrikerChange,
-                label = { Text("Opening non-striker") },
-                singleLine = true,
+                value = nonStriker, onValueChange = onNonStrikerChange,
+                label = { Text("Opening non-striker") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+            HorizontalDivider()
+            Text("OPENING BOWLER", style = MaterialTheme.typography.labelLarge)
             ChaseRosterChips(
-                title = "Choose an opening bowler",
+                title = "Choose from the fielding team",
                 players = bowlers,
                 selectedPlayer = bowler,
                 excludedPlayer = null,
                 onSelect = onBowlerChange
             )
             OutlinedTextField(
-                value = bowler,
-                onValueChange = onBowlerChange,
-                label = { Text("Opening bowler") },
-                singleLine = true,
+                value = bowler, onValueChange = onBowlerChange,
+                label = { Text("Opening bowler") }, singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
             if (duplicateBatters) {
-                Text(
-                    "Select two different opening batters.",
-                    color = MaterialTheme.colorScheme.error
-                )
-            } else if (
-                striker.isBlank() || nonStriker.isBlank() || bowler.isBlank()
-            ) {
-                Text(
-                    "Enter the opening striker, non-striker, and bowler to start.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("Select two different opening batters.",
+                    color = MaterialTheme.colorScheme.error)
+            } else if (striker.isBlank() || nonStriker.isBlank() || bowler.isBlank()) {
+                Text("Choose all three players to begin the chase.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error)
+                Text(it, color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium)
             }
             Button(
                 onClick = onStart,
                 enabled = canStart,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                shape = RoundedCornerShape(18.dp)
             ) {
-                Text(if (isBusy) "Starting chase…" else "Start chase")
+                if (isBusy) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text("Starting second innings…")
+                } else {
+                    Text("Start second innings", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

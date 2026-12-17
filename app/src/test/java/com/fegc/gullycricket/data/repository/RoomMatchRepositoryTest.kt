@@ -166,6 +166,28 @@ class RoomMatchRepositoryTest {
 
 
     @Test
+    fun startSecondInnings_rejectsMissingOpeningPlayersWithoutChangingInnings() = runBlocking {
+        val matchId = createMatch(overs = 1)
+        repeat(6) {
+            repository.recordAction(matchId, InningsAction.Ball(Delivery(runsOffBat = 1)))
+        }
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.startSecondInnings(matchId, "", "Batter D", "Bowler B") }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.startSecondInnings(matchId, "Batter C", "", "Bowler B") }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { repository.startSecondInnings(matchId, "Batter C", "Batter D", " ") }
+        }
+
+        val unchanged = requireNotNull(repository.observeMatch(matchId).first())
+        assertEquals(1, unchanged.currentInningsNumber)
+        assertEquals(MatchStatus.AWAITING_SECOND_INNINGS, unchanged.status)
+    }
+
+    @Test
     fun outboxRevisionPreventsStaleAcknowledgement() = runBlocking {
         val matchId = createMatch()
         val outbox = database.syncOutboxDao()
