@@ -544,6 +544,30 @@ describe("tournament membership and scoped roles", () => {
     }));
   });
 
+  it("preserves the original creation timestamp when an invited member accepts", async () => {
+    const createdAt = new Date("2026-01-01T00:00:00.000Z");
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, "tournaments/cup-1"), tournament("organizer-a"));
+      await setDoc(doc(db, "tournaments/cup-1/members/organizer-a"), {
+        userId: "organizer-a", role: "OWNER", status: "ACTIVE",
+        createdAt, updatedAt: createdAt,
+      });
+      await setDoc(doc(db, "tournaments/cup-1/members/player-b"), {
+        userId: "player-b", role: "PLAYER", status: "INVITED",
+        createdAt, updatedAt: createdAt,
+      });
+    });
+    const memberRef = doc(userDb("player-b"), "tournaments/cup-1/members/player-b");
+    await assertFails(updateDoc(memberRef, {
+      status: "ACTIVE", createdAt: new Date("2026-02-01T00:00:00.000Z"),
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(memberRef, {
+      status: "ACTIVE", updatedAt: serverTimestamp(),
+    }));
+  });
+
   it("restricts organizer promotion to tournament owners", async () => {
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();

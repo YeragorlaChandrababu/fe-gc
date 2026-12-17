@@ -585,6 +585,7 @@ service cloud.firestore {
             && request.resource.data.status == "ACTIVE"
             && request.resource.data.role == resource.data.role
             && request.resource.data.userId == memberId
+            && request.resource.data.createdAt == resource.data.createdAt
             && request.resource.data.updatedAt == request.time
             && request.resource.data.keys().hasOnly([
               "userId", "role", "status", "createdAt", "updatedAt"
