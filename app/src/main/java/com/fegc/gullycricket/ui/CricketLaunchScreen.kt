@@ -46,8 +46,10 @@ internal fun CricketLaunchScreen() {
                         style = Stroke(width = stroke, cap = StrokeCap.Round)
                     )
                 }
-                Image(painterResource(R.mipmap.ic_launcher), contentDescription = null,
-                    modifier = Modifier.size(108.dp).scale(logoScale.value))
+                // Keep the original launcher artwork untouched; animate only its surrounding ring and scale.
+                Image(painterResource(R.mipmap.ic_launcher), contentDescription = "Gully Cricket Pro",
+                    modifier = Modifier.size(108.dp).scale(logoScale.value),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit)
             }
             Text("Gully Cricket Pro", style = MaterialTheme.typography.headlineSmall,
                 color = colors.onBackground, modifier = Modifier.alpha(progress.value.coerceIn(0.2f, 1f)))

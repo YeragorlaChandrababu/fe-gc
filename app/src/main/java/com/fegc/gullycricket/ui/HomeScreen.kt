@@ -149,10 +149,11 @@ fun HomeScreen(
                     activeMatches.firstOrNull()?.let { match ->
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                MatchStatusPill(match.status)
-                                Text("${match.homeTeam} vs ${match.awayTeam}", style = MaterialTheme.typography.titleMedium)
-                                Text("${match.battingTeam}  ${match.innings.runs}/${match.innings.wickets}", style = MaterialTheme.typography.headlineSmall)
-                                Text("${match.innings.overs} overs · ${match.oversLimit} overs limit")
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    MatchStatusPill(match.status)
+                                    Text("${match.oversLimit} overs", style = MaterialTheme.typography.labelMedium)
+                                }
+                                CricketScoreRows(match.scoreLines())
                                 Button(onClick = { onOpenMatch(match.id) }, modifier = Modifier.fillMaxWidth()) {
                                     Text(if (match.status == MatchStatus.AWAITING_SECOND_INNINGS) "Start chase" else "Resume scoring")
                                 }
@@ -337,7 +338,8 @@ private fun StatisticCard(title: String, value: String, modifier: Modifier = Mod
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(title, style = MaterialTheme.typography.labelMedium)
-            Text(value, style = MaterialTheme.typography.titleSmall)
+            Text(value.substringAfterLast(" · "), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+            if (" · " in value) Text(value.substringBeforeLast(" · "), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -371,39 +373,34 @@ private fun MatchCard(
     var recipientId by remember(match.id) { mutableStateOf("") }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            MatchStatusPill(match.status)
-            Text(
-                "${match.homeTeam} vs ${match.awayTeam}",
-                style = MaterialTheme.typography.titleMedium
-            )
-            AnimatedCricketScore("${match.innings.runs}/${match.innings.wickets}")
-            Text("${match.innings.overs} of ${match.oversLimit} overs",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            Text("${match.battingTeam} batting")
-            if (match.status == MatchStatus.IN_PROGRESS) {
-                Text("CRR ${"%.2f".format(Locale.US, match.innings.runRate)}")
-                match.target?.let { target ->
-                    val ballsRemaining =
-                        (match.oversLimit * 6 - match.innings.legalBalls).coerceAtLeast(0)
-                    val runsNeeded = (target - match.innings.runs).coerceAtLeast(0)
-                    Text("Need $runsNeeded from $ballsRemaining balls")
-                }
-                match.innings.ballOutcomes.takeLast(6).takeIf { it.isNotEmpty() }?.let { recent ->
-                    Text(
-                        "Recent: ${recent.joinToString("  ") { it.label }}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                MatchStatusPill(match.status)
+                Text("${match.oversLimit} overs · ${match.createdAt.formatDate()}", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            match.target?.let { Text("Target $it") }
-            Text(
-                "Toss: ${match.tossWinner} chose ${match.tossDecision.name.lowercase()}"
-            )
-            Text(match.result?.statement ?: when (match.status) {
-                MatchStatus.IN_PROGRESS -> "In progress"
+            CricketScoreRows(match.scoreLines())
+            if (match.status != MatchStatus.COMPLETED) {
+                CricketMetricRow(buildList {
+                    add("CRR" to "%.2f".format(Locale.US, match.innings.runRate))
+                    add("Overs" to "${match.innings.overs}/${match.oversLimit}")
+                    match.target?.let { add("Target" to it.toString()) }
+                })
+            }
+            val chase = match.target?.takeIf { match.status == MatchStatus.IN_PROGRESS }?.let { target ->
+                "Need ${(target - match.innings.runs).coerceAtLeast(0)} from ${(match.oversLimit * 6 - match.innings.legalBalls).coerceAtLeast(0)} balls"
+            }
+            Text(match.result?.statement ?: chase ?: when (match.status) {
+                MatchStatus.IN_PROGRESS -> "${match.battingTeam} batting"
                 MatchStatus.AWAITING_SECOND_INNINGS -> "First innings complete"
                 MatchStatus.COMPLETED -> "Match complete"
-            })
+            }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+            if (match.status == MatchStatus.IN_PROGRESS) {
+                match.innings.ballOutcomes.takeLast(6).takeIf { it.isNotEmpty() }?.let { recent ->
+                    CricketFactRow("Recent balls", recent.joinToString("  ") { it.label })
+                }
+            }
+            match.venue.takeIf { it.isNotBlank() }?.let { CricketFactRow("Venue", it) }
+            CricketFactRow("Toss", "${match.tossWinner} chose ${match.tossDecision.name.lowercase()}")
             when {
                 match.ownerUid == null && currentAccountId == null ->
                     Text("Local only · sign in to back up this match")

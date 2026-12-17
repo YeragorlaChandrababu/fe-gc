@@ -185,12 +185,8 @@ fun StatisticsScreen(viewModel: ScoringViewModel, onBack: () -> Unit) {
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
-                            Text(
-                                "${stat.played} played  ·  ${stat.wins} won  ·  " +
-                                    "${stat.losses} lost  ·  ${stat.ties} tied",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            CricketMetricRow(listOf("Played" to stat.played.toString(), "Won" to stat.wins.toString(),
+                                "Lost" to stat.losses.toString(), "Tied" to stat.ties.toString()))
                         }
                     }
                 }
@@ -429,7 +425,7 @@ private fun PlayerPerformanceCard(name: String, batting: CareerBatting?, bowling
                     SummaryMetric("Best", batting.highest.toString(), Modifier.weight(1f))
                     SummaryMetric("Strike rate", if (batting.balls == 0) "—" else "%.1f".format(Locale.US, batting.runs * 100.0 / batting.balls), Modifier.weight(1f))
                 }
-                Text("${batting.balls} balls · ${batting.fours} fours · ${batting.sixes} sixes", style = MaterialTheme.typography.bodySmall)
+                CricketMetricRow(listOf("Balls" to batting.balls.toString(), "Fours" to batting.fours.toString(), "Sixes" to batting.sixes.toString()))
             }
             if (bowling != null) {
                 Text("BOWLING", style = MaterialTheme.typography.labelLarge)
@@ -438,7 +434,7 @@ private fun PlayerPerformanceCard(name: String, batting: CareerBatting?, bowling
                     SummaryMetric("Runs", bowling.runs.toString(), Modifier.weight(1f))
                     SummaryMetric("Economy", if (bowling.balls == 0) "—" else "%.2f".format(Locale.US, bowling.economy), Modifier.weight(1f))
                 }
-                Text("${bowling.balls / 6}.${bowling.balls % 6} overs bowled", style = MaterialTheme.typography.bodySmall)
+                CricketFactRow("Overs bowled", "${bowling.balls / 6}.${bowling.balls % 6}")
             }
         }
     }

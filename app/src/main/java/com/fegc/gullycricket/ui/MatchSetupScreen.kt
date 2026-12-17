@@ -140,8 +140,11 @@ fun MatchSetupScreen(
                     Text("${homeTeam.ifBlank { "Team A" }} vs ${awayTeam.ifBlank { "Team B" }}",
                         style = MaterialTheme.typography.headlineSmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("${overs.ifBlank { "—" }} overs · ${wickets.ifBlank { "—" }} wickets · ${ballType.name.lowercase()} ball",
-                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DashboardMetric("Overs", overs.ifBlank { "—" }, Modifier.weight(1f))
+                        DashboardMetric("Wickets", wickets.ifBlank { "—" }, Modifier.weight(1f))
+                        DashboardMetric("Ball", ballType.name.lowercase().replaceFirstChar { it.uppercase() }, Modifier.weight(1f))
+                    }
                 }
             }
             Text("1 · Teams", style = MaterialTheme.typography.titleLarge)

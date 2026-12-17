@@ -293,9 +293,9 @@ private fun SharedTournamentCard(
     Card(modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(joined.organizationName, style = MaterialTheme.typography.titleSmall)
-            Text("Role: " + joined.role.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall)
+            CricketFactRow("Role", joined.role.lowercase().replaceFirstChar { it.uppercase() })
             joined.tournamentStatus?.let {
-                Text("Status: " + it.lowercase().replace('_', ' ').replaceFirstChar { value -> value.uppercase() }, style = MaterialTheme.typography.bodySmall)
+                CricketFactRow("Status", it.lowercase().replace('_', ' ').replaceFirstChar { value -> value.uppercase() })
             }
             Text("${joined.registrations.size} registered teams", style = MaterialTheme.typography.bodySmall)
             if (joined.registrations.isNotEmpty()) {
@@ -462,13 +462,16 @@ private fun TournamentCard(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("TOURNAMENT CENTRE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     Text(table.tournament.name, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("${table.tournament.teams.size} teams · ${savedFixtures.size} saved fixtures · ${savedFixtures.count { it.status.name == "COMPLETED" }} completed",
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DashboardMetric("Teams", table.tournament.teams.size.toString(), Modifier.weight(1f))
+                        DashboardMetric("Fixtures", savedFixtures.size.toString(), Modifier.weight(1f))
+                        DashboardMetric("Completed", savedFixtures.count { it.status.name == "COMPLETED" }.toString(), Modifier.weight(1f))
+                    }
                 }
             }
-            TextButton(onClick = onInvite) { Text("Invite organizer or member") }
-            OutlinedButton(onClick = onReviewRegistrations, modifier = Modifier.fillMaxWidth()) {
-                Text("Review team registrations")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onInvite, modifier = Modifier.weight(1f)) { Text("Invite member") }
+                OutlinedButton(onClick = onReviewRegistrations, modifier = Modifier.weight(1f)) { Text("Registrations") }
             }
             OutlinedButton(
                 onClick = onPublishCloud,
@@ -617,46 +620,10 @@ private fun TournamentCard(
             HorizontalDivider()
             Text("LEAGUE STANDINGS", style = MaterialTheme.typography.labelLarge)
             HorizontalDivider()
-            table.standings.forEachIndexed { index, standing ->
-                if (index > 0) HorizontalDivider()
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "${index + 1}",
-                        modifier = Modifier.width(32.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(standing.team.name, style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "${standing.played} P  ·  ${standing.won} W  ·  " +
-                                "${standing.lost} L  ·  ${standing.tied} T",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("PTS", style = MaterialTheme.typography.labelSmall)
-                        Text(
-                            "${standing.points}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Column(
-                        Modifier
-                            .width(58.dp)
-                            .padding(start = 8.dp),
-                        horizontalAlignment = Alignment.End
-                    ) {
-                        Text("NRR", style = MaterialTheme.typography.labelSmall)
-                        Text("%.2f".format(Locale.US, standing.netRunRate))
-                    }
-                }
-            }
+            CricketStandingsTable(table.standings.map { standing ->
+                CricketStandingRow(standing.team.name, standing.played, standing.won, standing.lost,
+                    standing.tied, standing.points, standing.netRunRate)
+            })
             HorizontalDivider()
             Text(
                 "Points: win 2, tie 1. Link a saved-team match to this tournament " +

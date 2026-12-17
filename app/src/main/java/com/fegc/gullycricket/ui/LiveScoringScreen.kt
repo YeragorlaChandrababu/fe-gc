@@ -736,19 +736,12 @@ private fun ScoreSummary(match: MatchSession, state: InningsState) {
                 MatchStatusPill(match.status)
             }
 
-            AnimatedContent(targetState = state.runs to state.wickets, label = "live-score") { score ->
-                Text(
-                    "${score.first}/${score.second}",
-                    style = MaterialTheme.typography.displayMedium,
-                    color = colors.onSurface,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ScoreMetric("Current run rate", "%.2f".format(Locale.US, state.runRate), Modifier.weight(1f))
-                ScoreMetric("Overs", state.overs.toString(), Modifier.weight(1f))
-                match.target?.let { ScoreMetric("Target", it.toString(), Modifier.weight(1f)) }
-            }
+            CricketScoreRows(match.scoreLines())
+            CricketMetricRow(buildList {
+                add("CRR" to "%.2f".format(Locale.US, state.runRate))
+                add("Overs" to "${state.overs}/${match.oversLimit}")
+                match.target?.let { add("Target" to it.toString()) }
+            })
 
             if (match.currentInningsNumber == 2 && !state.completed) {
                 match.target?.let { target ->
@@ -799,8 +792,10 @@ private fun ScoreSummary(match: MatchSession, state: InningsState) {
                     }
                 }
                 val bowlerStats = state.bowler?.let { state.bowlers[it] }
-                Text("Bowler · ${state.bowler ?: "Select bowler"}  ${bowlerStats?.wickets ?: 0}/${bowlerStats?.runsConceded ?: 0}",
-                    style = MaterialTheme.typography.bodyMedium)
+                CricketFactRow("Bowler", state.bowler ?: "Select bowler")
+                CricketMetricRow(listOf("Overs" to "${(bowlerStats?.legalBalls ?: 0) / 6}.${(bowlerStats?.legalBalls ?: 0) % 6}",
+                    "Runs" to (bowlerStats?.runsConceded ?: 0).toString(), "Wickets" to (bowlerStats?.wickets ?: 0).toString(),
+                    "Economy" to (bowlerStats?.let { "%.2f".format(Locale.US, it.economy) } ?: "—")))
                 PartnershipSummary(state)
             }
 

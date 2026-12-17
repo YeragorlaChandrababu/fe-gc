@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,6 +23,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fegc.gullycricket.R
 import com.fegc.gullycricket.domain.model.MatchStatus
+import com.fegc.gullycricket.domain.model.MatchSession
+import com.fegc.gullycricket.domain.model.PublicMatch
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.platform.LocalDensity
+import java.util.Locale
 
 @Composable
 internal fun CricketNavigationDrawer(currentRoute: String?, cloudAvailable: Boolean, onNavigate: (String) -> Unit, onClose: () -> Unit) {
@@ -143,9 +150,138 @@ internal fun AnimatedCricketScore(score: String, modifier: Modifier = Modifier) 
 
 @Composable
 internal fun ScoreMetric(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface)
+        Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+
+/** Each side uses the same aligned score layout; unplayed innings never display a fabricated zero. */
+internal data class CricketScoreLine(val team: String, val score: String?, val overs: String? = null, val active: Boolean = false)
+
+internal fun MatchSession.scoreLines(): List<CricketScoreLine> =
+    listOf(
+        CricketScoreLine(firstBattingTeam, "${firstInnings.runs}/${firstInnings.wickets}", firstInnings.overs,
+            status == MatchStatus.IN_PROGRESS && currentInningsNumber == 1),
+        CricketScoreLine(secondBattingTeam, secondInnings?.let { "${it.runs}/${it.wickets}" }, secondInnings?.overs,
+            status == MatchStatus.IN_PROGRESS && currentInningsNumber == 2)
+    )
+
+internal fun PublicMatch.scoreLines(): List<CricketScoreLine> {
+    if (scorecard.isNotEmpty()) {
+        val lines = scorecard.mapIndexed { index, innings ->
+            CricketScoreLine(innings.battingTeam, "${innings.state.runs}/${innings.state.wickets}",
+                innings.state.overs, index == scorecard.lastIndex && !innings.state.completed)
+        }
+        return lines + listOf(homeTeam, awayTeam).filter { team -> lines.none { it.team == team } }
+            .map { CricketScoreLine(it, null) }
+    }
+    // Older snapshots contain formatted scores, not structured innings data.
+    val lines = inningsScores.mapNotNull { raw ->
+        val team = listOf(homeTeam, awayTeam).sortedByDescending { it.length }
+            .firstOrNull { raw.startsWith("$it ", ignoreCase = true) } ?: return@mapNotNull null
+        val value = raw.substring(team.length).trim()
+        val parsed = Regex("""^(\d+(?:/\d+)?)\s*(?:\(([\d.]+)\))?$""").matchEntire(value)
+        CricketScoreLine(team, parsed?.groupValues?.get(1) ?: value,
+            parsed?.groupValues?.get(2)?.takeIf { it.isNotBlank() })
+    }
+    if (lines.size != inningsScores.size) return inningsScores.map { CricketScoreLine(it, null) }
+    return lines + listOf(homeTeam, awayTeam).filter { team -> lines.none { it.team == team } }
+        .map { CricketScoreLine(it, null) }
+}
+
+@Composable
+internal fun CricketScoreRows(lines: List<CricketScoreLine>, compact: Boolean = false) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp)) {
+        lines.forEach { line ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!compact) {
+                    val initials = line.team.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                        .take(2).joinToString("") { it.take(1).uppercase(Locale.ROOT) }
+                    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp)) {
+                        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                            Text(initials, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                Text(line.team + if (line.active) " *" else "", modifier = Modifier.weight(1f),
+                    style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
+                    color = if (line.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                Column(horizontalAlignment = Alignment.End) {
+                    AnimatedContent(targetState = line.score ?: "—",
+                        transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                        label = "team score") { score ->
+                        Text(score, style = (if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.headlineSmall)
+                            .copy(fontFeatureSettings = "tnum"), fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
+                    }
+                    line.overs?.let { Text("($it ov)", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CricketFactRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.weight(1.5f), textAlign = TextAlign.End,
+            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+internal fun CricketMetricRow(values: List<Pair<String, String>>) {
+    if (values.isEmpty()) return
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val columns = if (maxWidth < 300.dp * scale) 2 else if (values.size > 4) 3 else values.size
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            values.chunked(columns.coerceAtLeast(1)).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    group.forEach { (label, value) -> ScoreMetric(label, value, Modifier.weight(1f)) }
+                    repeat(columns - group.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+internal data class CricketStandingRow(val name: String, val played: Int, val won: Int, val lost: Int, val tied: Int, val points: Int, val nrr: Double)
+
+@Composable
+internal fun CricketStandingsTable(rows: List<CricketStandingRow>) {
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val width = maxWidth.coerceAtLeast(336.dp * scale)
+        Column(Modifier.horizontalScroll(rememberScrollState()).width(width)) {
+            fun weights() = listOf(0.65f, 3f, 0.75f, 0.75f, 0.75f, 0.75f, 0.95f, 1.5f)
+            val weights = weights()
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).background(colors.surfaceContainerHigh).padding(6.dp)) {
+                listOf("#", "Team", "P", "W", "L", "T", "Pts", "NRR").forEachIndexed { i, value ->
+                    Text(value, Modifier.weight(weights[i]), style = MaterialTheme.typography.labelSmall,
+                        textAlign = if (i == 1) TextAlign.Start else TextAlign.End, fontWeight = FontWeight.Bold)
+                }
+            }
+            rows.forEachIndexed { index, row ->
+                HorizontalDivider(color = colors.outlineVariant)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf((index + 1).toString(), row.name, row.played.toString(), row.won.toString(), row.lost.toString(),
+                        row.tied.toString(), row.points.toString(), "%+.2f".format(Locale.US, row.nrr)).forEachIndexed { i, value ->
+                        Text(value, Modifier.weight(weights[i]).padding(end = if (i == 1) 4.dp else 0.dp),
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = if (i == 1 || i == 6) FontWeight.Bold else FontWeight.Normal,
+                            color = if (i == 6) colors.primary else colors.onSurface,
+                            textAlign = if (i == 1) TextAlign.Start else TextAlign.End)
+                    }
+                }
+            }
+        }
     }
 }

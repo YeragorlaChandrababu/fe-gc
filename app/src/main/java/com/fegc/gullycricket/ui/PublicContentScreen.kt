@@ -207,12 +207,13 @@ private fun PublicMatchCard(match: PublicMatch) {
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
                 }
             }
-            match.inningsScores.forEachIndexed { index, score ->
-                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text("INNINGS ${index + 1}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                androidx.compose.animation.AnimatedContent(targetState = score, label = "public innings score") { value ->
-                    Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                }
+            CricketScoreRows(match.scoreLines())
+            match.scorecard.lastOrNull()?.state?.let { state ->
+                CricketMetricRow(buildList {
+                    add("CRR" to "%.2f".format(Locale.US, state.runRate))
+                    add("Overs" to state.overs)
+                    match.scorecard.firstOrNull()?.takeIf { match.scorecard.size == 2 }?.let { add("Target" to (it.state.runs + 1).toString()) }
+                })
             }
             match.result?.let {
                 Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) {
@@ -220,9 +221,8 @@ private fun PublicMatchCard(match: PublicMatch) {
                         color = MaterialTheme.colorScheme.onPrimaryContainer)
                 }
             }
-            if (match.venue.isNotBlank()) Text(match.venue, style = MaterialTheme.typography.bodySmall)
-            Text("Updated ${match.updatedAt.formatPublicDate()}", style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (match.venue.isNotBlank()) CricketFactRow("Venue", match.venue)
+            if (match.updatedAt > 0) CricketFactRow("Updated", match.updatedAt.formatPublicDate())
         }
     }
 }
@@ -235,19 +235,10 @@ private fun PublicTournamentCard(tournament: PublicTournament) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(tournament.name, style = MaterialTheme.typography.titleMedium)
-            tournament.standings.forEachIndexed { index, standing ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${index + 1}", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
-                    Column(Modifier.weight(1f)) {
-                        Text(standing.teamName, style = MaterialTheme.typography.titleMedium)
-                        Text("P ${standing.played} · W ${standing.won} · L ${standing.lost} · T ${standing.tied}",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    ScoreMetric("NRR", "%+.2f".format(Locale.US, standing.netRunRate))
-                    ScoreMetric("Pts", standing.points.toString())
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
+            CricketStandingsTable(tournament.standings.map { standing ->
+                CricketStandingRow(standing.teamName, standing.played, standing.won, standing.lost,
+                    standing.tied, standing.points, standing.netRunRate)
+            })
             Text("Updated ${tournament.updatedAt.formatPublicDate()}")
         }
     }
@@ -316,10 +307,7 @@ private fun MatchSelectorCard(match: PublicMatch, selected: Boolean, shared: Boo
             Text(match.statusLabel() + if (shared) " · Shared" else " · Public",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (selected) colors.onPrimaryContainer else colors.primary)
-            Text("${match.homeTeam} vs ${match.awayTeam}", style = MaterialTheme.typography.titleSmall,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(match.inningsScores.lastOrNull() ?: "Awaiting score",
-                style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            CricketScoreRows(match.scoreLines(), compact = true)
         }
     }
 }

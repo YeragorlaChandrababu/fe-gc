@@ -303,12 +303,8 @@ private fun TeamCard(
                 Text("${team.players.size} players", style = MaterialTheme.typography.labelLarge)
             }
             HorizontalDivider()
-            Text(
-                "Captain: ${team.players.firstOrNull { it.id == team.captainId }?.name ?: "Not set"}"
-            )
-            Text(
-                "Vice-captain: ${team.players.firstOrNull { it.id == team.viceCaptainId }?.name ?: "Not set"}"
-            )
+            CricketFactRow("Captain", team.players.firstOrNull { it.id == team.captainId }?.name ?: "Not set")
+            CricketFactRow("Vice-captain", team.players.firstOrNull { it.id == team.viceCaptainId }?.name ?: "Not set")
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -321,10 +317,10 @@ private fun TeamCard(
                     }
                 }
             }
-            if (team.players.isNotEmpty() && !expanded) {
-                Text(team.players.groupingBy { it.role }.eachCount().entries.joinToString(" · ") {
-                    "${it.value} ${it.key.name.lowercase().replace('_', ' ')}"
-                }, style = MaterialTheme.typography.bodySmall)
+            if (team.players.isNotEmpty()) {
+                CricketMetricRow(team.players.groupingBy { it.role }.eachCount().entries.map {
+                    it.key.name.lowercase().replace('_', ' ').replaceFirstChar { c -> c.uppercase() } to it.value.toString()
+                })
             }
             if (team.players.isEmpty()) {
                 Text(
@@ -388,27 +384,21 @@ private fun TeamCard(
                     }
                 }
             }
-            OutlinedButton(
-                onClick = onAddPlayer,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            ) {
-                Text("Add player")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onAddPlayer, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text("Add player")
+                }
+                OutlinedButton(onClick = onInvite, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text("Invite member")
+                }
             }
-            OutlinedButton(
-                onClick = { onPublish(team) },
-                enabled = !isPublished && !isPublishing,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            ) {
-                Text(
-                    when {
-                        isPublished -> "Automatic backup enabled"
-                        isPublishing -> "Enabling backup…"
-                        else -> "Back up team and squad"
-                    }
-                )
-            }
-            OutlinedButton(onClick = onInvite, modifier = Modifier.fillMaxWidth()) {
-                Text("Invite team member")
+            if (isPublished) {
+                CricketFactRow("Backup", "Automatic")
+            } else {
+                OutlinedButton(onClick = { onPublish(team) }, enabled = !isPublishing,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(if (isPublishing) "Enabling backup…" else "Back up team and squad")
+                }
             }
         }
     }

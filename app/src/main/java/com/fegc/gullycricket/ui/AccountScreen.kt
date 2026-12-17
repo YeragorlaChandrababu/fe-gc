@@ -103,7 +103,7 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                 if (state.account != null) "Manage your profile, match backup and account access." else "Sign in to share match scores and back up your matches. Local scoring works without signing in."
             ) { }
             if (state.account != null) {
-                state.account?.email?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                state.account?.email?.let { CricketFactRow("Email", it) }
                 Text(if (preferredName == null) "What should we call you?" else "Player profile",
                     style = MaterialTheme.typography.titleMedium)
                 if (preferredName == null) Text("Enter your name to complete your cricket profile.", style = MaterialTheme.typography.bodySmall)
@@ -126,8 +126,7 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                 }
                 androidx.compose.material3.HorizontalDivider()
                 Text("Backup & sync", style = MaterialTheme.typography.titleMedium)
-                Text("Automatic backup when connected", style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary)
+                CricketFactRow("Backup mode", "Automatic when connected")
                 Text("Matches and account-linked teams, players and leagues sync in the background. Older local-only teams can be backed up from Teams.",
                     style = MaterialTheme.typography.bodySmall)
                 state.syncSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

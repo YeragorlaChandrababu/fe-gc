@@ -171,17 +171,18 @@ private fun ScorecardContent(match: MatchSession, modifier: Modifier = Modifier)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        CricketHero(
-            "MATCH SCORECARD",
-            "${match.homeTeam} vs ${match.awayTeam}",
-            match.result?.statement ?: "Toss: ${match.tossWinner} chose ${match.tossDecision.name.lowercase()}"
-        ) {
-            DashboardMetric(match.firstBattingTeam, "${match.firstInnings.runs}/${match.firstInnings.wickets}", Modifier.fillMaxWidth())
-            match.secondInnings?.let {
-                DashboardMetric(match.secondBattingTeam, "${it.runs}/${it.wickets}", Modifier.fillMaxWidth())
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    MatchStatusPill(match.status)
+                    Text("${match.oversLimit} overs · ${match.ballType.name.lowercase().replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.labelSmall)
+                }
+                CricketScoreRows(match.scoreLines())
+                match.result?.let { Text(it.statement, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
+                CricketFactRow("Toss", "${match.tossWinner} chose ${match.tossDecision.name.lowercase()}")
+                if (match.venue.isNotBlank()) CricketFactRow("Venue", match.venue)
             }
         }
-        MatchStatusPill(match.status)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = selectedInnings == 1, onClick = { selectedInnings = 1 },
                 label = { Text("1st innings") })
@@ -195,9 +196,7 @@ private fun ScorecardContent(match: MatchSession, modifier: Modifier = Modifier)
         } else {
             InningsScorecard("1st innings", match.firstBattingTeam, match.secondBattingTeam, match.firstInnings)
         }
-        match.venue.takeIf { it.isNotBlank() }?.let {
-            Text("Venue · $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+
     }
 }
 
@@ -211,8 +210,7 @@ internal fun InningsScorecard(
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-            Text(battingTeam, style = MaterialTheme.typography.titleLarge)
-            AnimatedCricketScore("${state.runs}/${state.wickets}")
+            CricketScoreRows(listOf(CricketScoreLine(battingTeam, "${state.runs}/${state.wickets}", state.overs)))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ScoreMetric("Overs", state.overs.toString(), Modifier.weight(1f))
                 ScoreMetric("Run rate", "%.2f".format(Locale.US, state.runRate), Modifier.weight(1f))
