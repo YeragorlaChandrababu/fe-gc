@@ -40,7 +40,9 @@ fun calculateTournamentStandings(
         val teamMatches = completedMatches.filter {
             it.homeTeamId == team.id || it.awayTeamId == team.id
         }
-        val won = teamMatches.count { it.result?.winnerName == team.name }
+        val won = teamMatches.count { match ->
+            match.result?.winnerName?.let { it.equals(team.name, ignoreCase = true) } == true
+        }
         val tied = teamMatches.count { it.result == MatchResult.Tied }
         val runsScored = teamMatches.sumOf { match ->
             match.inningsForTeam(team.name)?.runs ?: 0
