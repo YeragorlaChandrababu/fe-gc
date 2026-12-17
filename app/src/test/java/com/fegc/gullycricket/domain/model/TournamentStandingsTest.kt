@@ -89,7 +89,7 @@ class TournamentStandingsTest {
             wicketLimit = 10,
             venue = "",
             ballType = BallType.TENNIS,
-            createdAt = id.toLong(),
+            createdAt = id.hashCode().toLong(),
             status = MatchStatus.COMPLETED,
             homeTeamId = "a",
             awayTeamId = "b",
