@@ -161,3 +161,61 @@ class SharedKnockoutFixtureResolutionTest {
     }
 }
 
+class SharedTournamentFixtureLifecycleTest {
+    private val alpha = TournamentTeam("alpha", "Alpha")
+    private val beta = TournamentTeam("beta", "Beta")
+    private val scheduled = PersistedTournamentFixture(
+        id = "fixture-1", tournamentId = "cup", round = 1, matchNumber = 1,
+        homeTeam = alpha, awayTeam = beta
+    )
+
+    @Test
+    fun organizerCanCancelAndRescheduleAnUnlinkedFixture() {
+        validateSharedTournamentFixtureUpdate(
+            scheduled,
+            scheduled.copy(status = TournamentFixtureStatus.CANCELLED)
+        )
+        validateSharedTournamentFixtureUpdate(
+            scheduled.copy(status = TournamentFixtureStatus.CANCELLED),
+            scheduled
+        )
+    }
+
+    @Test
+    fun organizerCannotManuallyMarkUnlinkedFixtureLiveOrCompleted() {
+        listOf(TournamentFixtureStatus.LIVE, TournamentFixtureStatus.COMPLETED).forEach { status ->
+            try {
+                validateSharedTournamentFixtureUpdate(scheduled, scheduled.copy(status = status))
+                throw AssertionError("Expected $status to be rejected")
+            } catch (expected: IllegalArgumentException) {
+                assertTrue(expected.message.orEmpty().contains("scheduled or cancelled"))
+            }
+        }
+    }
+
+    @Test
+    fun linkedFixtureCannotBeEditedEvenWhenStatusIsUnchanged() {
+        val linked = scheduled.copy(matchId = "match-1", status = TournamentFixtureStatus.LIVE)
+        try {
+            validateSharedTournamentFixtureUpdate(linked, linked.copy(venue = "New venue"))
+            throw AssertionError("Expected linked fixture edit to be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("linked to a match"))
+        }
+    }
+
+    @Test
+    fun cancelledFixtureCannotBeReassignedDuringReschedule() {
+        val cancelled = scheduled.copy(status = TournamentFixtureStatus.CANCELLED)
+        try {
+            validateSharedTournamentFixtureUpdate(
+                cancelled,
+                cancelled.copy(homeTeam = TournamentTeam("gamma", "Gamma"), status = TournamentFixtureStatus.SCHEDULED)
+            )
+            throw AssertionError("Expected participant reassignment to be rejected")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("original participants"))
+        }
+    }
+}
+
