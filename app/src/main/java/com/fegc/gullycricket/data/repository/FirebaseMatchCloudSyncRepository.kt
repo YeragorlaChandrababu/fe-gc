@@ -542,6 +542,7 @@ private fun PublicMatch.toCloudDocument(isPublic: Boolean): Map<String, Any?> = 
     "inningsScores" to inningsScores,
     "status" to status,
     "result" to result,
+    "winnerName" to winnerName,
     "updatedAt" to FieldValue.serverTimestamp()
 )
 
@@ -570,7 +571,11 @@ private fun DocumentSnapshot.toPublicMatch(): PublicMatch {
             "Match $id is missing its status"
         },
         result = getString("result"),
-        updatedAt = getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+        updatedAt = getTimestamp("updatedAt")?.toDate()?.time ?: 0L,
+        // Older shared-match documents only stored the display statement.
+        winnerName = getString("winnerName") ?: getString("result")
+            ?.takeIf { it.contains(" won by ", ignoreCase = true) }
+            ?.substringBeforeLast(" won by ")
     )
 }
 
@@ -605,7 +610,7 @@ private fun MatchBackup.toPublicMatch(ownerId: String, updatedAt: Long): PublicM
     }
     val orderedInnings = innings.sortedBy(InningsEntity::number)
     val completed = states[2]?.completed == true
-    val result = if (completed) {
+    val matchResult = if (completed) {
         val first = requireNotNull(states[1])
         val second = requireNotNull(states[2])
         com.fegc.gullycricket.domain.model.calculateMatchResult(
@@ -617,7 +622,7 @@ private fun MatchBackup.toPublicMatch(ownerId: String, updatedAt: Long): PublicM
             secondInningsRuns = second.runs,
             secondInningsWickets = second.wickets,
             wicketLimit = match.wicketLimit
-        ).statement
+        )
     } else {
         null
     }
@@ -636,8 +641,9 @@ private fun MatchBackup.toPublicMatch(ownerId: String, updatedAt: Long): PublicM
             states[1]?.completed == true -> "First innings complete"
             else -> "In progress"
         },
-        result = result,
-        updatedAt = updatedAt
+        result = matchResult?.statement,
+        updatedAt = updatedAt,
+        winnerName = matchResult?.winnerName
     )
 }
 
