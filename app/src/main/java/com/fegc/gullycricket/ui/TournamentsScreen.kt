@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -37,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -161,6 +163,7 @@ fun TournamentsScreen(
                             onInvite = { invitingTournament = table },
                             onCreateFixture = { fixture -> onCreateFixture(table.tournament.id, fixture.homeTeam.id, fixture.awayTeam.id) },
                             savedFixtures = savedFixtures.filter { it.tournamentId == table.tournament.id },
+                            linkedFixtureMatches = linkedFixtureMatches,
                             onSaveFixtures = { viewModel.saveGeneratedFixtures(table.tournament, it) },
                             onCreateScheduledFixture = onCreateScheduledFixture,
                             onUpdateFixture = viewModel::updateFixture,
@@ -421,6 +424,7 @@ private fun TournamentCard(
     onReviewRegistrations: () -> Unit,
     onCreateFixture: (com.fegc.gullycricket.domain.model.TournamentFixture) -> Unit,
     savedFixtures: List<com.fegc.gullycricket.domain.model.PersistedTournamentFixture>,
+    linkedFixtureMatches: Map<String, com.fegc.gullycricket.domain.model.MatchSession>,
     onSaveFixtures: (List<com.fegc.gullycricket.domain.model.TournamentFixture>) -> Unit,
     onCreateScheduledFixture: (com.fegc.gullycricket.domain.model.PersistedTournamentFixture) -> Unit,
     onUpdateFixture: (com.fegc.gullycricket.domain.model.PersistedTournamentFixture) -> Unit,
