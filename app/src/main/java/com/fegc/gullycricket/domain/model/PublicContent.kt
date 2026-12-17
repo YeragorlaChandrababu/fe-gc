@@ -9,7 +9,9 @@ data class PublicMatch(
     val inningsScores: List<String>,
     val status: String,
     val result: String?,
-    val updatedAt: Long
+    val updatedAt: Long,
+    /** Structured winner for bracket progression; null for ties or unfinished matches. */
+    val winnerName: String? = null
 )
 
 data class PublicTournament(
