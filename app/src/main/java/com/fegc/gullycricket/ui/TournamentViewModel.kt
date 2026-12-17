@@ -52,7 +52,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 @OptIn(ExperimentalCoroutinesApi::class)
 class TournamentViewModel @Inject constructor(
-    repository: TournamentRepository,
+    private val repository: TournamentRepository,
     private val matches: MatchRepository,
     private val organizationRepository: OrganizationRepository,
     private val createTournament: CreateTournamentUseCase,
