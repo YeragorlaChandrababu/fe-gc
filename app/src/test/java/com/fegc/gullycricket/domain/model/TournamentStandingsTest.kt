@@ -44,6 +44,33 @@ class TournamentStandingsTest {
         assertEquals(-2.5, standings[1].netRunRate, 0.001)
     }
 
+    @Test
+    fun winnerPointsAreAwardedWhenResultTeamNameDiffersOnlyByCase() {
+        val tournament = TournamentProfile(
+            id = "cup",
+            name = "Street Cup",
+            teams = listOf(
+                TournamentTeam("a", "Warriors"),
+                TournamentTeam("b", "Titans")
+            )
+        )
+        val match = completedMatch(
+            id = "case-insensitive",
+            firstBatting = "Warriors",
+            firstRuns = 80,
+            secondRuns = 60,
+            result = MatchResult.WonByRuns("warriors", 20)
+        )
+
+        val standings = calculateTournamentStandings(tournament, listOf(match))
+            .associateBy { it.team.id }
+
+        assertEquals(2, standings.getValue("a").points)
+        assertEquals(1, standings.getValue("a").won)
+        assertEquals(0, standings.getValue("b").points)
+        assertEquals(1, standings.getValue("b").lost)
+    }
+
     private fun completedMatch(
         id: String,
         firstBatting: String,
