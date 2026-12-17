@@ -201,6 +201,8 @@ private fun ScoringContent(
     val canScore = !isBusy &&
         state.striker != null &&
         state.nonStriker != null &&
+        !state.bowler.isNullOrBlank() &&
+        !state.completed &&
         !overNeedsBowler
     var nextBowler by remember(match.id, state.lastOverBowler) { mutableStateOf("") }
     var nextStriker by remember(match.id, state.striker) { mutableStateOf("") }
@@ -342,10 +344,24 @@ private fun ScoringContent(
                             onClick = {
                                 onAction(InningsAction.Ball(Delivery(runsOffBat = runs)))
                             },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                            enabled = canScore
+                            modifier = Modifier.weight(1f).heightIn(min = 58.dp),
+                            enabled = canScore,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = when (runs) {
+                                    4 -> MaterialTheme.colorScheme.primary
+                                    6 -> MaterialTheme.colorScheme.tertiaryContainer
+                                    else -> MaterialTheme.colorScheme.secondaryContainer
+                                },
+                                contentColor = when (runs) {
+                                    4 -> MaterialTheme.colorScheme.onPrimary
+                                    6 -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    else -> MaterialTheme.colorScheme.onSecondaryContainer
+                                }
+                            )
                         ) {
-                            Text(if (runs == 0) "Dot" else runs.toString())
+                            Text(if (runs == 0) "Dot" else runs.toString(),
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                     }
                     repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -424,6 +440,15 @@ private fun ScoringContent(
             }
         }
 
+        if (state.overRuns.isNotEmpty() || match.firstInnings.ballOutcomes.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Match insights", style = MaterialTheme.typography.titleLarge)
+                    if (state.overRuns.isNotEmpty()) ManhattanChart(state.overRuns)
+                    if (match.firstInnings.ballOutcomes.isNotEmpty()) WormChart(match)
+                }
+            }
+        }
         Spacer(Modifier.height(12.dp))
     }
 }
@@ -708,23 +733,25 @@ private fun ScoreSummary(match: MatchSession, state: InningsState) {
             }
 
             if (!state.completed) {
-                Text(
-                    "Batting  ${state.striker ?: "Select batter"}  /  ${
-                        state.nonStriker ?: "Select batter"
-                    }",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    "Bowling  ${state.bowler ?: "Select bowler"}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                listOf(state.striker to true, state.nonStriker to false).forEach { (name, onStrike) ->
+                    val batter = name?.let { state.batters[it] }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text((name ?: "Select batter") + if (onStrike) " *" else "",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (onStrike) colors.primary else colors.onSurface,
+                            modifier = Modifier.weight(1f))
+                        Text("${batter?.runs ?: 0} (${batter?.balls ?: 0})",
+                            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    }
+                }
+                val bowlerStats = state.bowler?.let { state.bowlers[it] }
+                Text("Bowler · ${state.bowler ?: "Select bowler"}  ${bowlerStats?.wickets ?: 0}/${bowlerStats?.runsConceded ?: 0}",
+                    style = MaterialTheme.typography.bodyMedium)
                 PartnershipSummary(state)
             }
 
             RecentBalls(state.ballOutcomes.takeLast(8))
-            if (state.overRuns.isNotEmpty()) ManhattanChart(state.overRuns)
-            if (match.firstInnings.ballOutcomes.isNotEmpty()) WormChart(match)
-
+ 
             val extraTotal = state.extras.values.sum()
             Text(
                 "Extras $extraTotal  (Wd ${state.extras[ExtraType.WIDE] ?: 0}, " +

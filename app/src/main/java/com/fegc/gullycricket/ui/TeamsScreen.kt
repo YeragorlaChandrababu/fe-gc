@@ -14,6 +14,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -258,18 +266,18 @@ private fun TeamCard(
     isPublishing: Boolean
 ) {
     val teamColor = parseTeamColor(team.colorHex) ?: MaterialTheme.colorScheme.primary
-    Card(Modifier.fillMaxWidth()) {
+    var expanded by rememberSaveable(team.id) { mutableStateOf(false) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
         Column(
             Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(teamColor)
-                )
+                CricketMonogram(team.name, teamColor, Modifier.size(54.dp))
                 Column(
                     Modifier
                         .weight(1f)
@@ -279,7 +287,7 @@ private fun TeamCard(
                     Text(
                         listOfNotNull(
                             team.location.takeIf { it.isNotBlank() },
-                            team.colorHex.uppercase()
+                            if (isPublished) "Cloud team" else "Local team"
                         ).joinToString(" • "),
                         style = MaterialTheme.typography.bodySmall
                     )
@@ -293,16 +301,38 @@ private fun TeamCard(
             Text(
                 "Vice-captain: ${team.players.firstOrNull { it.id == team.viceCaptainId }?.name ?: "Not set"}"
             )
-            Text("SQUAD", style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("SQUAD", style = MaterialTheme.typography.labelLarge)
+                if (team.players.isNotEmpty()) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(if (expanded) "Hide squad" else "View squad")
+                    }
+                }
+            }
+            if (team.players.isNotEmpty() && !expanded) {
+                Text(team.players.groupingBy { it.role }.eachCount().entries.joinToString(" · ") {
+                    "${it.value} ${it.key.name.lowercase().replace('_', ' ')}"
+                }, style = MaterialTheme.typography.bodySmall)
+            }
             if (team.players.isEmpty()) {
                 Text(
                     "No players yet. Add the squad to use saved-player selection in match setup.",
                     style = MaterialTheme.typography.bodySmall
                 )
-            } else {
+            } else if (expanded) {
                 team.players.forEachIndexed { index, player ->
                     if (index > 0) HorizontalDivider()
-                    Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CricketMonogram(player.name, teamColor, Modifier.size(42.dp), player.jerseyNumber?.toString())
+                        Column(Modifier.weight(1f)) {
                         Text(
                             player.nickname.takeIf { it.isNotBlank() }?.let {
                                 "${player.name} ($it)"
@@ -317,6 +347,16 @@ private fun TeamCard(
                             ).joinToString(" • "),
                             style = MaterialTheme.typography.bodySmall
                         )
+                        val leadership = when (player.id) {
+                            team.captainId -> "Captain"
+                            team.viceCaptainId -> "Vice-captain"
+                            else -> null
+                        }
+                        leadership?.let {
+                            Text(it, style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary)
+                        }
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(
@@ -385,7 +425,19 @@ private fun CreateTeamDialog(
             ) {
                 OutlinedTextField(name, { name = it }, label = { Text("Team name") }, singleLine = true)
                 OutlinedTextField(location, { location = it }, label = { Text("Location") }, singleLine = true)
-                OutlinedTextField(color, { color = it }, label = { Text("Team color (#RRGGBB)") }, singleLine = true)
+                Text("TEAM COLOUR", style = MaterialTheme.typography.labelMedium)
+                listOf("#2E7D32", "#1565C0", "#C62828", "#6A1B9A", "#EF6C00", "#263238").chunked(3).forEach { palette ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        palette.forEach { hex ->
+                            FilterChip(
+                                selected = color.equals(hex, ignoreCase = true),
+                                onClick = { color = hex },
+                                label = { Box(Modifier.size(24.dp).clip(CircleShape).background(parseTeamColor(hex) ?: MaterialTheme.colorScheme.primary)) }
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(color, { color = it }, label = { Text("Custom colour (#RRGGBB)") }, singleLine = true)
                 if (name.trim().length > 40) {
                     Text(
                         "Team names can be at most 40 characters.",
@@ -487,4 +539,21 @@ private fun AddPlayerDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+
+@Composable
+private fun CricketMonogram(name: String, color: Color, modifier: Modifier = Modifier, jersey: String? = null) {
+    val initials = name.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        .take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "?" }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = color,
+        contentColor = if (color.luminance() > 0.42f) Color.Black else Color.White
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(jersey ?: initials, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+    }
 }
