@@ -102,26 +102,28 @@ class TournamentViewModel @Inject constructor(
     init {
         combine(repository.observeFixtures(), matches.observeMatches()) { fixtures, matchList ->
             val matchById = matchList.associateBy { it.id }
-            val winnersByMatchNumber = fixtures.mapNotNull { fixture ->
-                val match = fixture.matchId?.let(matchById::get) ?: return@mapNotNull null
-                if (match.status != MatchStatus.COMPLETED) return@mapNotNull null
-                val winnerName = match.result?.winnerName ?: return@mapNotNull null
-                val winner = listOf(fixture.homeTeam, fixture.awayTeam)
-                    .firstOrNull { it.name.equals(winnerName, ignoreCase = true) }
-                    ?: return@mapNotNull null
-                fixture.matchNumber to winner
-            }.toMap()
-            val resolvedFixtures = com.fegc.gullycricket.domain.model.resolveKnockoutFixtureParticipants(
-                fixtures.map { fixture ->
-                    com.fegc.gullycricket.domain.model.TournamentFixture(
-                        round = fixture.round,
-                        matchNumber = fixture.matchNumber,
-                        homeTeam = fixture.homeTeam,
-                        awayTeam = fixture.awayTeam
-                    )
-                },
-                winnersByMatchNumber
-            ).associateBy { it.round to it.matchNumber }
+            val resolvedFixtures = fixtures.groupBy { it.tournamentId }.values.flatMap { tournamentFixtures ->
+                val winnersByMatchNumber = tournamentFixtures.mapNotNull { fixture ->
+                    val match = fixture.matchId?.let(matchById::get) ?: return@mapNotNull null
+                    if (match.status != MatchStatus.COMPLETED) return@mapNotNull null
+                    val winnerName = match.result?.winnerName ?: return@mapNotNull null
+                    val winner = listOf(fixture.homeTeam, fixture.awayTeam)
+                        .firstOrNull { it.name.equals(winnerName, ignoreCase = true) }
+                        ?: return@mapNotNull null
+                    fixture.matchNumber to winner
+                }.toMap()
+                com.fegc.gullycricket.domain.model.resolveKnockoutFixtureParticipants(
+                    tournamentFixtures.map { fixture ->
+                        com.fegc.gullycricket.domain.model.TournamentFixture(
+                            round = fixture.round,
+                            matchNumber = fixture.matchNumber,
+                            homeTeam = fixture.homeTeam,
+                            awayTeam = fixture.awayTeam
+                        )
+                    },
+                    winnersByMatchNumber
+                ).map { it.round to it.matchNumber to it }
+            }.associate { (roundAndMatch, fixture) -> roundAndMatch to fixture }
             val displayedFixtures = fixtures.map { fixture ->
                 val linkedMatch = fixture.matchId?.let(matchById::get)
                 val resolved = resolvedFixtures[fixture.round to fixture.matchNumber]
