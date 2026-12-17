@@ -103,13 +103,14 @@ class TournamentViewModel @Inject constructor(
     init {
         combine(repository.observeFixtures(), matches.observeMatches()) { fixtures, matchList ->
             val matchById = matchList.associateBy { it.id }
-            val resolvedFixtures = fixtures.groupBy { it.tournamentId }.values.flatMap { tournamentFixtures ->
+            val resolvedFixtures = fixtures.groupBy { it.tournamentId }.flatMap { (tournamentId, tournamentFixtures) ->
                 val winnersByMatchNumber = tournamentFixtures.mapNotNull { fixture ->
                     val match = fixture.matchId?.let(matchById::get) ?: return@mapNotNull null
                     if (match.status != MatchStatus.COMPLETED) return@mapNotNull null
-                    val winnerName = match.result?.winnerName ?: return@mapNotNull null
+                    val winnerName = match.result?.winnerName?.trim()?.takeIf(String::isNotEmpty)
+                        ?: return@mapNotNull null
                     val winner = listOf(fixture.homeTeam, fixture.awayTeam)
-                        .firstOrNull { it.name.equals(winnerName, ignoreCase = true) }
+                        .firstOrNull { it.name.trim().equals(winnerName, ignoreCase = true) }
                         ?: return@mapNotNull null
                     fixture.matchNumber to winner
                 }.toMap()
@@ -123,11 +124,11 @@ class TournamentViewModel @Inject constructor(
                         )
                     },
                     winnersByMatchNumber
-                ).map { it.round to it.matchNumber to it }
-            }.associate { (roundAndMatch, fixture) -> roundAndMatch to fixture }
+                ).map { Triple(tournamentId, it.round, it.matchNumber) to it }
+            }.toMap()
             val displayedFixtures = fixtures.map { fixture ->
                 val linkedMatch = fixture.matchId?.let(matchById::get)
-                val resolved = resolvedFixtures[fixture.round to fixture.matchNumber]
+                val resolved = resolvedFixtures[Triple(fixture.tournamentId, fixture.round, fixture.matchNumber)]
                 fixture.copy(
                     homeTeam = resolved?.homeTeam ?: fixture.homeTeam,
                     awayTeam = resolved?.awayTeam ?: fixture.awayTeam,
