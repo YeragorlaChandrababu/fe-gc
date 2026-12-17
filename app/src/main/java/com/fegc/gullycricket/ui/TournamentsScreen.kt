@@ -266,29 +266,9 @@ private fun SharedTournamentCard(
         .filter { it.status == TeamRegistrationStatus.APPROVED }
         .map { com.fegc.gullycricket.domain.model.TournamentTeam(it.teamId, it.teamName) }
     val resolvedSharedFixtures = remember(fixtures, matchSummaries) {
-        val winnersByMatchNumber = fixtures.mapNotNull { fixture ->
-            val summary = fixture.matchId?.let { id -> matchSummaries.firstOrNull { it.id == id } }
-                ?: return@mapNotNull null
-            if (!summary.status.equals("COMPLETED", ignoreCase = true)) return@mapNotNull null
-            val result = summary.result?.trim()?.takeIf(String::isNotEmpty)
-                ?: return@mapNotNull null
-            val winnerName = summary.winnerName?.trim()?.takeIf(String::isNotEmpty)
-                ?: return@mapNotNull null
-            val winner = listOf(fixture.homeTeam, fixture.awayTeam).firstOrNull { team ->
-                team.name.trim().equals(winnerName, ignoreCase = true)
-            } ?: return@mapNotNull null
-            fixture.matchNumber to winner
-        }.toMap()
-        com.fegc.gullycricket.domain.model.resolveKnockoutFixtureParticipants(
-            fixtures.map { fixture ->
-                com.fegc.gullycricket.domain.model.TournamentFixture(
-                    round = fixture.round,
-                    matchNumber = fixture.matchNumber,
-                    homeTeam = fixture.homeTeam,
-                    awayTeam = fixture.awayTeam
-                )
-            },
-            winnersByMatchNumber
+        com.fegc.gullycricket.domain.model.resolveSharedKnockoutFixtureParticipants(
+            fixtures,
+            matchSummaries
         ).associateBy { it.round to it.matchNumber }
     }
 
