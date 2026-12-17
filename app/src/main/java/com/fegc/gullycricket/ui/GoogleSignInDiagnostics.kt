@@ -6,9 +6,14 @@ import android.os.Build
 import java.security.MessageDigest
 import java.util.Locale
 
+internal data class SigningFingerprints(val sha1: String, val sha256: String)
+
+internal fun formatSigningDigest(bytes: ByteArray): String =
+    bytes.joinToString(":") { "%02X".format(Locale.US, it.toInt() and 0xff) }
+
 /** Public signing certificate fingerprints, never private keys or account tokens. */
 @Suppress("DEPRECATION")
-internal fun installedSigningFingerprints(context: Context): String = runCatching {
+internal fun installedSigningCertificates(context: Context): List<SigningFingerprints> = runCatching {
     val manager = context.packageManager
     val certificates = if (Build.VERSION.SDK_INT >= 28) {
         manager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
@@ -16,14 +21,14 @@ internal fun installedSigningFingerprints(context: Context): String = runCatchin
     } else {
         manager.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES).signatures.orEmpty()
     }
-    buildString {
-        appendLine("Package: ${context.packageName}")
-        certificates.forEach { certificate ->
-            listOf("SHA-1", "SHA-256").forEach { algorithm ->
-                val fingerprint = MessageDigest.getInstance(algorithm).digest(certificate.toByteArray())
-                    .joinToString(":") { "%02X".format(Locale.US, it.toInt() and 0xff) }
-                appendLine("$algorithm: $fingerprint")
-            }
-        }
-    }.trim()
-}.getOrElse { "Signing fingerprints could not be read. Use the APK's apksigner verify --print-certs report." }
+    certificates.map { certificate ->
+        val bytes = certificate.toByteArray()
+        SigningFingerprints(
+            formatSigningDigest(MessageDigest.getInstance("SHA-1").digest(bytes)),
+            formatSigningDigest(MessageDigest.getInstance("SHA-256").digest(bytes))
+        )
+    }.also { values ->
+        require(values.all { it.sha1.matches(Regex("([0-9A-F]{2}:){19}[0-9A-F]{2}")) &&
+            it.sha256.matches(Regex("([0-9A-F]{2}:){31}[0-9A-F]{2}")) })
+    }
+}.getOrDefault(emptyList())

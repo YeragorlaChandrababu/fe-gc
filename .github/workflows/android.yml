@@ -66,6 +66,26 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk > apk-signing-fingerprints.txt
           cat apk-signing-fingerprints.txt
+          if [ -f app/google-services.json ]; then
+            python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+          package = "com.fegc.gullycricket"
+          report = Path("apk-signing-fingerprints.txt").read_text()
+          actual = {re.sub(r"[^0-9a-f]", "", s.lower()) for s in re.findall(r"certificate SHA-1 digest:\s*([0-9a-fA-F:]+)", report)}
+          config = json.loads(Path("app/google-services.json").read_text())
+          clients = [c for c in config.get("client", []) if c.get("client_info", {}).get("android_client_info", {}).get("package_name") == package]
+          oauth = [o for c in clients for o in c.get("oauth_client", [])]
+          registered = {re.sub(r"[^0-9a-f]", "", o.get("android_info", {}).get("certificate_hash", "").lower())
+                        for o in oauth if o.get("client_type") == 1 and o.get("android_info", {}).get("package_name") == package}
+          if not any(o.get("client_type") == 3 and o.get("client_id") for o in oauth):
+              print("::warning title=Missing Google OAuth client::Enable Google sign-in in Firebase and refresh google-services.json.")
+          if not actual or not actual.intersection(registered):
+              print("::warning title=APK signing mismatch or stale Firebase config::APK SHA-1 is not listed in the bundled Android OAuth client configuration. Verify Firebase registration and refresh the config.")
+          else:
+              print("APK SHA-1 matches an Android OAuth certificate in bundled Firebase configuration.")
+          PY
+          fi
           echo '### APK signing certificate' >> "$GITHUB_STEP_SUMMARY"
           cat apk-signing-fingerprints.txt >> "$GITHUB_STEP_SUMMARY"
 

@@ -31,7 +31,7 @@ private val LightColorScheme = lightColorScheme(
     outline = Color(0xFF718176), outlineVariant = Color(0xFFC5D0C8)
 )
 
-private val DarkColorScheme = darkColorScheme(
+internal val DarkColorScheme = darkColorScheme(
     primary = Color(0xFF82E5AE), onPrimary = Color(0xFF073820),
     primaryContainer = Color(0xFF174B32), onPrimaryContainer = Color(0xFFC5F2D5),
     secondary = Color(0xFFB3D1C1), onSecondary = Color(0xFF203C30),

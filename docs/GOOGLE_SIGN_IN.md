@@ -3,7 +3,7 @@
 The account picker is not proof of authentication. The app must receive a Google ID token, exchange it for a Firebase session, and then load the cricket profile independently.
 
 ## Verify the installed build
-1. In Account, choose Google sign-in help and copy the package and SHA-1/SHA-256 fingerprints. Alternatively use the signing report in the Android CI artifact.
+1. In Account, choose Google sign-in help and use the separate Copy SHA-1 and Copy SHA-256 buttons. Paste the values directly into Firebase. SHA-1 must have 20 two-digit groups (59 characters with separators); SHA-256 must have 32 groups (95 characters). Alternatively use the signing report from the exact APK's Android CI artifact.
 2. Open Firebase Console > Project settings > Your apps. Select the Android app with package `com.fegc.gullycricket`. Register the exact signing certificate fingerprints.
 3. In Authentication > Sign-in method, ensure Google is enabled and its support email is configured.
 4. Download a fresh google-services.json and replace the GitHub Actions secret FIREBASE_GOOGLE_SERVICES_JSON. For local builds use app/google-services.json (not committed).

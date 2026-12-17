@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.ui.text.font.FontFamily
 import androidx.credentials.CredentialManager
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.exceptions.GetCredentialException
@@ -270,23 +272,39 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
         }
     }
     if (showGoogleHelp) {
-        val diagnostics = remember(context) { installedSigningFingerprints(context) }
+        val certificates = remember(context) { installedSigningCertificates(context) }
+        var copied by remember { mutableStateOf<String?>(null) }
+        fun copyFingerprint(label: String, value: String) {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
+            copied = "$label copied"
+        }
         AlertDialog(
             onDismissRequest = { showGoogleHelp = false },
             title = { Text("Google sign-in setup") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Register the signing fingerprints of this installed APK in Firebase project settings. Then download an updated google-services.json and rebuild.")
-                    Text(diagnostics, style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Register these exact APK fingerprints in Firebase project settings, then refresh google-services.json. Keep the same APK signing key for future builds.")
+                    CricketFactRow("Package", context.packageName)
+                    if (certificates.isEmpty()) {
+                        Text("No signing certificate could be read. Use the APK's apksigner verification report.")
+                    }
+                    certificates.forEachIndexed { index, certificate ->
+                        if (certificates.size > 1) Text("Signer ${index + 1}", style = MaterialTheme.typography.titleSmall)
+                        listOf("SHA-1" to certificate.sha1, "SHA-256" to certificate.sha256).forEach { (label, value) ->
+                            Text("$label · ${value.split(':').size} bytes", style = MaterialTheme.typography.labelMedium)
+                            SelectionContainer {
+                                Text(value, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                            }
+                            OutlinedButton(onClick = { copyFingerprint(label, value) }, modifier = Modifier.fillMaxWidth()) {
+                                Text("Copy $label")
+                            }
+                        }
+                    }
+                    copied?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("APK signing fingerprints", diagnostics))
-                }) { Text("Copy fingerprints") }
-            },
-            dismissButton = { TextButton(onClick = { showGoogleHelp = false }) { Text("Close") } }
+            confirmButton = { TextButton(onClick = { showGoogleHelp = false }) { Text("Close") } }
         )
     }
     if (showSignOut) {

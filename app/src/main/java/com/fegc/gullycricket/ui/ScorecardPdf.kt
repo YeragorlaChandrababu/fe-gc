@@ -1,7 +1,8 @@
 package com.fegc.gullycricket.ui
 
 import android.graphics.Canvas
-import android.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.fegc.gullycricket.ui.theme.DarkColorScheme
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
@@ -31,9 +32,14 @@ internal fun writeScorecardPdf(match: MatchSession, output: OutputStream) {
 
 private class ReportLayout(private val document: PdfDocument, private val matchName: String) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val green = Color.rgb(18, 91, 69)
-    private val muted = Color.rgb(75, 85, 81)
-    private val ink = Color.rgb(20, 29, 25)
+    private val palette = DarkColorScheme
+    private val green = palette.primary.toArgb()
+    private val muted = palette.onSurfaceVariant.toArgb()
+    private val ink = palette.onSurface.toArgb()
+    private val header = palette.primaryContainer.toArgb()
+    private val headerInk = palette.onPrimaryContainer.toArgb()
+    private val rowEven = palette.surfaceContainer.toArgb()
+    private val rowOdd = palette.surface.toArgb()
     private val left = 40f
     private val right = 555f
     private var pageNumber = 0
@@ -46,8 +52,10 @@ private class ReportLayout(private val document: PdfDocument, private val matchN
     private fun newPage() {
         if (pageNumber > 0) finishPage()
         page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
-        rect(left, 34f, right, 65f, green)
-        draw("GULLY CRICKET PRO", left + 12, 54f, 13f, Color.WHITE, true)
+        canvas.drawColor(palette.background.toArgb())
+        rect(left, 34f, right, 65f, header)
+        rect(left, 34f, left + 4f, 65f, green)
+        draw("GULLY CRICKET PRO", left + 12, 54f, 13f, headerInk, true)
         y = 77f
         wrap(matchName, 12f, right - left, true).take(3).forEach {
             draw(it, left, y + 12f, 12f, ink, true)
@@ -114,10 +122,10 @@ private class ReportLayout(private val document: PdfDocument, private val matchN
     fun table(headers: List<String>, widths: List<Float>, rows: List<List<String>>) {
         if (rows.isEmpty()) { text("No entries recorded."); return }
         fun header() {
-            rect(left, y, right, y + 21f, green)
+            rect(left, y, right, y + 21f, header)
             var x = left
             headers.forEachIndexed { i, label ->
-                draw(label, if (i == 0) x + 5 else x + widths[i] - 5, y + 14f, 9f, Color.WHITE, true, i > 0)
+                draw(label, if (i == 0) x + 5 else x + widths[i] - 5, y + 14f, 9f, headerInk, true, i > 0)
                 x += widths[i]
             }
             y += 21f
@@ -132,11 +140,11 @@ private class ReportLayout(private val document: PdfDocument, private val matchN
                 if (y + 21f > 782f) { newPage(); header() }
                 val count = minOf(lineCount - offset, ((782f - y - 8f) / 12f).toInt().coerceAtLeast(1))
                 val rowHeight = 8f + count * 12f
-                if (rowIndex % 2 == 0) rect(left, y, right, y + rowHeight, Color.rgb(240, 246, 243))
+                rect(left, y, right, y + rowHeight, if (rowIndex % 2 == 0) rowEven else rowOdd)
                 var x = left
                 cells.forEachIndexed { i, lines ->
                     lines.drop(offset).take(count).forEachIndexed { j, line ->
-                        draw(line, if (i == 0) x + 5 else x + widths[i] - 5, y + 13 + j * 12f, 9f, ink, i == 0, i > 0)
+                        draw(line, if (i == 0) x + 5 else x + widths[i] - 5, y + 13 + j * 12f, 9f, if (i == 1 && headers[i] == "Score") green else ink, i == 0 || headers[i] == "Score", i > 0)
                     }
                     x += widths[i]
                 }
