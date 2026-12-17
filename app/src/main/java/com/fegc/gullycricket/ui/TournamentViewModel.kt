@@ -218,6 +218,14 @@ class TournamentViewModel @Inject constructor(
                         overs = old?.overs ?: 5, matchId = old?.matchId
                     )
                 }
+                val linkedFixtures = existing.values.filter { it.matchId != null }
+                require(linkedFixtures.all { old ->
+                    fixtures.any { next ->
+                        next.id == old.id &&
+                            next.homeTeam.id == old.homeTeam.id &&
+                            next.awayTeam.id == old.awayTeam.id
+                    }
+                }) { "A shared fixture linked to a match cannot be removed or reassigned" }
                 organizationRepository.saveTournamentFixtures(tournamentId, fixtures)
             } catch (error: Exception) { reportError("Could not save shared tournament fixtures", error) }
         }
