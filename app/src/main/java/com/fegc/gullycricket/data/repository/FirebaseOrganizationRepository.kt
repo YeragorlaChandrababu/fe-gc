@@ -26,6 +26,7 @@ import com.fegc.gullycricket.domain.model.TournamentProfile
 import com.fegc.gullycricket.domain.model.PersistedTournamentFixture
 import com.fegc.gullycricket.domain.model.TournamentFixtureStatus
 import com.fegc.gullycricket.domain.model.TournamentTeam
+import com.fegc.gullycricket.domain.model.TournamentTeam
 import com.fegc.gullycricket.domain.model.TournamentMemberRole
 import com.fegc.gullycricket.domain.model.PublicMatch
 import com.fegc.gullycricket.domain.model.TournamentTeamRegistration
@@ -1188,7 +1189,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             val ids = registrations.filter { it.getString("status") == "PENDING" || it.getString("status") == "APPROVED" }
                 .mapNotNull { it.getString("teamId") }.distinct()
             if (ids.isEmpty()) return@forEach
-            val available = tournamentDao.getTeams(ids).map { it.id }.toSet()
+            val available = database.tournamentDao().getTeams(ids).map { it.id }.toSet()
             val localTeamIds = ids.filter { it in available }
             if (localTeamIds.size < 2) return@forEach
             val now = System.currentTimeMillis()
