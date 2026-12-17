@@ -76,6 +76,8 @@ fun HomeScreen(
     val activeFromDate = fromDate
     val activeThroughDate = throughDate
     val teams = matches.flatMap { listOf(it.homeTeam, it.awayTeam) }.distinct().sorted()
+    val activeMatches = matches.filter { it.status != MatchStatus.COMPLETED }
+        .sortedByDescending { it.createdAt }
     val visibleMatches = matches.filter { match ->
         val queryMatches = query.isBlank() ||
             match.homeTeam.contains(query, ignoreCase = true) ||
@@ -129,20 +131,50 @@ fun HomeScreen(
                 .padding(horizontal = 16.dp)
         ) {
             Spacer(Modifier.height(12.dp))
-            Text(
-                "Live scores, team insights, and tournament updates.",
-                style = MaterialTheme.typography.bodyLarge
-            )
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = onNewMatch, modifier = Modifier.fillMaxWidth()) {
-                Text("Create match")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                ),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
+            ) {
+                Column(
+                    Modifier.padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("YOUR CRICKET HUB", style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("Every over. Every moment.", style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("Create matches, follow live action and track your season.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Button(onClick = onNewMatch, modifier = Modifier.fillMaxWidth()) {
+                        Text("＋  Create a match")
+                    }
+                    if (activeMatches.isNotEmpty()) {
+                        TextButton(
+                            onClick = { onOpenMatch(activeMatches.first().id) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Resume ${activeMatches.first().homeTeam} vs ${activeMatches.first().awayTeam}")
+                        }
+                    }
+                }
             }
             TextButton(onClick = onPublicContent, modifier = Modifier.fillMaxWidth()) {
-                Text("Public scores & tournament tables")
+                Text("Explore public scores & tournament tables")
             }
             HomeStatistics(matches)
             Spacer(Modifier.height(12.dp))
-            Text("Recent matches", style = MaterialTheme.typography.titleLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Recent matches", style = MaterialTheme.typography.titleLarge)
+                Text("${matches.size} total", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
