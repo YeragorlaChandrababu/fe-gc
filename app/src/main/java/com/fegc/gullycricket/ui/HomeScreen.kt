@@ -52,6 +52,9 @@ fun HomeScreen(
     onNewMatch: () -> Unit,
     onMenu: () -> Unit,
     onPublicContent: () -> Unit,
+    onTeams: () -> Unit,
+    onTournaments: () -> Unit,
+    onStatistics: () -> Unit,
     publicContentViewModel: PublicContentViewModel?,
     onOpenMatch: (String) -> Unit,
     onOpenScorecard: (String) -> Unit
@@ -69,6 +72,7 @@ fun HomeScreen(
     ) { publicContentViewModel?.clearError() }
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
+    var showFilters by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("All") }
     var selectedTeam by remember { mutableStateOf<String?>(null) }
     var fromDate by remember { mutableStateOf<Long?>(null) }
@@ -131,43 +135,40 @@ fun HomeScreen(
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Spacer(Modifier.height(12.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = androidx.compose.material3.CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                ),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp)
-            ) {
-                Column(
-                    Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text("YOUR CRICKET HUB", style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("Every over. Every moment.", style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("Create matches, follow live action and track your season.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Button(onClick = onNewMatch, modifier = Modifier.fillMaxWidth()) {
-                        Text("＋  Create a match")
+                    CricketHero(
+                        "MATCH DAY",
+                        if (activeMatches.isEmpty()) "Ready to play?" else "Pick up the action",
+                        "Your matches, teams and tournaments in one place."
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DashboardMetric("Active", activeMatches.size.toString(), Modifier.weight(1f))
+                            DashboardMetric("Completed", matches.count { it.status == MatchStatus.COMPLETED }.toString(), Modifier.weight(1f))
+                        }
+                        Button(onClick = onNewMatch, modifier = Modifier.fillMaxWidth()) { Text("Create match") }
                     }
-                    if (activeMatches.isNotEmpty()) {
-                        TextButton(
-                            onClick = { onOpenMatch(activeMatches.first().id) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Resume ${activeMatches.first().homeTeam} vs ${activeMatches.first().awayTeam}")
+                    activeMatches.firstOrNull()?.let { match ->
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MatchStatusPill(match.status)
+                                Text("${match.homeTeam} vs ${match.awayTeam}", style = MaterialTheme.typography.titleMedium)
+                                Text("${match.battingTeam}  ${match.innings.runs}/${match.innings.wickets}", style = MaterialTheme.typography.headlineSmall)
+                                Text("${match.innings.overs} overs · ${match.oversLimit} overs limit")
+                                Button(onClick = { onOpenMatch(match.id) }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (match.status == MatchStatus.AWAITING_SECOND_INNINGS) "Start chase" else "Resume scoring")
+                                }
+                            }
                         }
                     }
-                }
-            }
-            TextButton(onClick = onPublicContent, modifier = Modifier.fillMaxWidth()) {
-                Text("Explore public scores & tournament tables")
-            }
-            HomeStatistics(matches)
-            Spacer(Modifier.height(12.dp))
+                    Text("Explore", style = MaterialTheme.typography.titleLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DashboardShortcut("Live scores", "Public match centre", onPublicContent, Modifier.weight(1f))
+                        DashboardShortcut("Teams", "Manage squads", onTeams, Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DashboardShortcut("Tournaments", "Fixtures & tables", onTournaments, Modifier.weight(1f))
+                        DashboardShortcut("Statistics", "Player performance", onStatistics, Modifier.weight(1f))
+                    }
+                    HomeStatistics(matches)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -195,6 +196,10 @@ fun HomeScreen(
                     )
                 }
             }
+            TextButton(onClick = { showFilters = !showFilters }) {
+                Text(if (showFilters) "Hide advanced filters" else "Team and date filters")
+            }
+            if (showFilters) {
             if (teams.isNotEmpty()) {
                 Row(
                     modifier = Modifier.horizontalScroll(
@@ -232,6 +237,7 @@ fun HomeScreen(
                     ) { Text("Clear") }
                 }
             }
+            }
             if (activeFromDate != null &&
                 activeThroughDate != null &&
                 activeFromDate > activeThroughDate
@@ -246,7 +252,7 @@ fun HomeScreen(
             if (visibleMatches.isEmpty()) {
                 item { Text(if (matches.isEmpty()) "Your saved matches will appear here." else "No matches found.") }
             } else {
-                    items(visibleMatches, key = MatchSession::id) { match ->
+                    items(visibleMatches.sortedByDescending { it.createdAt }, key = MatchSession::id) { match ->
                         MatchCard(
                             match = match,
                             currentAccountId = publicContent.accountId,
@@ -364,7 +370,8 @@ private fun MatchCard(
     var showAccessDialog by remember { mutableStateOf(false) }
     var recipientId by remember(match.id) { mutableStateOf("") }
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            MatchStatusPill(match.status)
             Text(
                 "${match.homeTeam} vs ${match.awayTeam}",
                 style = MaterialTheme.typography.titleMedium

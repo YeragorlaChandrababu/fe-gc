@@ -3,6 +3,11 @@ package com.fegc.gullycricket.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -61,8 +66,21 @@ fun GullyCricketTheme(
         else -> LightColorScheme
     }
 
+    val defaultTypography = Typography()
     MaterialTheme(
         colorScheme = colorScheme,
+        shapes = Shapes(
+            extraSmall = RoundedCornerShape(8.dp),
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape(16.dp),
+            large = RoundedCornerShape(22.dp),
+            extraLarge = RoundedCornerShape(28.dp)
+        ),
+        typography = defaultTypography.copy(
+            headlineSmall = defaultTypography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            titleLarge = defaultTypography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+            titleMedium = defaultTypography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+        ),
         content = content
     )
 }

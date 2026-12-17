@@ -1,6 +1,5 @@
 package com.fegc.gullycricket.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
@@ -15,22 +14,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.ui.platform.LocalContext
@@ -61,80 +55,21 @@ fun GullyCricketApp() {
     val scope = rememberCoroutineScope()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    var matchMenuExpanded by rememberSaveable { mutableStateOf(false) }
-    var manageMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    fun openDestination(route: String) {
+        scope.launch { drawerState.close() }
+        if (route != currentRoute) {
+            navController.navigate(route) {
+                popUpTo("home")
+                launchSingleTop = true
+            }
+        }
+    }
     ModalNavigationDrawer(
         drawerState = drawerState,
+        gesturesEnabled = drawerState.isOpen || currentRoute in setOf("home", "public", "teams", "tournaments", "account", "statistics"),
         drawerContent = {
-            ModalDrawerSheet {
-                Column(Modifier.padding(24.dp)) {
-                    Image(
-                        painter = painterResource(com.fegc.gullycricket.R.mipmap.ic_launcher),
-                        contentDescription = "Gully Cricket Pro logo",
-                        modifier = Modifier.size(72.dp)
-                    )
-                    Text(
-                        "Gully Cricket Pro",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-                NavigationDrawerItem(
-                    label = { Text("Home") },
-                    selected = currentRoute == "home",
-                    onClick = {
-                        scope.launch { drawerState.close() }
-                        navController.navigate("home") { launchSingleTop = true }
-                    }
-                )
-                NavigationDrawerItem(
-                    label = { Text(if (matchMenuExpanded) "Matches  ▾" else "Matches  ▸") },
-                    selected = false,
-                    onClick = { matchMenuExpanded = !matchMenuExpanded }
-                )
-                if (matchMenuExpanded) {
-                    Column(Modifier.padding(start = 16.dp)) {
-                        DrawerDestination(
-                            label = "Create match",
-                            selected = currentRoute == "setup",
-                            onClick = {
-                                scope.launch { drawerState.close() }
-                                navController.navigate("setup")
-                            }
-                        )
-                        DrawerDestination(
-                            label = "Public scores & tables",
-                            selected = currentRoute == "public",
-                            onClick = {
-                                scope.launch { drawerState.close() }
-                                navController.navigate("public") { launchSingleTop = true }
-                            }
-                        )
-                    }
-                }
-                NavigationDrawerItem(
-                    label = { Text(if (manageMenuExpanded) "Manage  ▾" else "Manage  ▸") },
-                    selected = false,
-                    onClick = { manageMenuExpanded = !manageMenuExpanded }
-                )
-                if (manageMenuExpanded) {
-                    Column(Modifier.padding(start = 16.dp)) {
-                        listOf(
-                            "Teams" to "teams",
-                            "Tournaments" to "tournaments",
-                            "Statistics" to "statistics",
-                            "Account" to "account"
-                        ).forEach { (label, route) ->
-                            DrawerDestination(
-                                label = label,
-                                selected = currentRoute == route,
-                                onClick = {
-                                    scope.launch { drawerState.close() }
-                                    navController.navigate(route) { launchSingleTop = true }
-                                }
-                            )
-                        }
-                    }
-                }
+            CricketNavigationDrawer(currentRoute, firebaseAvailable, ::openDestination) {
+                scope.launch { drawerState.close() }
             }
         }
     ) {
@@ -142,13 +77,13 @@ fun GullyCricketApp() {
             Triple("home", "Home", Icons.Filled.Home),
             Triple("public", "Scores", Icons.Filled.Search),
             Triple("teams", "Teams", Icons.Filled.Person),
-            Triple("tournaments", "Cups", Icons.Filled.Star),
+            Triple("tournaments", "Leagues", Icons.Filled.Star),
             Triple("account", "Account", Icons.Filled.AccountCircle)
         )
         Scaffold(
             bottomBar = {
                 if (destinations.any { it.first == currentRoute }) {
-                    NavigationBar {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
                         destinations.forEach { (route, label, icon) ->
                             NavigationBarItem(
                                 selected = currentRoute == route,
@@ -179,7 +114,10 @@ fun GullyCricketApp() {
                     viewModel = scoringViewModel,
                     onNewMatch = { navController.navigate("setup") },
                     onMenu = { scope.launch { drawerState.open() } },
-                    onPublicContent = { navController.navigate("public") },
+                    onPublicContent = { openDestination("public") },
+                    onTeams = { openDestination("teams") },
+                    onTournaments = { openDestination("tournaments") },
+                    onStatistics = { openDestination("statistics") },
                     publicContentViewModel = publicContentViewModel,
                     onOpenMatch = { matchId -> navController.navigate("score/$matchId") },
                     onOpenScorecard = { matchId -> navController.navigate("scorecard/$matchId") }
@@ -383,15 +321,3 @@ fun GullyCricketApp() {
     }
 }
 
-@Composable
-private fun DrawerDestination(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    NavigationDrawerItem(
-        label = { Text(label) },
-        selected = selected,
-        onClick = onClick
-    )
-}

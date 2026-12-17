@@ -231,10 +231,12 @@ private fun ScoringContent(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            "${match.homeTeam} vs ${match.awayTeam}",
-            style = MaterialTheme.typography.titleLarge
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("${match.homeTeam} vs ${match.awayTeam}", modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.titleLarge)
+            MatchStatusPill(match.status)
+        }
         if (match.status == MatchStatus.AWAITING_SECOND_INNINGS) {
             SecondInningsStartCard(
                 match = match,

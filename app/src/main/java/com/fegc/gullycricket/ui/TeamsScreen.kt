@@ -99,12 +99,24 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
             )
         }
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp)
         ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CricketHero(
+                        "SQUAD MANAGEMENT",
+                        "Your teams",
+                        "Manage squads, leadership and shared teams."
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DashboardMetric("Teams", teams.size.toString(), Modifier.weight(1f))
+                            DashboardMetric("Players", teams.sumOf { it.players.size }.toString(), Modifier.weight(1f))
+                        }
+                        Button(onClick = { showCreateTeam = true }, modifier = Modifier.fillMaxWidth()) { Text("Create team") }
+                    }
             OrganizationSyncConflictBanner(syncConflicts, viewModel::resolveConflictKeepLocal, viewModel::resolveConflictUseCloud)
             OutlinedButton(onClick = { showInvitations = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("My invitations (${invitations.size})") }
             val joinedTeams = joinedOrganizations.filter { it.organizationType == com.fegc.gullycricket.domain.model.OrganizationType.TEAM }
@@ -143,16 +155,13 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
+                }
+            }
             if (teams.isEmpty()) {
-                ManagementEmptyCard("Build your squad", "Create a team, add players and manage your roster in one place.", "Create team") { showCreateTeam = true }
+                item { ManagementEmptyCard("Build your squad", "Create a team, add players and manage your roster in one place.", "Create team") { showCreateTeam = true } }
             } else if (visibleTeams.isEmpty()) {
-                Text("No teams or players match that search.", modifier = Modifier.padding(16.dp))
+                item { Text("No teams or players match that search.", modifier = Modifier.padding(16.dp)) }
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
                     items(visibleTeams, key = TeamProfile::id) { team ->
                         TeamCard(
                             team = team,
@@ -166,7 +175,6 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
                             isPublishing = team.id in publishingTeamIds
                         )
                     }
-                }
             }
         }
     }

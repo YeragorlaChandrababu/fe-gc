@@ -52,10 +52,16 @@ fun PublicContentScreen(
     }
     var query by remember { mutableStateOf("") }
     var section by remember { mutableStateOf("All") }
+    var matchFilter by remember { mutableStateOf("All") }
     fun matchesSearch(match: PublicMatch) = query.isBlank() ||
         listOf(match.homeTeam, match.awayTeam, match.venue).any { it.contains(query, ignoreCase = true) }
-    val publicMatches = state.matches.filter(::matchesSearch).sortedByDescending { it.updatedAt }
-    val sharedMatches = state.sharedMatches.filter(::matchesSearch).sortedByDescending { it.updatedAt }
+    fun statusMatches(match: PublicMatch) = when (matchFilter) {
+        "Live" -> match.status.equals("IN_PROGRESS", true) || match.status.equals("AWAITING_SECOND_INNINGS", true)
+        "Final" -> match.status.equals("COMPLETED", true)
+        else -> true
+    }
+    val publicMatches = state.matches.filter { matchesSearch(it) && statusMatches(it) }.sortedByDescending { it.updatedAt }
+    val sharedMatches = state.sharedMatches.filter { matchesSearch(it) && statusMatches(it) }.sortedByDescending { it.updatedAt }
     val tournaments = state.tournaments.filter { it.name.contains(query, ignoreCase = true) ||
         it.standings.any { standing -> standing.teamName.contains(query, ignoreCase = true) } }
     val snackbarHostState = rememberAppSnackbarHostState()
@@ -119,7 +125,14 @@ fun PublicContentScreen(
                 }
             }
             if (section != "Tables") {
-                item { Text("Published match scores", style = MaterialTheme.typography.titleLarge) }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("All", "Live", "Final").forEach { option ->
+                            FilterChip(selected = matchFilter == option, onClick = { matchFilter = option }, label = { Text(option) })
+                        }
+                    }
+                    Text("Published match scores", style = MaterialTheme.typography.titleLarge)
+                }
                 if (publicMatches.isEmpty()) {
                     item { Text("No published matches match this view.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 } else {

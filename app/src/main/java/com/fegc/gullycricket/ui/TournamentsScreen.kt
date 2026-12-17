@@ -111,12 +111,24 @@ fun TournamentsScreen(
             )
         }
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp)
         ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CricketHero(
+                        "COMPETITION CENTRE",
+                        "Your tournaments",
+                        "Organize fixtures, registrations and standings."
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            DashboardMetric("Tournaments", tables.size.toString(), Modifier.weight(1f))
+                            DashboardMetric("Fixtures", savedFixtures.size.toString(), Modifier.weight(1f))
+                        }
+                        Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth(), enabled = teams.size >= 2) { Text("Create tournament") }
+                    }
             OrganizationSyncConflictBanner(syncConflicts, viewModel::resolveConflictKeepLocal, viewModel::resolveConflictUseCloud)
             OutlinedButton(onClick = { showInvitations = true }, modifier = Modifier.fillMaxWidth()) { Text("My invitations (${invitations.size})") }
             val joinedTournaments = joinedOrganizations.filter { it.organizationType == com.fegc.gullycricket.domain.model.OrganizationType.TOURNAMENT }
@@ -135,19 +147,15 @@ fun TournamentsScreen(
                 onClick = { acceptingTournamentInvite = true },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             ) { Text("Accept tournament invitation") }
+                }
+            }
             if (tables.isEmpty()) {
-                ManagementEmptyCard(
+                item { ManagementEmptyCard(
                     "Your next tournament",
                     if (teams.size < 2) "Add at least two teams in Teams & players to organize a tournament." else "Set up fixtures, standings and a competition format.",
                     if (teams.size < 2) null else "Create tournament"
-                ) { showCreate = true }
+                ) { showCreate = true } }
             } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(vertical = 12.dp)
-                ) {
                     items(tables, key = { it.tournament.id }) { table ->
                         TournamentCard(
                             table = table,
@@ -183,7 +191,6 @@ fun TournamentsScreen(
                             isCloudPublishing = table.tournament.id in publishingTournamentIds
                         )
                     }
-                }
             }
         }
     }

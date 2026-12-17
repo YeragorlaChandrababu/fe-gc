@@ -157,13 +157,16 @@ private fun ScorecardContent(match: MatchSession, modifier: Modifier = Modifier)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
+        CricketHero(
+            "MATCH SCORECARD",
             "${match.homeTeam} vs ${match.awayTeam}",
-            style = MaterialTheme.typography.titleLarge
-        )
-        Text(
-            "Toss: ${match.tossWinner} chose ${match.tossDecision.name.lowercase()}"
-        )
+            match.result?.statement ?: "Toss: ${match.tossWinner} chose ${match.tossDecision.name.lowercase()}"
+        ) {
+            DashboardMetric(match.firstBattingTeam, "${match.firstInnings.runs}/${match.firstInnings.wickets}", Modifier.fillMaxWidth())
+            match.secondInnings?.let {
+                DashboardMetric(match.secondBattingTeam, "${it.runs}/${it.wickets}", Modifier.fillMaxWidth())
+            }
+        }
         InningsScorecard(
             title = "1st innings",
             battingTeam = match.firstBattingTeam,

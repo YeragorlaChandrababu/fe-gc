@@ -3,6 +3,8 @@ package com.fegc.gullycricket.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,13 +73,15 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                "Sign in to share match scores and stay up to date across devices.",
-                style = MaterialTheme.typography.bodyLarge
-            )
+            CricketHero(
+                "YOUR ACCOUNT",
+                state.profile?.displayName?.takeIf { it.isNotBlank() } ?: if (state.account != null) "Cricket profile" else "Join your cricket community",
+                if (state.account != null) "Manage your profile, match backup and account access." else "Sign in to share match scores and back up your matches. Local scoring works without signing in."
+            ) { }
             if (state.account != null) {
                 LaunchedEffect(state.profile?.displayName) {
                     state.profile?.displayName?.let { displayName = it }
