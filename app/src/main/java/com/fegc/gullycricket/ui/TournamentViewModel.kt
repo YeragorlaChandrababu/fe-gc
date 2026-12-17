@@ -312,19 +312,23 @@ class TournamentViewModel @Inject constructor(
                     savedFixture.tournamentId == resolvedFixture.tournamentId) {
                     "Resolved fixture does not match the saved fixture"
                 }
+                require(savedFixture.matchId == null && resolvedFixture.matchId == null) {
+                    "This fixture is already linked to a match"
+                }
+                require(savedFixture.status == com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED &&
+                    resolvedFixture.status == com.fegc.gullycricket.domain.model.TournamentFixtureStatus.SCHEDULED) {
+                    "Only scheduled fixtures can be started"
+                }
+                require(!resolvedFixture.homeTeam.isKnockoutPlaceholder() &&
+                    !resolvedFixture.awayTeam.isKnockoutPlaceholder()) {
+                    "Both knockout participants must be confirmed before starting"
+                }
                 val participantsChanged =
                     savedFixture.homeTeam.id != resolvedFixture.homeTeam.id ||
                         savedFixture.homeTeam.name != resolvedFixture.homeTeam.name ||
                         savedFixture.awayTeam.id != resolvedFixture.awayTeam.id ||
                         savedFixture.awayTeam.name != resolvedFixture.awayTeam.name
                 if (participantsChanged) {
-                    require(!resolvedFixture.homeTeam.isKnockoutPlaceholder() &&
-                        !resolvedFixture.awayTeam.isKnockoutPlaceholder()) {
-                        "Both knockout participants must be confirmed before starting"
-                    }
-                    require(savedFixture.matchId == null) {
-                        "A fixture linked to a match cannot be reassigned"
-                    }
                     organizationRepository.updateTournamentFixture(resolvedFixture)
                 }
                 onReady(resolvedFixture)
