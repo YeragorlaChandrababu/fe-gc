@@ -293,6 +293,46 @@ class TournamentViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Persists knockout participants resolved from completed shared matches before
+     * allowing a manager to create the next match. The callback only runs after
+     * the cloud fixture update succeeds, preventing a match from being created
+     * against participants that exist only in the local UI projection.
+     */
+    fun prepareSharedFixtureForStart(
+        savedFixture: PersistedTournamentFixture,
+        resolvedFixture: PersistedTournamentFixture,
+        onReady: (PersistedTournamentFixture) -> Unit
+    ) {
+        viewModelScope.launch {
+            clearError()
+            try {
+                require(savedFixture.id == resolvedFixture.id &&
+                    savedFixture.tournamentId == resolvedFixture.tournamentId) {
+                    "Resolved fixture does not match the saved fixture"
+                }
+                val participantsChanged =
+                    savedFixture.homeTeam.id != resolvedFixture.homeTeam.id ||
+                        savedFixture.homeTeam.name != resolvedFixture.homeTeam.name ||
+                        savedFixture.awayTeam.id != resolvedFixture.awayTeam.id ||
+                        savedFixture.awayTeam.name != resolvedFixture.awayTeam.name
+                if (participantsChanged) {
+                    require(!resolvedFixture.homeTeam.isKnockoutPlaceholder() &&
+                        !resolvedFixture.awayTeam.isKnockoutPlaceholder()) {
+                        "Both knockout participants must be confirmed before starting"
+                    }
+                    require(savedFixture.matchId == null) {
+                        "A fixture linked to a match cannot be reassigned"
+                    }
+                    organizationRepository.updateTournamentFixture(resolvedFixture)
+                }
+                onReady(resolvedFixture)
+            } catch (error: Exception) {
+                reportError("Could not prepare shared fixture", error)
+            }
+        }
+    }
+
     fun publish(tournament: TournamentProfile) {
         if (tournament.id in _publishingTournamentIds.value ||
             tournament.id in _publishedTournamentIds.value
