@@ -13,6 +13,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -57,20 +61,20 @@ fun MatchSetupScreen(
     initialAwayTeamName: String? = null
 ) {
     val isSharedFixture = initialHomeTeamName != null && initialAwayTeamName != null
-    var homeTeam by remember(initialHomeTeamId, initialHomeTeamName) { mutableStateOf(initialHomeTeamName.orEmpty()) }
-    var awayTeam by remember(initialAwayTeamId, initialAwayTeamName) { mutableStateOf(initialAwayTeamName.orEmpty()) }
-    var homeTeamId by remember(initialHomeTeamId) { mutableStateOf(initialHomeTeamId) }
-    var awayTeamId by remember(initialAwayTeamId) { mutableStateOf(initialAwayTeamId) }
-    var overs by remember(initialOvers) { mutableStateOf(initialOvers.toString()) }
-    var wickets by remember { mutableStateOf("10") }
-    var striker by remember { mutableStateOf("") }
-    var nonStriker by remember { mutableStateOf("") }
-    var bowler by remember { mutableStateOf("") }
-    var venue by remember(initialVenue) { mutableStateOf(initialVenue) }
-    var ballType by remember { mutableStateOf(BallType.TENNIS) }
-    var tossWonByHome by remember { mutableStateOf(true) }
-    var tossDecision by remember { mutableStateOf(TossDecision.BAT) }
-    var tournamentId by remember(initialTournamentId) { mutableStateOf(initialTournamentId) }
+    var homeTeam by rememberSaveable(initialHomeTeamId, initialHomeTeamName) { mutableStateOf(initialHomeTeamName.orEmpty()) }
+    var awayTeam by rememberSaveable(initialAwayTeamId, initialAwayTeamName) { mutableStateOf(initialAwayTeamName.orEmpty()) }
+    var homeTeamId by rememberSaveable(initialHomeTeamId) { mutableStateOf(initialHomeTeamId) }
+    var awayTeamId by rememberSaveable(initialAwayTeamId) { mutableStateOf(initialAwayTeamId) }
+    var overs by rememberSaveable(initialOvers) { mutableStateOf(initialOvers.toString()) }
+    var wickets by rememberSaveable { mutableStateOf("10") }
+    var striker by rememberSaveable { mutableStateOf("") }
+    var nonStriker by rememberSaveable { mutableStateOf("") }
+    var bowler by rememberSaveable { mutableStateOf("") }
+    var venue by rememberSaveable(initialVenue) { mutableStateOf(initialVenue) }
+    var ballType by rememberSaveable { mutableStateOf(BallType.TENNIS) }
+    var tossWonByHome by rememberSaveable { mutableStateOf(true) }
+    var tossDecision by rememberSaveable { mutableStateOf(TossDecision.BAT) }
+    var tournamentId by rememberSaveable(initialTournamentId) { mutableStateOf(initialTournamentId) }
     val error by viewModel.error.collectAsStateWithLifecycle()
     val snackbarHostState = rememberAppSnackbarHostState()
     ShowAppErrorSnackbar(error, snackbarHostState, viewModel::clearError)
@@ -85,12 +89,26 @@ fun MatchSetupScreen(
     val selectableTeams = if (isSharedFixture) emptyList() else selectedTournament?.let { tournament ->
         teams.filter { team -> tournament.teams.any { it.id == team.id } }
     } ?: teams
-    val battingTeamId = if (tossWonByHome == (tossDecision == TossDecision.BAT)) {
-        homeTeamId
-    } else {
-        awayTeamId
+    val homeBatsFirst = tossWonByHome == (tossDecision == TossDecision.BAT)
+    val battingTeamId = if (homeBatsFirst) homeTeamId else awayTeamId
+    val bowlingTeamId = if (homeBatsFirst) awayTeamId else homeTeamId
+    val battingTeamName = if (homeBatsFirst) homeTeam else awayTeam
+    val bowlingTeamName = if (homeBatsFirst) awayTeam else homeTeam
+    val validTeams = homeTeam.isNotBlank() && awayTeam.isNotBlank() &&
+        !homeTeam.trim().equals(awayTeam.trim(), ignoreCase = true) &&
+        (homeTeamId == null || homeTeamId != awayTeamId)
+    val validPlayers = striker.isNotBlank() && nonStriker.isNotBlank() && bowler.isNotBlank() &&
+        !striker.trim().equals(nonStriker.trim(), ignoreCase = true)
+    val validLimits = (overs.toIntOrNull() ?: 0) in 1..50 && (wickets.toIntOrNull() ?: 0) in 1..10
+    val validTournament = tournamentId == null || isSharedFixture ||
+        (homeTeamId != null && awayTeamId != null &&
+            selectedTournament?.teams?.any { it.id == homeTeamId } == true &&
+            selectedTournament?.teams?.any { it.id == awayTeamId } == true)
+    fun resetOpeningPlayers() {
+        striker = ""
+        nonStriker = ""
+        bowler = ""
     }
-    val bowlingTeamId = if (battingTeamId == homeTeamId) awayTeamId else homeTeamId
     val battingRoster = selectableTeams.firstOrNull { it.id == battingTeamId }?.players.orEmpty()
     val bowlingRoster = selectableTeams.firstOrNull { it.id == bowlingTeamId }?.players.orEmpty()
 
@@ -111,9 +129,27 @@ fun MatchSetupScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("MATCH SETUP", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("${homeTeam.ifBlank { "Team A" }} vs ${awayTeam.ifBlank { "Team B" }}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("${overs.ifBlank { "—" }} overs · ${wickets.ifBlank { "—" }} wickets · ${ballType.name.lowercase()} ball",
+                        color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+            Text("1 · Teams", style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(
                 value = homeTeam,
+                readOnly = isSharedFixture,
                 onValueChange = { value ->
+                    if (homeTeam != value) resetOpeningPlayers()
                     homeTeam = value
                     homeTeamId = if (isSharedFixture) null else teams.firstOrNull { it.name.equals(value.trim(), true) }?.id
                 },
@@ -123,13 +159,18 @@ fun MatchSetupScreen(
             )
             if (!isSharedFixture) SavedTeamChips(
                 title = "Choose saved Team A",
-                teams = selectableTeams,
+                teams = selectableTeams.filter { it.id != awayTeamId },
                 selectedTeamId = homeTeamId,
-                onSelect = { team -> homeTeam = team.name; homeTeamId = team.id }
+                onSelect = { team ->
+                    if (homeTeamId != team.id) resetOpeningPlayers()
+                    homeTeam = team.name; homeTeamId = team.id
+                }
             )
             OutlinedTextField(
                 value = awayTeam,
+                readOnly = isSharedFixture,
                 onValueChange = { value ->
+                    if (awayTeam != value) resetOpeningPlayers()
                     awayTeam = value
                     awayTeamId = if (isSharedFixture) null else teams.firstOrNull { it.name.equals(value.trim(), true) }?.id
                 },
@@ -139,10 +180,20 @@ fun MatchSetupScreen(
             )
             if (!isSharedFixture) SavedTeamChips(
                 title = "Choose saved Team B",
-                teams = selectableTeams,
+                teams = selectableTeams.filter { it.id != homeTeamId },
                 selectedTeamId = awayTeamId,
-                onSelect = { team -> awayTeam = team.name; awayTeamId = team.id }
+                onSelect = { team ->
+                    if (awayTeamId != team.id) resetOpeningPlayers()
+                    awayTeam = team.name; awayTeamId = team.id
+                }
             )
+            Text("2 · Match format", style = MaterialTheme.typography.titleLarge)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(5, 10, 15, 20, 50).forEach { preset ->
+                    FilterChip(selected = overs.toIntOrNull() == preset, onClick = { overs = preset.toString() },
+                        label = { Text("$preset overs") })
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = overs,
@@ -161,6 +212,35 @@ fun MatchSetupScreen(
                     modifier = Modifier.weight(1f)
                 )
             }
+            Text("3 · Toss", style = MaterialTheme.typography.titleLarge)
+            Text("Toss winner", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = tossWonByHome,
+                    onClick = { if (!tossWonByHome) resetOpeningPlayers(); tossWonByHome = true },
+                    label = { Text(homeTeam.ifBlank { "Team A" }) }
+                )
+                FilterChip(
+                    selected = !tossWonByHome,
+                    onClick = { if (tossWonByHome) resetOpeningPlayers(); tossWonByHome = false },
+                    label = { Text(awayTeam.ifBlank { "Team B" }) }
+                )
+            }
+            Text("Toss decision", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TossDecision.entries.forEach { decision ->
+                    FilterChip(
+                        selected = tossDecision == decision,
+                        onClick = { if (tossDecision != decision) resetOpeningPlayers(); tossDecision = decision },
+                        label = {
+                            Text(if (decision == TossDecision.BAT) "Bat first" else "Bowl first")
+                        }
+                    )
+                }
+            }
+            Text("4 · Opening players", style = MaterialTheme.typography.titleLarge)
+            Text("${battingTeamName.ifBlank { "Batting team" }} batting · ${bowlingTeamName.ifBlank { "Fielding team" }} bowling",
+                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(
                 value = striker,
                 onValueChange = { striker = it },
@@ -170,7 +250,7 @@ fun MatchSetupScreen(
             )
             SavedPlayerChips(
                 title = "Choose opening striker",
-                players = battingRoster,
+                players = battingRoster.filterNot { it.name.equals(nonStriker.trim(), ignoreCase = true) },
                 selectedPlayer = striker,
                 onSelect = { striker = it }
             )
@@ -183,7 +263,7 @@ fun MatchSetupScreen(
             )
             SavedPlayerChips(
                 title = "Choose opening non-striker",
-                players = battingRoster,
+                players = battingRoster.filterNot { it.name.equals(striker.trim(), ignoreCase = true) },
                 selectedPlayer = nonStriker,
                 onSelect = { nonStriker = it }
             )
@@ -207,31 +287,6 @@ fun MatchSetupScreen(
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Toss winner", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = tossWonByHome,
-                    onClick = { tossWonByHome = true },
-                    label = { Text(homeTeam.ifBlank { "Team A" }) }
-                )
-                FilterChip(
-                    selected = !tossWonByHome,
-                    onClick = { tossWonByHome = false },
-                    label = { Text(awayTeam.ifBlank { "Team B" }) }
-                )
-            }
-            Text("Toss decision", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TossDecision.entries.forEach { decision ->
-                    FilterChip(
-                        selected = tossDecision == decision,
-                        onClick = { tossDecision = decision },
-                        label = {
-                            Text(if (decision == TossDecision.BAT) "Bat first" else "Bowl first")
-                        }
-                    )
-                }
-            }
             Text("Ball type", style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BallType.entries.forEach { option ->
@@ -250,6 +305,7 @@ fun MatchSetupScreen(
                     tournaments = tournaments,
                     selectedTournamentId = tournamentId,
                     onSelect = { selected ->
+                        if (tournamentId != selected?.id) resetOpeningPlayers()
                         tournamentId = selected?.id
                         if (selected != null) {
                             val allowed = selected.teams.map { it.id }.toSet()
@@ -264,6 +320,16 @@ fun MatchSetupScreen(
                 )
             }
             Spacer(Modifier.height(4.dp))
+            val validationHint = when {
+                !validTeams -> "Choose two different teams."
+                !validLimits -> "Enter 1–50 overs and a wicket limit of 1–10."
+                !validTournament -> "Select two saved teams from this tournament."
+                !validPlayers -> "Enter two different opening batters and an opening bowler."
+                else -> null
+            }
+            validationHint?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Button(
                 onClick = {
                     viewModel.createNewMatch(
@@ -287,9 +353,9 @@ fun MatchSetupScreen(
                     )
                 },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !isBusy
+                enabled = !isBusy && validTeams && validPlayers && validLimits && validTournament
             ) {
-                Text("Start match")
+                Text(if (isBusy) "Creating match…" else "Start match")
             }
         }
     }

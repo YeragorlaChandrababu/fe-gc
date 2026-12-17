@@ -138,8 +138,12 @@ fun LiveScoringScreen(
             } else {
                 current.awayTeamId
             }
+            val activeBatters = if (current.currentInningsNumber == 1) firstBattingTeamId else chasingTeamId
+            val activeBowlers = if (current.currentInningsNumber == 1) chasingTeamId else firstBattingTeamId
             ScoringContent(
                 match = current,
+                activeBatters = teams.firstOrNull { it.id == activeBatters }?.players.orEmpty(),
+                activeBowlers = teams.firstOrNull { it.id == activeBowlers }?.players.orEmpty(),
                 chaseBatters = teams.firstOrNull { it.id == chasingTeamId }?.players.orEmpty(),
                 chaseBowlers = teams.firstOrNull { it.id == firstBattingTeamId }?.players.orEmpty(),
                 error = error,
@@ -182,6 +186,8 @@ fun LiveScoringScreen(
 @Composable
 private fun ScoringContent(
     match: MatchSession,
+    activeBatters: List<PlayerProfile>,
+    activeBowlers: List<PlayerProfile>,
     chaseBatters: List<PlayerProfile>,
     chaseBowlers: List<PlayerProfile>,
     error: String?,
@@ -210,6 +216,13 @@ private fun ScoringContent(
     var chaseStriker by remember(match.id) { mutableStateOf("") }
     var chaseNonStriker by remember(match.id) { mutableStateOf("") }
     var chaseBowler by remember(match.id) { mutableStateOf("") }
+    var extraDialog by remember(match.id) { mutableStateOf(false) }
+    val eligibleBatters = activeBatters.filter { player ->
+        listOfNotNull(state.striker, state.nonStriker).none { it.equals(player.name, true) } &&
+            state.batters.entries.none { (name, stats) ->
+                name.equals(player.name, true) && (stats.isOut || stats.dismissal != DismissalType.RETIRED_HURT)
+            }
+    }
 
     Column(
         modifier = modifier
@@ -252,6 +265,8 @@ private fun ScoringContent(
                     )
                 }
             )
+            OutlinedButton(onClick = onUndo, enabled = !isBusy && state.ballOutcomes.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth()) { Text("Correct last ball of first innings") }
         }
         ScoreSummary(match, state)
 
@@ -274,6 +289,7 @@ private fun ScoringContent(
                 )
             }
             if (state.striker == null) {
+                ChaseRosterChips("Available batters", eligibleBatters, nextStriker, state.nonStriker) { nextStriker = it }
                 OutlinedTextField(
                     value = nextStriker,
                     onValueChange = { nextStriker = it },
@@ -293,6 +309,7 @@ private fun ScoringContent(
                 }
             }
             if (state.nonStriker == null) {
+                ChaseRosterChips("Available batters", eligibleBatters, nextNonStriker, state.striker) { nextNonStriker = it }
                 OutlinedTextField(
                     value = nextNonStriker,
                     onValueChange = { nextNonStriker = it },
@@ -316,6 +333,7 @@ private fun ScoringContent(
 
             if (overNeedsBowler) {
                 Text("Over complete — select the next bowler.")
+                ChaseRosterChips("Available bowlers", activeBowlers, nextBowler, null) { nextBowler = it }
                 OutlinedTextField(
                     value = nextBowler,
                     onValueChange = { nextBowler = it },
@@ -400,6 +418,9 @@ private fun ScoringContent(
                     enabled = canScore
                 ) { Text("Leg bye") }
             }
+            OutlinedButton(onClick = { extraDialog = true }, enabled = canScore, modifier = Modifier.fillMaxWidth()) {
+                Text("More extras · multiple wides, byes or leg byes")
+            }
             Text("NO-BALL (RUNS OFF BAT)", style = MaterialTheme.typography.titleSmall)
             listOf(0, 1, 2, 3, 4, 5, 6).chunked(4).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -433,7 +454,7 @@ private fun ScoringContent(
                 OutlinedButton(
                     onClick = onUndo,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    enabled = !isBusy
+                    enabled = !isBusy && state.ballOutcomes.isNotEmpty()
                 ) {
                     Text("Undo")
                 }
@@ -451,6 +472,45 @@ private fun ScoringContent(
         }
         Spacer(Modifier.height(12.dp))
     }
+    if (extraDialog && canScore) {
+        MultipleExtrasDialog(
+            onDismiss = { extraDialog = false },
+            onConfirm = { delivery ->
+                extraDialog = false
+                onAction(InningsAction.Ball(delivery))
+            }
+        )
+    }
+}
+
+@Composable
+private fun MultipleExtrasDialog(onDismiss: () -> Unit, onConfirm: (Delivery) -> Unit) {
+    var type by remember { mutableStateOf(ExtraType.WIDE) }
+    var runs by remember { mutableStateOf(1) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Record extras") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(ExtraType.WIDE, ExtraType.BYE, ExtraType.LEG_BYE).forEach { option ->
+                    FilterChip(selected = type == option, onClick = { type = option },
+                        label = { Text(option.name.lowercase().replace('_', ' ')) })
+                }
+                Text(if (type == ExtraType.WIDE) "Total wides (includes the automatic wide)" else "Runs completed")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..7).forEach { total ->
+                        FilterChip(selected = runs == total, onClick = { runs = total }, label = { Text(total.toString()) })
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onConfirm(Delivery(extraType = type, extraRuns = if (type == ExtraType.WIDE) runs - 1 else runs))
+            }) { Text("Record $runs") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable

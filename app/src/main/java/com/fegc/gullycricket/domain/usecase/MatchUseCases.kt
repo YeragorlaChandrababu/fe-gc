@@ -11,7 +11,7 @@ class CreateMatchUseCase @Inject constructor(
     suspend operator fun invoke(match: NewMatch): String {
         require(match.homeTeam.isNotBlank()) { "Enter the first team name" }
         require(match.awayTeam.isNotBlank()) { "Enter the second team name" }
-        require(!match.homeTeam.equals(match.awayTeam, ignoreCase = true)) {
+        require(!match.homeTeam.trim().equals(match.awayTeam.trim(), ignoreCase = true)) {
             "Team names must be different"
         }
         require(match.homeTeamId == null || match.awayTeamId == null ||
@@ -21,7 +21,7 @@ class CreateMatchUseCase @Inject constructor(
         require(match.wicketLimit in 1..10) { "Wicket limit must be between 1 and 10" }
         require(match.striker.isNotBlank()) { "Enter the striker's name" }
         require(match.nonStriker.isNotBlank()) { "Enter the non-striker's name" }
-        require(!match.striker.equals(match.nonStriker, ignoreCase = true)) {
+        require(!match.striker.trim().equals(match.nonStriker.trim(), ignoreCase = true)) {
             "The opening batters must be different"
         }
         require(match.openingBowler.isNotBlank()) { "Enter the opening bowler's name" }
