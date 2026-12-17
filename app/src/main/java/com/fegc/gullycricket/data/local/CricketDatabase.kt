@@ -233,6 +233,9 @@ data class TournamentWithTeams(
 
 @Dao
 interface MatchDao {
+    @Query("SELECT id FROM matches WHERE ownerUid IS NULL")
+    suspend fun getUnassignedIds(): List<String>
+
     @androidx.room.Transaction
     @Query("SELECT * FROM matches ORDER BY createdAt DESC")
     suspend fun getAllMatchesWithData(): List<MatchWithData>
@@ -282,12 +285,18 @@ interface MatchDao {
     @Query("UPDATE matches SET currentInningsNumber = :inningsNumber WHERE id = :matchId")
     suspend fun setCurrentInnings(matchId: String, inningsNumber: Int)
 
+    @Query("UPDATE matches SET homeTeamId = :homeId, awayTeamId = :awayId, tournamentId = :leagueId WHERE id = :matchId AND ownerUid = :ownerUid")
+    suspend fun updateAssociations(matchId: String, ownerUid: String, homeId: String?, awayId: String?, leagueId: String?): Int
+
     @Query("UPDATE matches SET ownerUid = :ownerUid WHERE id = :matchId AND ownerUid IS NULL")
     suspend fun claimUnassignedMatch(matchId: String, ownerUid: String): Int
 }
 
 @Dao
 interface SyncOutboxDao {
+    @Query("SELECT COUNT(*) FROM sync_outbox INNER JOIN matches ON matches.id = sync_outbox.matchId WHERE matches.ownerUid = :ownerUid")
+    fun observePendingCount(ownerUid: String): Flow<Int>
+
     @Query(
         "UPDATE sync_outbox SET revision = revision + 1, updatedAt = :updatedAt " +
             "WHERE matchId = :matchId"
@@ -327,6 +336,13 @@ interface SyncOutboxDao {
 
 @Dao
 interface OrganizationSyncDao {
+    @Query("SELECT id FROM teams WHERE NOT EXISTS (SELECT 1 FROM organization_sync_links WHERE localId = teams.id AND organizationType = 'TEAM')")
+    suspend fun getUnlinkedTeamIds(): List<String>
+    @Query("SELECT id FROM tournaments WHERE NOT EXISTS (SELECT 1 FROM organization_sync_links WHERE localId = tournaments.id AND organizationType = 'TOURNAMENT')")
+    suspend fun getUnlinkedTournamentIds(): List<String>
+    @Query("SELECT COUNT(*) FROM organization_sync_outbox WHERE ownerUid = :ownerUid")
+    fun observePendingCount(ownerUid: String): Flow<Int>
+
     @Query("SELECT * FROM organization_sync_links WHERE localId = :localId AND organizationType = :type LIMIT 1") suspend fun getLink(localId: String, type: String): OrganizationSyncLinkEntity?
     @androidx.room.Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE) suspend fun upsertLink(link: OrganizationSyncLinkEntity)
     @Query("UPDATE organization_sync_outbox SET revision = revision + 1, updatedAt = :updatedAt, operationToken = :operationToken WHERE id = :id AND ownerUid = :ownerUid") suspend fun incrementRevision(id: String, ownerUid: String, updatedAt: Long, operationToken: String): Int

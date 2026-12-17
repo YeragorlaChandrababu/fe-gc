@@ -109,8 +109,8 @@ fun PublicContentScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween,
@@ -156,7 +156,7 @@ fun PublicContentScreen(
                     }
                 } else {
                     item {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(vertical = 4.dp)) {
                             items(visibleMatches, key = { it.id }) { match ->
                                 MatchSelectorCard(match, match.id == selected.id,
@@ -199,10 +199,10 @@ fun PublicContentScreen(
 private fun PublicMatchCard(match: PublicMatch) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("${match.homeTeam} vs ${match.awayTeam}", modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -235,7 +235,7 @@ private fun PublicMatchCard(match: PublicMatch) {
 private fun PublicTournamentCard(tournament: PublicTournament) {
     Card(Modifier.fillMaxWidth()) {
         Column(
-            Modifier.padding(16.dp),
+            Modifier.padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(tournament.name, style = MaterialTheme.typography.titleMedium)
@@ -266,8 +266,8 @@ fun CloudUnavailableScreen(title: String, onBack: () -> Unit) {
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 "Firebase is not configured in this build.",
@@ -320,10 +320,10 @@ private fun MatchSelectorCard(match: PublicMatch, selected: Boolean, shared: Boo
 private fun SelectedMatchDetails(match: PublicMatch, tab: String) {
     val context = LocalContext.current
     val latest = match.scorecard.lastOrNull()
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (tab == "Info") {
             Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CricketFactRow("Match", "${match.homeTeam} vs ${match.awayTeam}")
                     CricketFactRow("Venue", match.venue.ifBlank { "Not recorded" })
                     match.oversLimit?.let { CricketFactRow("Format", "$it overs") }
@@ -416,9 +416,9 @@ private fun SelectedMatchDetails(match: PublicMatch, tab: String) {
             else -> {
                 val state = latest.state
                 Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Latest update", style = MaterialTheme.typography.titleLarge)
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             ScoreMetric("Run rate", "%.2f".format(Locale.US, state.runRate), Modifier.weight(1f))
                             ScoreMetric("Overs", state.overs, Modifier.weight(1f))
                             ScoreMetric("Extras", state.extras.values.sum().toString(), Modifier.weight(1f))

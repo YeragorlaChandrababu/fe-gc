@@ -70,6 +70,7 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var creatingAccount by remember { mutableStateOf(false) }
+    var registrationName by remember { mutableStateOf("") }
     var googlePickerBusy by remember { mutableStateOf(false) }
     var showGoogleHelp by remember { mutableStateOf(false) }
     val authBusy = state.isBusy || googlePickerBusy
@@ -96,17 +97,19 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CricketHero(
                 "YOUR ACCOUNT",
                 preferredName ?: if (state.account != null) "Complete your profile" else "Join your cricket community",
                 if (state.account != null) "Manage your profile, match backup and account access." else "Sign in to share match scores and back up your matches. Local scoring works without signing in."
             ) { }
+            com.fegc.gullycricket.ui.theme.AppearanceSettings()
+            if (state.account == null) GuestBackupNote()
             if (state.account != null) {
                 state.account?.email?.let { CricketFactRow("Email", it) }
-                Text(if (preferredName == null) "What should we call you?" else "Player profile",
+                Text(if (state.profile == null) "Complete your cricket profile" else "Player profile",
                     style = MaterialTheme.typography.titleMedium)
                 if (preferredName == null) Text("Enter your name to complete your cricket profile.", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(
@@ -129,12 +132,11 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                 androidx.compose.material3.HorizontalDivider()
                 Text("Backup & sync", style = MaterialTheme.typography.titleMedium)
                 CricketFactRow("Backup mode", "Automatic when connected")
-                Text("Matches and account-linked teams, players and leagues sync in the background. Older local-only teams can be backed up from Teams.",
+                Text("Matches, teams, players and leagues are saved locally first. Backup and restoration run automatically when connected.",
                     style = MaterialTheme.typography.bodySmall)
-                state.syncSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                TextButton(onClick = viewModel::syncMatches, enabled = !authBusy) {
-                    Text("Retry match backup")
-                }
+                CricketFactRow("Pending changes", state.pendingChanges?.let { if (it == 0) "None queued" else "$it awaiting sync or review" } ?: "Checking…")
+                Text("Keep the app installed until pending changes have synced.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.material3.HorizontalDivider()
                 Text("Invitations", style = MaterialTheme.typography.titleMedium)
                 Text("Share an invitation code only when someone needs to invite you.", style = MaterialTheme.typography.bodySmall)
@@ -207,6 +209,11 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                     }
                 }
                 TextButton(onClick = { showGoogleHelp = true }, enabled = !authBusy) { Text("Google sign-in help") }
+                if (creatingAccount) {
+                    OutlinedTextField(value = registrationName, onValueChange = { registrationName = it },
+                        label = { Text("Full name / cricket display name") }, singleLine = true,
+                        enabled = !authBusy, modifier = Modifier.fillMaxWidth())
+                }
                 OutlinedTextField(
                     value = email,
                     onValueChange = { email = it },
@@ -242,12 +249,12 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                 }
                 Button(
                     onClick = {
-                        if (creatingAccount) viewModel.register(email, password)
+                        if (creatingAccount) viewModel.register(email, password, registrationName)
                         else viewModel.signIn(email, password)
                     },
                     enabled = !authBusy &&
                         email.trim().contains('@') &&
-                        (if (creatingAccount) password.length >= 6 else password.isNotBlank()),
+                        (if (creatingAccount) password.length >= 6 && registrationName.trim().length in 1..60 else password.isNotBlank()),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -283,7 +290,7 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
             onDismissRequest = { showGoogleHelp = false },
             title = { Text("Google sign-in setup") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Register these exact APK fingerprints in Firebase project settings, then refresh google-services.json. Keep the same APK signing key for future builds.")
                     CricketFactRow("Package", context.packageName)
                     if (certificates.isEmpty()) {

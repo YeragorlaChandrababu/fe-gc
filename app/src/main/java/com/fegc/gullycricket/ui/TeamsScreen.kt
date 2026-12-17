@@ -100,9 +100,9 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp)
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -160,7 +160,7 @@ fun TeamsScreen(viewModel: TeamViewModel, onBack: () -> Unit) {
             if (teams.isEmpty()) {
                 item { ManagementEmptyCard("Build your squad", "Create a team, add players and manage your roster in one place.", "Create team") { showCreateTeam = true } }
             } else if (visibleTeams.isEmpty()) {
-                item { Text("No teams or players match that search.", modifier = Modifier.padding(16.dp)) }
+                item { Text("No teams or players match that search.", modifier = Modifier.padding(10.dp)) }
             } else {
                     items(visibleTeams, key = TeamProfile::id) { team ->
                         TeamCard(
@@ -277,11 +277,11 @@ private fun TeamCard(
     var expanded by rememberSaveable(team.id) { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
     ) {
         Column(
-            Modifier.padding(16.dp),
+            Modifier.padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -333,7 +333,7 @@ private fun TeamCard(
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         CricketMonogram(player.name, teamColor, Modifier.size(42.dp), player.jerseyNumber?.toString())
                         Column(Modifier.weight(1f)) {
@@ -392,14 +392,7 @@ private fun TeamCard(
                     Text("Invite member")
                 }
             }
-            if (isPublished) {
-                CricketFactRow("Backup", "Automatic")
-            } else {
-                OutlinedButton(onClick = { onPublish(team) }, enabled = !isPublishing,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Text(if (isPublishing) "Enabling backup…" else "Back up team and squad")
-                }
-            }
+            CricketFactRow("Backup", if (isPublished) "Automatic" else "Local · automatic on sign-in")
         }
     }
 }

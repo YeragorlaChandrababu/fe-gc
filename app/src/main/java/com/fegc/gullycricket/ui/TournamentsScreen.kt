@@ -112,9 +112,9 @@ fun TournamentsScreen(
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp)
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -451,15 +451,15 @@ private fun TournamentCard(
     var editingFixture by remember { mutableStateOf<com.fegc.gullycricket.domain.model.PersistedTournamentFixture?>(null) }
     Card(Modifier.fillMaxWidth()) {
         Column(
-            Modifier.padding(16.dp),
+            Modifier.padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(20.dp)
+                shape = RoundedCornerShape(16.dp)
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("TOURNAMENT CENTRE", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     Text(table.tournament.name, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -473,19 +473,7 @@ private fun TournamentCard(
                 OutlinedButton(onClick = onInvite, modifier = Modifier.weight(1f)) { Text("Invite member") }
                 OutlinedButton(onClick = onReviewRegistrations, modifier = Modifier.weight(1f)) { Text("Registrations") }
             }
-            OutlinedButton(
-                onClick = onPublishCloud,
-                enabled = !isCloudPublished && !isCloudPublishing,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    when {
-                        isCloudPublished -> "Automatic backup enabled"
-                        isCloudPublishing -> "Enabling backup…"
-                        else -> "Back up league and teams"
-                    }
-                )
-            }
+            CricketFactRow("Backup", if (isCloudPublished) "Automatic" else "Local · automatic on sign-in")
             var showAllFixtures by remember(table.tournament.id) { mutableStateOf(false) }
             var fixtureFormat by remember(table.tournament.id) { mutableStateOf("SINGLE") }
             val fixtures = remember(table.tournament.teams, fixtureFormat) {
@@ -732,7 +720,7 @@ private fun RegistrationReviewDialog(
         text = {
             Column(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("ALL", "PENDING", "APPROVED", "REJECTED").forEach { filter ->
@@ -855,7 +843,7 @@ private fun KnockoutRoundPreview(fixtures: List<com.fegc.gullycricket.domain.mod
     Text("Generated pairings · save the schedule to track results", style = MaterialTheme.typography.bodySmall)
     Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         rounds.forEach { (round, matches) ->
             Column(Modifier.width(180.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

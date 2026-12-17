@@ -121,7 +121,7 @@ fun LiveScoringScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(24.dp),
+                    .padding(10.dp),
                 verticalArrangement = Arrangement.Center
             ) {
                 Text("Loading saved match…")
@@ -228,8 +228,8 @@ private fun ScoringContent(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -274,7 +274,7 @@ private fun ScoringContent(
 
         if (match.status != MatchStatus.AWAITING_SECOND_INNINGS && state.completed) {
             Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(10.dp)) {
                     Text(
                         match.result?.statement ?: "Innings complete",
                         style = MaterialTheme.typography.titleMedium
@@ -464,8 +464,8 @@ private fun ScoringContent(
         }
 
         if (state.overRuns.isNotEmpty() || match.firstInnings.ballOutcomes.isNotEmpty()) {
-            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Match insights", style = MaterialTheme.typography.titleLarge)
                     if (state.overRuns.isNotEmpty()) ManhattanChart(state.overRuns)
                     if (match.firstInnings.ballOutcomes.isNotEmpty()) WormChart(match)
@@ -493,7 +493,7 @@ private fun MultipleExtrasDialog(onDismiss: () -> Unit, onConfirm: (Delivery) ->
         onDismissRequest = onDismiss,
         title = { Text("Record extras") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(ExtraType.WIDE, ExtraType.BYE, ExtraType.LEG_BYE).forEach { option ->
                     FilterChip(selected = type == option, onClick = { type = option },
                         label = { Text(option.name.lowercase().replace('_', ' ')) })
@@ -543,11 +543,11 @@ private fun SecondInningsStartCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer
         ),
-        shape = RoundedCornerShape(24.dp)
+        shape = RoundedCornerShape(16.dp)
     ) {
         Column(
-            Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -571,7 +571,7 @@ private fun SecondInningsStartCard(
                 shape = RoundedCornerShape(18.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier.padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -709,7 +709,7 @@ private fun ScoreSummary(match: MatchSession, state: InningsState) {
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant)
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
@@ -950,7 +950,7 @@ private fun WormChart(match: MatchSession) {
             drawSeries(first, colors.primary)
             drawSeries(second, colors.tertiary)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("${match.firstBattingTeam}", color = colors.primary, style = MaterialTheme.typography.labelSmall)
             if (second.isNotEmpty()) {
                 Text("${match.secondBattingTeam}", color = colors.tertiary, style = MaterialTheme.typography.labelSmall)

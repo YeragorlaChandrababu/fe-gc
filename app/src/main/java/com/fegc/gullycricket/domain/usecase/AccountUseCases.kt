@@ -25,11 +25,12 @@ class SignInWithEmailUseCase @Inject constructor(
 class RegisterWithEmailUseCase @Inject constructor(
     private val repository: AccountRepository
 ) {
-    suspend operator fun invoke(email: String, password: String) {
+    suspend operator fun invoke(email: String, password: String, displayName: String? = null) {
         require(email.isNotBlank()) { "Enter your email address" }
         require(email.trim().contains('@')) { "Enter a valid email address" }
         require(password.length >= 6) { "Password must be at least 6 characters" }
-        repository.register(email.trim(), password)
+        if (displayName == null) repository.register(email.trim(), password)
+        else repository.register(email.trim(), password, com.fegc.gullycricket.domain.model.validateDisplayName(displayName))
     }
 }
 

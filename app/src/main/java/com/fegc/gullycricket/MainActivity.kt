@@ -18,7 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.fegc.gullycricket.ui.GullyCricketApp
 import com.fegc.gullycricket.ui.CricketLaunchScreen
-import com.fegc.gullycricket.ui.theme.GullyCricketTheme
+import com.fegc.gullycricket.ui.theme.CricketAppearanceProvider
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 
@@ -33,7 +33,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val freshLaunch = savedInstanceState == null
         setContent {
-            GullyCricketTheme {
+            CricketAppearanceProvider {
                 var launching by remember { mutableStateOf(freshLaunch) }
                 LaunchedEffect(Unit) {
                     if (launching) {

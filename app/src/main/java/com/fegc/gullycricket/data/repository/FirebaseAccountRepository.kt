@@ -32,6 +32,13 @@ class FirebaseAccountRepository @Inject constructor(
         firebaseAuth.createUserWithEmailAndPassword(email, password).await()
     }
 
+    override suspend fun register(email: String, password: String, displayName: String) {
+        val name = com.fegc.gullycricket.domain.model.validateDisplayName(displayName)
+        val user = requireNotNull(firebaseAuth.createUserWithEmailAndPassword(email, password).await().user)
+        user.updateProfile(com.google.firebase.auth.UserProfileChangeRequest.Builder()
+            .setDisplayName(name).build()).await()
+    }
+
     override suspend fun sendPasswordResetEmail(email: String) {
         firebaseAuth.sendPasswordResetEmail(email).await()
     }

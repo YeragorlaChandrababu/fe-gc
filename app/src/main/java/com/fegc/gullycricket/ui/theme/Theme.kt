@@ -73,9 +73,9 @@ fun GullyCricketTheme(
         shapes = Shapes(
             extraSmall = RoundedCornerShape(8.dp),
             small = RoundedCornerShape(12.dp),
-            medium = RoundedCornerShape(16.dp),
-            large = RoundedCornerShape(22.dp),
-            extraLarge = RoundedCornerShape(28.dp)
+            medium = RoundedCornerShape(12.dp),
+            large = RoundedCornerShape(16.dp),
+            extraLarge = RoundedCornerShape(20.dp)
         ),
         typography = defaultTypography.copy(
             displayMedium = defaultTypography.displayMedium.copy(fontWeight = FontWeight.ExtraBold, fontFeatureSettings = "tnum", letterSpacing = (-1).sp),

@@ -14,7 +14,6 @@ import com.fegc.gullycricket.domain.usecase.SendPasswordResetEmailUseCase
 import com.fegc.gullycricket.domain.usecase.SignInWithGoogleUseCase
 import com.fegc.gullycricket.domain.usecase.SignInWithEmailUseCase
 import com.fegc.gullycricket.domain.usecase.SignOutUseCase
-import com.fegc.gullycricket.domain.usecase.SyncMatchesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,6 +23,9 @@ import com.google.firebase.FirebaseNetworkException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
@@ -38,7 +40,8 @@ data class AccountUiState(
     val error: String? = null,
     val notice: String? = null,
     val syncSummary: String? = null,
-    val googleError: String? = null
+    val googleError: String? = null,
+    val pendingChanges: Int? = null
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -50,7 +53,7 @@ class AccountViewModel @Inject constructor(
     private val registerWithEmail: RegisterWithEmailUseCase,
     private val sendPasswordResetEmail: SendPasswordResetEmailUseCase,
     private val signOutAccount: SignOutUseCase,
-    private val syncMatchData: SyncMatchesUseCase,
+    private val database: com.fegc.gullycricket.data.local.CricketDatabase,
     observeUserProfile: ObserveUserProfileUseCase,
     private val ensureUserProfile: EnsureUserProfileUseCase,
     private val updateDisplayName: UpdateDisplayNameUseCase
@@ -59,6 +62,10 @@ class AccountViewModel @Inject constructor(
     val state: StateFlow<AccountUiState> = _state
 
     init {
+        _state.map { it.account?.id }.distinctUntilChanged().flatMapLatest { id ->
+            if (id == null) flowOf(null)
+            else combine(database.syncOutboxDao().observePendingCount(id), database.organizationSyncDao().observePendingCount(id)) { matches, organizations -> matches + organizations }
+        }.onEach { count -> _state.update { it.copy(pendingChanges = count) } }.launchIn(viewModelScope)
         observeAccount()
             .flatMapLatest { account ->
                 _state.update { it.copy(account = account, profile = null, syncSummary = null) }
@@ -83,9 +90,12 @@ class AccountViewModel @Inject constructor(
         perform("Could not sign in") { signInWithEmail(email, password) }
     }
 
-    fun register(email: String, password: String) {
+    fun register(email: String, password: String, displayName: String) {
         if (_state.value.isBusy) return
-        perform("Could not create account") { registerWithEmail(email, password) }
+        perform("Could not create account") {
+            registerWithEmail(email, password, displayName)
+            _state.value.account?.id?.let { updateDisplayName(it, displayName) }
+        }
     }
 
     fun sendPasswordReset(email: String) {
@@ -171,33 +181,6 @@ class AccountViewModel @Inject constructor(
     fun signOut() {
         signOutAccount()
         _state.update { it.copy(error = null, notice = null, syncSummary = null) }
-    }
-
-    fun syncMatches() {
-        if (_state.value.account == null) {
-            showError("Sign in before syncing matches")
-            return
-        }
-        if (_state.value.isBusy) return
-        viewModelScope.launch {
-            _state.update {
-                it.copy(isBusy = true, error = null, notice = null, syncSummary = null)
-            }
-            try {
-                val summary = syncMatchData()
-                _state.update {
-                    it.copy(
-                        syncSummary = "Uploaded ${summary.uploaded}, restored ${summary.restored}, " +
-                            "${summary.unchanged} unchanged, ${summary.conflicts} conflicts. " +
-                            "Team and league backup runs automatically."
-                    )
-                }
-            } catch (error: Exception) {
-                reportError("Could not sync match data", error)
-            } finally {
-                _state.update { it.copy(isBusy = false) }
-            }
-        }
     }
 
     fun clearError() {

@@ -147,7 +147,7 @@ fun ScorecardScreen(
         }
     ) { padding ->
         if (match == null || match?.id != matchId) {
-            Text("Loading scorecard…", modifier = Modifier.padding(padding).padding(24.dp))
+            Text("Loading scorecard…", modifier = Modifier.padding(padding).padding(10.dp))
         } else {
             Column(Modifier.fillMaxSize().padding(padding)) {
                 ScorecardContent(
@@ -178,11 +178,11 @@ private fun ScorecardContent(match: MatchSession, modifier: Modifier = Modifier,
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     MatchStatusPill(match.status)
                     Text("${match.oversLimit} overs · ${match.ballType.name.lowercase().replaceFirstChar { it.uppercase() }}", style = MaterialTheme.typography.labelSmall)
@@ -201,7 +201,7 @@ private fun ScorecardContent(match: MatchSession, modifier: Modifier = Modifier,
         }
         if (section == "Info") {
             Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     CricketFactRow("Match", "${match.homeTeam} vs ${match.awayTeam}")
                     CricketFactRow("Date", java.text.SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.getDefault()).format(java.util.Date(match.createdAt)))
                     CricketFactRow("Venue", match.venue.ifBlank { "Not recorded" })
@@ -238,10 +238,10 @@ internal fun InningsScorecard(
     state: InningsState
 ) {
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             CricketScoreRows(listOf(CricketScoreLine(battingTeam, "${state.runs}/${state.wickets}", state.overs)))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ScoreMetric("Overs", state.overs.toString(), Modifier.weight(1f))
                 ScoreMetric("Run rate", "%.2f".format(Locale.US, state.runRate), Modifier.weight(1f))
                 ScoreMetric("Extras", state.extras.values.sum().toString(), Modifier.weight(1f))

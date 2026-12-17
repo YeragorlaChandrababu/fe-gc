@@ -129,12 +129,13 @@ fun HomeScreen(
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 20.dp)
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 12.dp)
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (publicContent.accountId == null) GuestBackupNote()
                     CricketHero(
                         "MATCH DAY",
                         if (activeMatches.isEmpty()) "Ready to play?" else "Pick up the action",
@@ -148,7 +149,7 @@ fun HomeScreen(
                     }
                     activeMatches.firstOrNull()?.let { match ->
                         Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     MatchStatusPill(match.status)
                                     Text("${match.oversLimit} overs", style = MaterialTheme.typography.labelMedium)
@@ -372,7 +373,7 @@ private fun MatchCard(
     var showAccessDialog by remember { mutableStateOf(false) }
     var recipientId by remember(match.id) { mutableStateOf("") }
     Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 MatchStatusPill(match.status)
                 Text("${match.oversLimit} overs · ${match.createdAt.formatDate()}", style = MaterialTheme.typography.labelSmall,
@@ -404,10 +405,8 @@ private fun MatchCard(
             when {
                 match.ownerUid == null && currentAccountId == null ->
                     Text("Local only · sign in to back up this match")
-                match.ownerUid == null -> Row {
-                    Text("Local match · not linked to an account", modifier = Modifier.weight(1f))
-                    TextButton(onClick = onClaimMatch) { Text("Save to account") }
-                }
+                match.ownerUid == null -> Text("Local match · awaiting automatic account association",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 match.ownerUid != currentAccountId ->
                     Text(
                         "Linked to another account · excluded from this account's sync",

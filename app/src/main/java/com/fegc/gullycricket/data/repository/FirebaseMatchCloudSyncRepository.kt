@@ -76,7 +76,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
             matches to pending
         }
         val localIds = localMatches.map { it.match.id }.toSet()
-        val remoteDocuments = collection.get().await().documents
+        val remoteDocuments = collection.get(com.google.firebase.firestore.Source.SERVER).await().documents
         var uploaded = 0
         var restored = 0
         var unchanged = 0
@@ -97,6 +97,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
             }
 
         localMatches.forEach { local ->
+            check(firebaseAuth.currentUser?.uid == userId) { "Account changed during match sync" }
             val resolution = syncOne(
                 userId,
                 collection.document(local.match.id),
@@ -498,10 +499,25 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                 )
             }
             when (resolution) {
-                MatchSyncResolution.UPLOAD_LOCAL ->
-                    transaction.set(document, local.toCloudDocument(checksum))
+                MatchSyncResolution.UPLOAD_LOCAL -> {
+                    val payload = local.toCloudDocument(checksum)
+                    // Preserve previously backed-up associations when the local
+                    // team/league records have not yet been restored on this device.
+                    val fields = payload["match"].asMap().toMutableMap()
+                    listOf("homeTeamId", "awayTeamId", "tournamentId").forEach { key ->
+                        if (fields[key] == null) fields[key] = remote.getString("match.$key")
+                    }
+                    transaction.set(document, payload + ("match" to fields))
+                }
+                MatchSyncResolution.UNCHANGED -> {
+                    val associations = mapOf("homeTeamId" to local.match.homeTeamId,
+                        "awayTeamId" to local.match.awayTeamId, "tournamentId" to local.match.tournamentId)
+                    val additions = associations.mapNotNull { (key, value) ->
+                        if (value != null && remote.getString("match.$key") == null) "match.$key" to value else null
+                    }.toMap()
+                    if (additions.isNotEmpty()) transaction.update(document, additions)
+                }
                 MatchSyncResolution.RESTORE_REMOTE,
-                MatchSyncResolution.UNCHANGED,
                 MatchSyncResolution.CONFLICT -> Unit
             }
             SyncDecision(resolution, remote.data)
@@ -524,8 +540,23 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
                 if (!restored) return MatchSyncResolution.CONFLICT
                 storeSyncedChecksum(userId, document.id, backup.checksum)
             }
-            MatchSyncResolution.UNCHANGED ->
+            MatchSyncResolution.UNCHANGED -> {
+                val remoteFields = decision.remoteData?.get("match")?.asMap()
+                if (remoteFields != null) database.withTransaction {
+                    val current = matchDao.getMatch(local.match.id)
+                    if (current != null && current.ownerUid == userId && firebaseAuth.currentUser?.uid == userId) {
+                        val linked = safeAssociations(current.copy(
+                            homeTeamId = current.homeTeamId ?: remoteFields.optionalString("homeTeamId"),
+                            awayTeamId = current.awayTeamId ?: remoteFields.optionalString("awayTeamId"),
+                            tournamentId = current.tournamentId ?: remoteFields.optionalString("tournamentId")
+                        ), userId)
+                        matchDao.updateAssociations(current.id, userId,
+                            current.homeTeamId ?: linked.homeTeamId, current.awayTeamId ?: linked.awayTeamId,
+                            current.tournamentId ?: linked.tournamentId)
+                    }
+                }
                 storeSyncedChecksum(userId, local.match.id, checksum)
+            }
             MatchSyncResolution.CONFLICT -> Unit
         }
         return decision.resolution
@@ -537,6 +568,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         userId: String,
         expectedCurrentChecksum: String? = null
     ): Boolean = database.withTransaction {
+        if (firebaseAuth.currentUser?.uid != userId) return@withTransaction false
         val existing = matchDao.getMatch(backup.match.id)
         if (expectedCurrentChecksum != null) {
             val current = matchDao.getMatchWithData(backup.match.id)
@@ -548,14 +580,16 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         if (!canRestoreCloudMatch(existing != null, existing?.ownerUid, userId, replaceExisting)) {
             return@withTransaction false
         }
-        val restoredMatch = existing?.let {
-            backup.match.copy(
-                homeTeamId = it.homeTeamId,
-                awayTeamId = it.awayTeamId,
-                tournamentId = it.tournamentId,
-                ownerUid = it.ownerUid
-            )
-        } ?: backup.match.copy(ownerUid = userId)
+        val restoredMatch = safeAssociations(backup.match.copy(
+            homeTeamId = existing?.homeTeamId ?: backup.match.homeTeamId,
+            awayTeamId = existing?.awayTeamId ?: backup.match.awayTeamId,
+            tournamentId = existing?.tournamentId ?: backup.match.tournamentId,
+            ownerUid = userId
+        ), userId).let { linked ->
+            linked.copy(homeTeamId = existing?.homeTeamId ?: linked.homeTeamId,
+                awayTeamId = existing?.awayTeamId ?: linked.awayTeamId,
+                tournamentId = existing?.tournamentId ?: linked.tournamentId)
+        }
         if (existing != null) {
             matchDao.deleteActionsForMatch(backup.match.id)
             matchDao.deleteInningsForMatch(backup.match.id)
@@ -565,6 +599,18 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         backup.innings.forEach { matchDao.insertInnings(it) }
         backup.actions.forEach { matchDao.insertAction(it) }
         true
+    }
+
+    private suspend fun safeAssociations(match: MatchEntity, userId: String): MatchEntity {
+        val links = database.organizationSyncDao()
+        suspend fun team(id: String?): String? = id?.takeIf {
+            links.getLink(it, "TEAM")?.ownerUid == userId && database.teamDao().getTeam(it) != null
+        }
+        val league = match.tournamentId?.takeIf {
+            links.getLink(it, "TOURNAMENT")?.ownerUid == userId &&
+                database.tournamentDao().getTournamentWithTeams(it) != null
+        }
+        return match.copy(homeTeamId = team(match.homeTeamId), awayTeamId = team(match.awayTeamId), tournamentId = league)
     }
 
     private suspend fun storeSyncedChecksum(userId: String, matchId: String, checksum: String) {
@@ -735,6 +781,9 @@ private fun MatchWithData.toCloudDocument(checksum: String): Map<String, Any?> =
         "id" to match.id,
         "homeTeam" to match.homeTeam,
         "awayTeam" to match.awayTeam,
+        "homeTeamId" to match.homeTeamId,
+        "awayTeamId" to match.awayTeamId,
+        "tournamentId" to match.tournamentId,
         "oversLimit" to match.oversLimit,
         "wicketLimit" to match.wicketLimit,
         "venue" to match.venue,
@@ -838,9 +887,9 @@ private fun String.toBackup(data: Map<String, Any>, ownerUid: String): MatchBack
         },
         homeTeam = matchMap.requiredString("homeTeam"),
         awayTeam = matchMap.requiredString("awayTeam"),
-        homeTeamId = null,
-        awayTeamId = null,
-        tournamentId = null,
+        homeTeamId = matchMap.optionalString("homeTeamId"),
+        awayTeamId = matchMap.optionalString("awayTeamId"),
+        tournamentId = matchMap.optionalString("tournamentId"),
         oversLimit = matchMap.requiredInt("oversLimit"),
         wicketLimit = matchMap.requiredInt("wicketLimit"),
         venue = matchMap.requiredString("venue"),

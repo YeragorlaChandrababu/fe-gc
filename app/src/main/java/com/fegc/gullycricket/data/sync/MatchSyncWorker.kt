@@ -234,7 +234,10 @@ class MatchSyncWorker(
                         .associate { it.matchId to it.revision }
                 }
             ) {
-                dependencies.syncMatchesUseCase()
+                adoptGuestData(dependencies.cricketDatabase(), expectedAccountId) {
+                    dependencies.firebaseAuth().currentUser?.uid == expectedAccountId
+                }
+                if (dependencies.firebaseAuth().currentUser?.uid == expectedAccountId) dependencies.syncMatchesUseCase()
             }
         ) {
             MatchSyncOutcome.SUCCESS -> Result.success()

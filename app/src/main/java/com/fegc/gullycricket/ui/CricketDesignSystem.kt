@@ -33,10 +33,10 @@ import java.util.Locale
 @Composable
 internal fun CricketNavigationDrawer(currentRoute: String?, cloudAvailable: Boolean, onNavigate: (String) -> Unit, onClose: () -> Unit) {
     ModalDrawerSheet(modifier = Modifier.widthIn(max = 320.dp), drawerContainerColor = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Image(painterResource(R.mipmap.ic_launcher), contentDescription = null, modifier = Modifier.size(48.dp))
                         Spacer(Modifier.weight(1f))
@@ -62,6 +62,7 @@ internal fun CricketNavigationDrawer(currentRoute: String?, cloudAvailable: Bool
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
             DrawerGroupLabel("PERSONAL")
             DrawerLink("Account", "account", Icons.Default.AccountCircle, currentRoute, onNavigate)
+            com.fegc.gullycricket.ui.theme.AppearanceSettings()
             Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(14.dp)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Offline-first scoring", style = MaterialTheme.typography.labelLarge)
@@ -88,8 +89,8 @@ private fun DrawerLink(label: String, route: String, icon: ImageVector, currentR
 @Composable
 internal fun CricketHero(eyebrow: String, title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer, shape = RoundedCornerShape(24.dp)) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer, shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(eyebrow, style = MaterialTheme.typography.labelMedium)
             Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium)
@@ -227,7 +228,7 @@ internal fun CricketScoreRows(lines: List<CricketScoreLine>, compact: Boolean = 
 
 @Composable
 internal fun CricketFactRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, Modifier.weight(1.5f), textAlign = TextAlign.End,
@@ -241,7 +242,7 @@ internal fun CricketMetricRow(values: List<Pair<String, String>>) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val columns = if (maxWidth < 300.dp * scale) 2 else if (values.size > 4) 3 else values.size
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             values.chunked(columns.coerceAtLeast(1)).forEach { group ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     group.forEach { (label, value) -> ScoreMetric(label, value, Modifier.weight(1f)) }
@@ -282,6 +283,20 @@ internal fun CricketStandingsTable(rows: List<CricketStandingRow>) {
                     }
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+internal fun GuestBackupNote() {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
+        Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text("You are not signed in. Data is saved on this device. Sign in to automatically back up unassigned matches, teams, players and leagues to your account. Uninstalling or clearing app data before sync may permanently remove local data.",
+                modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer)
         }
     }
 }

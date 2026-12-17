@@ -83,30 +83,38 @@ class RoomTournamentRepository @Inject constructor(
             }) { "A fixture linked to a match cannot be removed or reassigned" }
             dao.deleteFixtures(tournamentId)
             dao.upsertFixtures(fixtures.map { it.toEntity() })
+            markLeaguePending(tournamentId)
         }
-        enqueueCloudSync(tournamentId)
+        syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
 
     override suspend fun updateFixture(fixture: PersistedTournamentFixture) {
         require(fixture.overs in 1..50) { "Overs must be between 1 and 50" }
         require(fixture.venue.length <= 120) { "Venue must be 120 characters or fewer" }
-        require(dao.updateFixture(fixture.id, fixture.status.name, fixture.scheduledAtMillis, fixture.venue.trim(), fixture.overs) == 1) { "Fixture no longer exists" }
-        enqueueCloudSync(fixture.tournamentId)
+        database.withTransaction {
+            val tournamentId = requireNotNull(dao.getTournamentIdForFixture(fixture.id)) { "Fixture no longer exists" }
+            require(tournamentId == fixture.tournamentId) { "Fixture tournament mismatch" }
+            require(dao.updateFixture(fixture.id, fixture.status.name, fixture.scheduledAtMillis, fixture.venue.trim(), fixture.overs) == 1) { "Fixture no longer exists" }
+            markLeaguePending(tournamentId)
+        }
+        syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
 
     override suspend fun linkFixtureMatch(fixtureId: String, matchId: String) {
-        require(dao.linkFixtureMatch(fixtureId, matchId) == 1) { "Fixture already has a match or no longer exists" }
-        // Resolve the parent tournament for the organization outbox.
-        val tournamentId = database.tournamentDao().getTournamentIdForFixture(fixtureId)
-        if (tournamentId != null) enqueueCloudSync(tournamentId)
+        database.withTransaction {
+            val tournamentId = requireNotNull(dao.getTournamentIdForFixture(fixtureId)) { "Fixture no longer exists" }
+            require(dao.linkFixtureMatch(fixtureId, matchId) == 1) { "Fixture already has a match or no longer exists" }
+            markLeaguePending(tournamentId)
+        }
+        syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
 
-    private suspend fun enqueueCloudSync(tournamentId: String) {
-        val accountId = auth.currentUser?.uid ?: return
-        val queued = database.organizationSyncDao().markPendingIfLinked(
-            tournamentId, "TOURNAMENT", accountId, System.currentTimeMillis(), UUID.randomUUID().toString()
-        )
-        if (queued) syncScheduler.enqueueOrganizationsForCurrentAccount()
+    private suspend fun markLeaguePending(tournamentId: String) {
+        val syncDao = database.organizationSyncDao()
+        val link = syncDao.getLink(tournamentId, "TOURNAMENT") ?: return
+        require(auth.currentUser?.uid == link.ownerUid) { "Sign in with the account that owns this league before editing it" }
+        check(syncDao.markPendingIfLinked(tournamentId, "TOURNAMENT", link.ownerUid,
+            System.currentTimeMillis(), UUID.randomUUID().toString()))
     }
 
     private fun TournamentFixtureEntity.toDomain() = PersistedTournamentFixture(

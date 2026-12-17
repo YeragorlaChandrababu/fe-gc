@@ -18,6 +18,7 @@ interface OrganizationSyncWorkerDependencies {
     fun organizationRepository(): OrganizationRepository
     fun firebaseAuth(): FirebaseAuth
     fun cricketDatabase(): CricketDatabase
+    fun ensureUserProfile(): com.fegc.gullycricket.domain.usecase.EnsureUserProfileUseCase
 }
 
 class OrganizationSyncWorker(appContext: Context, workerParams: WorkerParameters) : CoroutineWorker(appContext, workerParams) {
@@ -26,12 +27,20 @@ class OrganizationSyncWorker(appContext: Context, workerParams: WorkerParameters
         val dependencies = EntryPointAccessors.fromApplication(applicationContext, OrganizationSyncWorkerDependencies::class.java)
         if (dependencies.firebaseAuth().currentUser?.uid != expectedAccountId) return Result.success()
         return try {
+            adoptGuestData(dependencies.cricketDatabase(), expectedAccountId) {
+                dependencies.firebaseAuth().currentUser?.uid == expectedAccountId
+            }
             repeat(3) {
                 val dao = dependencies.cricketDatabase().organizationSyncDao()
                 // Always run at least one restore pass, including a new device with an empty outbox.
                 if (dependencies.firebaseAuth().currentUser?.uid != expectedAccountId) return Result.success()
                 dependencies.organizationRepository().syncLinkedOrganizations(expectedAccountId)
-                if (dao.getPending(expectedAccountId).isEmpty()) return Result.success()
+                if (dao.getPending(expectedAccountId).isEmpty()) {
+                    if (dependencies.firebaseAuth().currentUser?.uid == expectedAccountId) {
+                        dependencies.ensureUserProfile()(expectedAccountId)
+                    }
+                    return Result.success()
+                }
             }
             Result.retry()
         } catch (cancelled: CancellationException) {
