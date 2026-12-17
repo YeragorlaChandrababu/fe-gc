@@ -68,3 +68,96 @@ class DoubleRoundRobinFixtureTest {
         assertEquals(10, fixtures.map { it.round }.distinct().size)
     }
 }
+
+class SharedKnockoutFixtureResolutionTest {
+    private val alpha = TournamentTeam("alpha", "Alpha")
+    private val beta = TournamentTeam("beta", "Beta")
+    private val winnerOfOne = TournamentTeam("winner-of:1", "Winner of Match #1")
+    private val winnerOfTwo = TournamentTeam("winner-of:2", "Winner of Match #2")
+
+    @Test
+    fun completedWinnerAdvancesButTiedMatchRemainsUnresolved() {
+        val fixtures = listOf(
+            PersistedTournamentFixture(
+                id = "f1", tournamentId = "cup", round = 1, matchNumber = 1,
+                homeTeam = alpha, awayTeam = beta, matchId = "m1"
+            ),
+            PersistedTournamentFixture(
+                id = "f2", tournamentId = "cup", round = 2, matchNumber = 3,
+                homeTeam = winnerOfOne, awayTeam = winnerOfTwo
+            ),
+            PersistedTournamentFixture(
+                id = "f3", tournamentId = "cup", round = 1, matchNumber = 2,
+                homeTeam = beta, awayTeam = alpha, matchId = "m2"
+            )
+        )
+        val summaries = listOf(
+            PublicMatch(
+                id = "m1", ownerId = "owner", homeTeam = "Alpha", awayTeam = "Beta",
+                venue = "", inningsScores = emptyList(), status = "Completed",
+                result = "Alpha won by 4 runs", updatedAt = 1L, winnerName = " Alpha "
+            ),
+            PublicMatch(
+                id = "m2", ownerId = "owner", homeTeam = "Beta", awayTeam = "Alpha",
+                venue = "", inningsScores = emptyList(), status = "COMPLETED",
+                result = "Match tied", updatedAt = 2L
+            )
+        )
+
+        val resolved = resolveSharedKnockoutFixtureParticipants(fixtures, summaries)
+            .first { it.id == "f2" }
+
+        assertEquals(alpha, resolved.homeTeam)
+        assertEquals(winnerOfTwo, resolved.awayTeam)
+    }
+
+    @Test
+    fun cancelledMatchCannotAdvanceEvenIfItContainsStaleWinnerMetadata() {
+        val fixture = PersistedTournamentFixture(
+            id = "f1", tournamentId = "cup", round = 1, matchNumber = 1,
+            homeTeam = alpha, awayTeam = beta, matchId = "m1"
+        )
+        val nextFixture = PersistedTournamentFixture(
+            id = "f2", tournamentId = "cup", round = 2, matchNumber = 2,
+            homeTeam = winnerOfOne, awayTeam = beta
+        )
+        val cancelledSummary = PublicMatch(
+            id = "m1", ownerId = "owner", homeTeam = "Alpha", awayTeam = "Beta",
+            venue = "", inningsScores = emptyList(), status = "CANCELLED",
+            result = "Alpha won by 4 runs", updatedAt = 1L, winnerName = "Alpha"
+        )
+
+        val resolved = resolveSharedKnockoutFixtureParticipants(
+            listOf(fixture, nextFixture),
+            listOf(cancelledSummary)
+        ).first { it.id == "f2" }
+
+        assertEquals(winnerOfOne, resolved.homeTeam)
+    }
+
+    @Test
+    fun unknownWinnerDoesNotAdvanceEitherParticipant() {
+        val fixture = PersistedTournamentFixture(
+            id = "f1", tournamentId = "cup", round = 1, matchNumber = 1,
+            homeTeam = alpha, awayTeam = beta, matchId = "m1"
+        )
+        val nextFixture = PersistedTournamentFixture(
+            id = "f2", tournamentId = "cup", round = 2, matchNumber = 2,
+            homeTeam = winnerOfOne, awayTeam = beta
+        )
+        val summary = PublicMatch(
+            id = "m1", ownerId = "owner", homeTeam = "Alpha", awayTeam = "Beta",
+            venue = "", inningsScores = emptyList(), status = "COMPLETED",
+            result = "Unknown team won by 2 runs", updatedAt = 1L,
+            winnerName = "Unknown team"
+        )
+
+        val resolved = resolveSharedKnockoutFixtureParticipants(
+            listOf(fixture, nextFixture),
+            listOf(summary)
+        ).first { it.id == "f2" }
+
+        assertEquals(winnerOfOne, resolved.homeTeam)
+    }
+}
+
