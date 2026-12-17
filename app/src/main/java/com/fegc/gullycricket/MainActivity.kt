@@ -25,8 +25,11 @@ import kotlinx.coroutines.delay
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val systemSplash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        // The platform window is background-only. Hand off immediately when
+        // Compose is ready so it cannot obscure the branded ring animation.
+        systemSplash.setOnExitAnimationListener { provider -> provider.remove() }
         enableEdgeToEdge()
         val freshLaunch = savedInstanceState == null
         setContent {
