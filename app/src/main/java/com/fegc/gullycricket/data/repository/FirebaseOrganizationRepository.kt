@@ -546,11 +546,39 @@ class FirebaseOrganizationRepository @Inject constructor(
     override suspend fun updateTournamentFixture(fixture: PersistedTournamentFixture) {
         requireSignedInUser()
         require(fixture.id.isNotBlank() && fixture.tournamentId.isNotBlank()) { "Fixture ID is required" }
-        require(fixture.overs in 1..50 && fixture.venue.length <= 120) { "Fixture settings are invalid" }
-        firestore.collection(TOURNAMENTS).document(fixture.tournamentId)
-            .collection(FIXTURES).document(fixture.id)
-            .set(fixture.toCloudMap()).await()
-        bumpTournamentFixtureVersion(fixture.tournamentId)
+        require(fixture.round > 0 && fixture.matchNumber > 0 &&
+            fixture.homeTeam.id.isNotBlank() && fixture.awayTeam.id.isNotBlank() &&
+            fixture.homeTeam.id != fixture.awayTeam.id &&
+            fixture.overs in 1..50 && fixture.venue.length <= 120) {
+            "Fixture settings are invalid"
+        }
+        val tournamentRef = firestore.collection(TOURNAMENTS).document(fixture.tournamentId)
+        val fixtureRef = tournamentRef.collection(FIXTURES).document(fixture.id)
+        firestore.runTransaction { transaction ->
+            val current = transaction.get(fixtureRef)
+            val tournament = transaction.get(tournamentRef)
+            require(current.exists()) { "Fixture no longer exists" }
+            require(tournament.exists()) { "Tournament no longer exists" }
+            val linkedMatchId = current.getString("matchId")
+            require(fixture.matchId == linkedMatchId) {
+                "A fixture can only be linked or unlinked through the match-link workflow"
+            }
+            if (linkedMatchId != null) {
+                require(
+                    fixture.homeTeam.id == current.getString("homeTeamId") &&
+                        fixture.awayTeam.id == current.getString("awayTeamId")
+                ) { "Teams in a fixture linked to a match cannot be changed" }
+                require(fixture.status.name == current.getString("status")) {
+                    "The status of a linked fixture is controlled by its match"
+                }
+            }
+            transaction.set(fixtureRef, fixture.toCloudMap())
+            transaction.update(tournamentRef, mapOf(
+                "syncVersion" to ((tournament.getLong("syncVersion") ?: 0L) + 1L),
+                "lastSyncOperationId" to UUID.randomUUID().toString(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
+        }.await()
     }
 
     override suspend fun linkTournamentFixtureMatch(tournamentId: String, fixtureId: String, matchId: String) {
