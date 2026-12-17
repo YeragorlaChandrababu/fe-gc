@@ -160,5 +160,29 @@ fun generateDoubleRoundRobinFixtures(teams: List<TournamentTeam>): List<Tourname
     return firstLeg + secondLeg
 }
 
+/**
+ * Converts a seeded knockout bracket into fixture rows. Later-round slots use
+ * stable winner-of IDs and must not be started until the preceding match has a
+ * confirmed winner.
+ */
+fun generateKnockoutTournamentFixtures(teams: List<TournamentTeam>): List<TournamentFixture> =
+    generateKnockoutBracket(teams).flatten().map { bracketMatch ->
+        fun entrantTeam(entrant: KnockoutEntrant): TournamentTeam = when (entrant) {
+            is KnockoutEntrant.Team -> entrant.team
+            is KnockoutEntrant.WinnerOf -> TournamentTeam(
+                id = "winner-of:${entrant.matchNumber}",
+                name = "Winner of Match #${entrant.matchNumber}"
+            )
+        }
+        TournamentFixture(
+            round = bracketMatch.round,
+            matchNumber = bracketMatch.matchNumber,
+            homeTeam = entrantTeam(bracketMatch.home),
+            awayTeam = entrantTeam(bracketMatch.away)
+        )
+    }
+
+fun TournamentTeam.isKnockoutPlaceholder(): Boolean = id.startsWith("winner-of:")
+
 enum class TournamentFixtureStatus { SCHEDULED, LIVE, COMPLETED, CANCELLED }
 data class PersistedTournamentFixture(val id: String, val tournamentId: String, val round: Int, val matchNumber: Int, val homeTeam: TournamentTeam, val awayTeam: TournamentTeam, val status: TournamentFixtureStatus = TournamentFixtureStatus.SCHEDULED, val scheduledAtMillis: Long? = null, val venue: String = "", val overs: Int = 5, val matchId: String? = null)

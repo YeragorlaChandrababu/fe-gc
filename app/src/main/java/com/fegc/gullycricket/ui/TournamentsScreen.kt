@@ -395,17 +395,35 @@ private fun TournamentCard(
                 )
             }
             var showAllFixtures by remember(table.tournament.id) { mutableStateOf(false) }
-            var doubleRoundRobin by remember(table.tournament.id) { mutableStateOf(false) }
-            val fixtures = remember(table.tournament.teams, doubleRoundRobin) {
-                if (doubleRoundRobin) generateDoubleRoundRobinFixtures(table.tournament.teams)
-                else generateRoundRobinFixtures(table.tournament.teams)
+            var fixtureFormat by remember(table.tournament.id) { mutableStateOf("SINGLE") }
+            val fixtures = remember(table.tournament.teams, fixtureFormat) {
+                when (fixtureFormat) {
+                    "DOUBLE" -> generateDoubleRoundRobinFixtures(table.tournament.teams)
+                    "KNOCKOUT" -> generateKnockoutTournamentFixtures(table.tournament.teams)
+                    else -> generateRoundRobinFixtures(table.tournament.teams)
+                }
             }
             Text("FIXTURE FORMAT", style = MaterialTheme.typography.labelLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !doubleRoundRobin, onClick = { doubleRoundRobin = false; showAllFixtures = false }, label = { Text("Single") })
-                FilterChip(selected = doubleRoundRobin, onClick = { doubleRoundRobin = true; showAllFixtures = false }, label = { Text("Home & away") })
+                FilterChip(selected = fixtureFormat == "SINGLE", onClick = { fixtureFormat = "SINGLE"; showAllFixtures = false }, label = { Text("Single league") })
+                FilterChip(selected = fixtureFormat == "DOUBLE", onClick = { fixtureFormat = "DOUBLE"; showAllFixtures = false }, label = { Text("Home & away") })
+                FilterChip(selected = fixtureFormat == "KNOCKOUT", onClick = { fixtureFormat = "KNOCKOUT"; showAllFixtures = false }, label = { Text("Knockout") })
             }
-            Text("FIXTURES · ${if (doubleRoundRobin) "DOUBLE" else "SINGLE"} ROUND ROBIN", style = MaterialTheme.typography.labelLarge)
+            Text(
+                "FIXTURES · " + when (fixtureFormat) {
+                    "DOUBLE" -> "DOUBLE ROUND ROBIN"
+                    "KNOCKOUT" -> "SINGLE ELIMINATION"
+                    else -> "SINGLE ROUND ROBIN"
+                },
+                style = MaterialTheme.typography.labelLarge
+            )
+            if (fixtureFormat == "KNOCKOUT") {
+                Text(
+                    "Seeded bracket with automatic byes. Later-round matches unlock only after the previous match has a confirmed winner.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             OutlinedButton(
                 onClick = { onSaveFixtures(fixtures) },
                 modifier = Modifier.fillMaxWidth()
@@ -442,8 +460,19 @@ private fun TournamentCard(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(onClick = { editingFixture = saved }) { Text("Schedule details") }
-                                TextButton(onClick = { onCreateScheduledFixture(saved) }, enabled = saved.matchId == null) {
-                                    Text(if (saved.matchId == null) "Create match" else "Match linked")
+                                TextButton(
+                                    onClick = { onCreateScheduledFixture(saved) },
+                                    enabled = saved.matchId == null &&
+                                        !saved.homeTeam.isKnockoutPlaceholder() &&
+                                        !saved.awayTeam.isKnockoutPlaceholder()
+                                ) {
+                                    Text(
+                                        when {
+                                            saved.matchId != null -> "Match linked"
+                                            saved.homeTeam.isKnockoutPlaceholder() || saved.awayTeam.isKnockoutPlaceholder() -> "Await winner"
+                                            else -> "Create match"
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -459,8 +488,11 @@ private fun TournamentCard(
                         Text(fixture.homeTeam.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         Text("vs", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(fixture.awayTeam.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                        TextButton(onClick = { onCreateFixture(fixture) }) {
-                            Text("Set up")
+                        TextButton(
+                            onClick = { onCreateFixture(fixture) },
+                            enabled = !fixture.homeTeam.isKnockoutPlaceholder() && !fixture.awayTeam.isKnockoutPlaceholder()
+                        ) {
+                            Text(if (fixture.homeTeam.isKnockoutPlaceholder() || fixture.awayTeam.isKnockoutPlaceholder()) "Await winner" else "Set up")
                         }
                     }
                 }

@@ -37,6 +37,19 @@ class KnockoutBracketTest {
     }
 
     @Test
+    fun knockoutFixturesRepresentFutureRoundSlotsAndDoNotAllowThemToBeStarted() {
+        val teams = teams(4)
+        val fixtures = generateKnockoutTournamentFixtures(teams)
+
+        assertEquals(3, fixtures.size)
+        assertEquals(2, fixtures.count { it.round == 1 })
+        val final = fixtures.single { it.round == 2 }
+        assertTrue(final.homeTeam.isKnockoutPlaceholder())
+        assertTrue(final.awayTeam.isKnockoutPlaceholder())
+        assertEquals("winner-of:1", final.homeTeam.id)
+    }
+
+    @Test
     fun rejectsDuplicateTeamIds() {
         val duplicate = listOf(TournamentTeam("x", "One"), TournamentTeam("x", "Two"))
         try {
