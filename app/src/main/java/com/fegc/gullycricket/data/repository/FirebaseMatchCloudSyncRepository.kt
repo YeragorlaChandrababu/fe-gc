@@ -43,6 +43,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.CancellationException
 import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -61,7 +64,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         Context.MODE_PRIVATE
     )
 
-    override suspend fun syncMatches(): MatchSyncSummary {
+    override suspend fun syncMatches(): MatchSyncSummary = matchSyncMutex.withLock {
         val userId = requireNotNull(firebaseAuth.currentUser?.uid) {
             "Sign in before syncing matches"
         }
@@ -77,6 +80,8 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         }
         val localIds = localMatches.map { it.match.id }.toSet()
         val remoteDocuments = collection.get(com.google.firebase.firestore.Source.SERVER).await().documents
+        val remoteById = remoteDocuments.associateBy { it.id }
+        var firstFailure: Exception? = null
         var uploaded = 0
         var restored = 0
         var unchanged = 0
@@ -85,24 +90,51 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         remoteDocuments
             .filterNot { it.id in localIds }
             .forEach { document ->
-                val backup = document.toBackup(userId)
-                if (restoreBackup(backup, replaceExisting = false, userId = userId)) {
-                    storeSyncedChecksum(userId, document.id, backup.checksum)
-                    restored++
-                } else {
-                    // A same-ID local match may belong to another account. Surface
-                    // the skipped restore instead of silently reporting a clean sync.
-                    conflicts++
+                try {
+                    val backup = document.toBackup(userId)
+                    if (restoreBackup(backup, replaceExisting = false, userId = userId)) {
+                        storeSyncedChecksum(userId, document.id, backup.checksum)
+                        restored++
+                    } else {
+                        conflicts++
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    if (firstFailure == null) firstFailure = failure
+                    android.util.Log.w("MatchSync", "Could not restore one private match", failure)
                 }
             }
 
         localMatches.forEach { local ->
             check(firebaseAuth.currentUser?.uid == userId) { "Account changed during match sync" }
-            val resolution = syncOne(
-                userId,
-                collection.document(local.match.id),
-                local
-            )
+            val resolution = try {
+                val remote = remoteById[local.match.id]
+                val checksum = local.cloudChecksum()
+                val remoteFields = remote?.data?.get("match")?.asMap()
+                val remoteChecksum = remote?.getString("checksum")
+                val needsAssociationUpload = remoteFields != null && (
+                    (local.match.homeTeamId != null && remoteFields["homeTeamId"] == null) ||
+                    (local.match.awayTeamId != null && remoteFields["awayTeamId"] == null) ||
+                    (local.match.tournamentId != null && remoteFields["tournamentId"] == null)
+                )
+                // Identical backups do not need another network transaction.
+                // Still repair associations after teams/leagues finish restoring.
+                if (remote?.getLong("schemaVersion") == 1L && remoteChecksum == checksum &&
+                    remoteFields != null && !needsAssociationUpload) {
+                    reconcileUnchangedAssociations(userId, local.match.id, remoteFields)
+                    storeSyncedChecksum(userId, local.match.id, checksum)
+                    MatchSyncResolution.UNCHANGED
+                } else {
+                    syncOne(userId, collection.document(local.match.id), local)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (firstFailure == null) firstFailure = failure
+                android.util.Log.w("MatchSync", "Could not sync one private match", failure)
+                return@forEach
+            }
             when (resolution) {
                 MatchSyncResolution.UPLOAD_LOCAL -> uploaded++
                 MatchSyncResolution.RESTORE_REMOTE -> restored++
@@ -118,7 +150,10 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
             }
         }
 
-        return MatchSyncSummary(
+        // Do not let a single malformed or denied record block other backups.
+        // Keep the failed revisions queued and let the durable worker retry them.
+        firstFailure?.let { throw IllegalStateException("Some private matches could not sync", it) }
+        MatchSyncSummary(
             uploaded = uploaded,
             restored = restored,
             unchanged = unchanged,
@@ -542,24 +577,30 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
             }
             MatchSyncResolution.UNCHANGED -> {
                 val remoteFields = decision.remoteData?.get("match")?.asMap()
-                if (remoteFields != null) database.withTransaction {
-                    val current = matchDao.getMatch(local.match.id)
-                    if (current != null && current.ownerUid == userId && firebaseAuth.currentUser?.uid == userId) {
-                        val linked = safeAssociations(current.copy(
-                            homeTeamId = current.homeTeamId ?: remoteFields.optionalString("homeTeamId"),
-                            awayTeamId = current.awayTeamId ?: remoteFields.optionalString("awayTeamId"),
-                            tournamentId = current.tournamentId ?: remoteFields.optionalString("tournamentId")
-                        ), userId)
-                        matchDao.updateAssociations(current.id, userId,
-                            current.homeTeamId ?: linked.homeTeamId, current.awayTeamId ?: linked.awayTeamId,
-                            current.tournamentId ?: linked.tournamentId)
-                    }
-                }
+                if (remoteFields != null) reconcileUnchangedAssociations(userId, local.match.id, remoteFields)
                 storeSyncedChecksum(userId, local.match.id, checksum)
             }
             MatchSyncResolution.CONFLICT -> Unit
         }
         return decision.resolution
+    }
+
+    private suspend fun reconcileUnchangedAssociations(
+        userId: String, matchId: String, remoteFields: Map<String, Any?>
+    ) = database.withTransaction {
+        val current = matchDao.getMatch(matchId) ?: return@withTransaction
+        if (current.ownerUid != userId || firebaseAuth.currentUser?.uid != userId) return@withTransaction
+        val linked = safeAssociations(current.copy(
+            homeTeamId = current.homeTeamId ?: remoteFields.optionalString("homeTeamId"),
+            awayTeamId = current.awayTeamId ?: remoteFields.optionalString("awayTeamId"),
+            tournamentId = current.tournamentId ?: remoteFields.optionalString("tournamentId")
+        ), userId)
+        val home = current.homeTeamId ?: linked.homeTeamId
+        val away = current.awayTeamId ?: linked.awayTeamId
+        val league = current.tournamentId ?: linked.tournamentId
+        if (home != current.homeTeamId || away != current.awayTeamId || league != current.tournamentId) {
+            matchDao.updateAssociations(matchId, userId, home, away, league)
+        }
     }
 
     private suspend fun restoreBackup(
@@ -593,9 +634,12 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
         if (existing != null) {
             matchDao.deleteActionsForMatch(backup.match.id)
             matchDao.deleteInningsForMatch(backup.match.id)
-            matchDao.deleteMatch(backup.match.id)
+            // Updating in place preserves the outbox's revision guard (the
+            // matches foreign key cascades deletes to the sync outbox).
+            check(matchDao.updateMatch(restoredMatch) == 1)
+        } else {
+            matchDao.insertMatch(restoredMatch)
         }
-        matchDao.insertMatch(restoredMatch)
         backup.innings.forEach { matchDao.insertInnings(it) }
         backup.actions.forEach { matchDao.insertAction(it) }
         true
@@ -615,6 +659,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
 
     private suspend fun storeSyncedChecksum(userId: String, matchId: String, checksum: String) {
         withContext(Dispatchers.IO) {
+            if (syncPreferences.getString(preferenceKey(userId, matchId), null) == checksum) return@withContext
             check(
                 syncPreferences.edit()
                     .putString(preferenceKey(userId, matchId), checksum)
@@ -626,6 +671,7 @@ class FirebaseMatchCloudSyncRepository @Inject constructor(
     private fun preferenceKey(userId: String, matchId: String) = "$userId:$matchId"
 
     private companion object {
+        val matchSyncMutex = Mutex()
         const val PUBLIC_MATCHES = "publicMatches"
         const val PUBLIC_TOURNAMENTS = "publicTournaments"
         const val MATCH_SHARES = "matchShares"

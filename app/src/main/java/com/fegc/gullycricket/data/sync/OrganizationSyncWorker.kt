@@ -18,6 +18,7 @@ interface OrganizationSyncWorkerDependencies {
     fun organizationRepository(): OrganizationRepository
     fun firebaseAuth(): FirebaseAuth
     fun cricketDatabase(): CricketDatabase
+    fun matchSyncScheduler(): MatchSyncScheduler
     fun ensureUserProfile(): com.fegc.gullycricket.domain.usecase.EnsureUserProfileUseCase
 }
 
@@ -37,6 +38,8 @@ class OrganizationSyncWorker(appContext: Context, workerParams: WorkerParameters
                 dependencies.organizationRepository().syncLinkedOrganizations(expectedAccountId)
                 if (dao.getPending(expectedAccountId).isEmpty()) {
                     if (dependencies.firebaseAuth().currentUser?.uid == expectedAccountId) {
+                        // Teams and leagues may now make stored match associations restorable.
+                        dependencies.matchSyncScheduler().enqueueForCurrentAccount()
                         dependencies.ensureUserProfile()(expectedAccountId)
                     }
                     return Result.success()
@@ -45,7 +48,8 @@ class OrganizationSyncWorker(appContext: Context, workerParams: WorkerParameters
             Result.retry()
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            android.util.Log.w("OrganizationSync", "Organization backup will retry", failure)
             Result.retry()
         }
     }

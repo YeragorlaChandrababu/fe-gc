@@ -264,6 +264,9 @@ interface MatchDao {
     @Insert
     suspend fun insertMatch(match: MatchEntity)
 
+    @androidx.room.Update
+    suspend fun updateMatch(match: MatchEntity): Int
+
     @Insert
     suspend fun insertInnings(innings: InningsEntity)
 
@@ -294,6 +297,9 @@ interface MatchDao {
 
 @Dao
 interface SyncOutboxDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM sync_outbox WHERE matchId = :matchId)")
+    fun observeMatchPending(matchId: String): Flow<Boolean>
+
     @Query("SELECT COUNT(*) FROM sync_outbox INNER JOIN matches ON matches.id = sync_outbox.matchId WHERE matches.ownerUid = :ownerUid")
     fun observePendingCount(ownerUid: String): Flow<Int>
 
@@ -505,7 +511,7 @@ interface TournamentDao {
     suspend fun upsertFixtures(fixtures: List<TournamentFixtureEntity>)
     @Query("UPDATE tournament_fixtures SET status = :status, scheduledAtMillis = :scheduledAtMillis, venue = :venue, overs = :overs WHERE id = :fixtureId")
     suspend fun updateFixture(fixtureId: String, status: String, scheduledAtMillis: Long?, venue: String, overs: Int): Int
-    @Query("UPDATE tournament_fixtures SET matchId = :matchId WHERE id = :fixtureId AND matchId IS NULL")
+    @Query("UPDATE tournament_fixtures SET matchId = :matchId, status = 'LIVE' WHERE id = :fixtureId AND matchId IS NULL")
     suspend fun linkFixtureMatch(fixtureId: String, matchId: String): Int
 }
 

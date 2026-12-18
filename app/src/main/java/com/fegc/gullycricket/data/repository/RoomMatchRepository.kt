@@ -45,6 +45,9 @@ class RoomMatchRepository @Inject constructor(
             match?.let(::toSession)
         }
 
+    override fun observeMatchBackupPending(matchId: String): Flow<Boolean?> =
+        syncOutboxDao.observeMatchPending(matchId)
+
     override suspend fun createMatch(match: NewMatch): String {
         val id = UUID.randomUUID().toString()
         val homeTeam = match.homeTeam.trim()

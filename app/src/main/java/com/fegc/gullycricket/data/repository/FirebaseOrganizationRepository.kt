@@ -39,6 +39,7 @@ import com.google.firebase.firestore.ListenerRegistration
 import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -887,7 +888,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         syncScheduler.enqueueOrganizationsForCurrentAccount()
     }
 
-    private suspend fun createTournamentBackup(tournament: TournamentProfile, uid: String) {
+    private suspend fun createTournamentBackup(tournament: TournamentProfile, uid: String, alreadyExists: Boolean) {
         require(auth.currentUser?.uid == uid) { "Account changed before backup" }
         require(tournament.id.isNotBlank()) { "Local tournament ID is missing" }
         require(tournament.name.isNotBlank() && tournament.name.trim().length <= 60) {
@@ -897,46 +898,51 @@ class FirebaseOrganizationRepository @Inject constructor(
         require(teams.size >= 2 && teams.size == tournament.teams.size) {
             "A tournament needs at least two different teams"
         }
-        require(teams.size <= MAX_TEAMS_PER_TOURNAMENT_BATCH) {
-            "Publish a maximum of $MAX_TEAMS_PER_TOURNAMENT_BATCH teams in one batch"
-        }
+        // Registrations are written in bounded batches after the owner record.
+        // Large private leagues must not exceed Firestore rule-access limits.
         val tournamentReference = firestore.collection(TOURNAMENTS).document(tournament.id)
         val teamSnapshots = teams.map { team ->
-            val snapshot = firestore.collection(TEAMS).document(team.id).get().await()
+            val snapshot = firestore.collection(TEAMS).document(team.id).get(Source.SERVER).await()
             require(snapshot.exists()) { "Publish team ${team.name} before publishing this tournament" }
             require(snapshot.getString("ownerId") == uid) {
                 "You must own every cloud team in this tournament"
             }
-            require(snapshot.getString("name") == team.name) {
-                "Cloud team details changed. Refresh the local team before publishing."
-            }
-            team to snapshot
+            team to requireNotNull(snapshot.getString("name")) { "Cloud team name is missing" }
         }
-        val batch = firestore.batch()
-        batch.set(tournamentReference, mapOf(
-            "id" to tournament.id, "ownerId" to uid, "name" to tournament.name.trim(),
-            "isPublic" to false, "status" to "REGISTRATION", "logoUrl" to null,
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp(), "syncVersion" to 0L
-        ))
-        batch.set(tournamentReference.collection(MEMBERS).document(uid), mapOf(
-            "userId" to uid, "role" to TournamentMemberRole.OWNER.name,
-            "status" to MembershipStatus.ACTIVE.name,
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
-        ))
-        teamSnapshots.forEach { (team, _) ->
-            batch.set(
-                tournamentReference.collection(REGISTRATIONS).document(team.id),
-                mapOf(
-                    "teamId" to team.id, "teamName" to team.name, "submittedBy" to uid,
+        if (!alreadyExists) {
+            val batch = firestore.batch()
+            batch.set(tournamentReference, mapOf(
+                "id" to tournament.id, "ownerId" to uid, "name" to tournament.name.trim(),
+                "isPublic" to false, "status" to "REGISTRATION", "logoUrl" to null,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(), "syncVersion" to 0L,
+                "lastSyncOperationId" to "initializing:" + tournament.id
+            ))
+            batch.set(tournamentReference.collection(MEMBERS).document(uid), mapOf(
+                "userId" to uid, "role" to TournamentMemberRole.OWNER.name,
+                "status" to MembershipStatus.ACTIVE.name,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ))
+            batch.commit().await()
+        }
+        // Resume a partially uploaded initial league without overwriting any
+        // registration that was already submitted or reviewed on another device.
+        val registrations = tournamentReference.collection(REGISTRATIONS)
+        val existingIds = registrations.get(Source.SERVER).await().documents.map { it.id }.toSet()
+        teamSnapshots.filterNot { (team, _) -> team.id in existingIds }.chunked(3).forEach { chunk ->
+            require(auth.currentUser?.uid == uid) { "Account changed before league registration" }
+            val batch = firestore.batch()
+            chunk.forEach { (team, cloudName) ->
+                batch.set(registrations.document(team.id), mapOf(
+                    "teamId" to team.id, "teamName" to cloudName, "submittedBy" to uid,
                     "status" to TeamRegistrationStatus.PENDING.name,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
+                ))
+            }
+            batch.commit().await()
         }
-        batch.commit().await()
     }
     override suspend fun inviteTournamentMember(
         tournamentId: String,
@@ -1203,6 +1209,10 @@ class FirebaseOrganizationRepository @Inject constructor(
             .get(Source.SERVER).await().documents
         remoteTournaments.forEach { document ->
             val tournamentId = document.id
+            // An initial backup can span multiple registration batches. Wait
+            // for the final atomic fixture/version commit before restoring it.
+            if ((document.getLong("syncVersion") ?: 0L) == 0L &&
+                document.getString("lastSyncOperationId")?.startsWith("initializing:") == true) return@forEach
             val link = syncDao.getLink(tournamentId, "TOURNAMENT")
             if (link != null && (link.ownerUid != accountId || link.syncConflict)) return@forEach
             val local = tournamentDao.getTournamentWithTeams(tournamentId)
@@ -1285,20 +1295,33 @@ class FirebaseOrganizationRepository @Inject constructor(
 
     override suspend fun syncLinkedOrganizations(accountId: String) = organizationSyncMutex.withLock {
         require(auth.currentUser?.uid == accountId) { "Account changed before organization sync" }
-        restoreOwnedTeams(accountId)
-        restoreOwnedTournaments(accountId)
+        var firstFailure: Exception? = null
+        suspend fun attempt(operation: suspend () -> Unit) {
+            try { operation() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                if (firstFailure == null) firstFailure = failure
+                android.util.Log.w("OrganizationSync", "One organization sync operation failed", failure)
+            }
+        }
+        attempt { restoreOwnedTeams(accountId) }
+        attempt { restoreOwnedTournaments(accountId) }
         val syncDao = database.organizationSyncDao()
         // Leagues depend on their teams already existing in Firestore.
         syncDao.getPending(accountId).sortedBy { if (it.organizationType == "TEAM") 0 else 1 }.forEach { change ->
             require(auth.currentUser?.uid == accountId) { "Account changed before organization sync" }
-            ensureOrganizationBackupExists(accountId, change.localId, change.organizationType)
-            val uploaded = when (change.organizationType) {
-                "TEAM" -> syncTeamSnapshot(accountId, change)
-                "TOURNAMENT" -> syncTournamentSnapshot(accountId, change)
-                else -> error("Unsupported organization type: " + change.organizationType)
+            attempt {
+                ensureOrganizationBackupExists(accountId, change.localId, change.organizationType)
+                val uploaded = when (change.organizationType) {
+                    "TEAM" -> syncTeamSnapshot(accountId, change)
+                    "TOURNAMENT" -> syncTournamentSnapshot(accountId, change)
+                    else -> error("Unsupported organization type: " + change.organizationType)
+                }
+                if (uploaded) syncDao.acknowledge(change, System.currentTimeMillis())
             }
-            if (uploaded) syncDao.acknowledge(change, System.currentTimeMillis())
         }
+        firstFailure?.let { throw IllegalStateException("Some organizations could not sync", it) }
+        Unit
     }
 
     private suspend fun ensureOrganizationBackupExists(accountId: String, localId: String, type: String) {
@@ -1309,7 +1332,7 @@ class FirebaseOrganizationRepository @Inject constructor(
         // An owner-scoped query permits a missing document without reading other accounts' records.
         val remote = firestore.collection(collection).whereEqualTo("ownerId", accountId)
             .whereEqualTo(FieldPath.documentId(), link.remoteId).get().await()
-        if (!remote.isEmpty) return
+        if (!remote.isEmpty && type != "TOURNAMENT") return
         require(auth.currentUser?.uid == accountId)
         when (type) {
             "TEAM" -> {
@@ -1324,7 +1347,7 @@ class FirebaseOrganizationRepository @Inject constructor(
             "TOURNAMENT" -> {
                 val local = requireNotNull(database.tournamentDao().getTournamentWithTeams(localId))
                 createTournamentBackup(TournamentProfile(local.tournament.id, local.tournament.name,
-                    local.teams.map { TournamentTeam(it.id, it.name) }), accountId)
+                    local.teams.map { TournamentTeam(it.id, it.name) }), accountId, alreadyExists = !remote.isEmpty)
             }
             else -> error("Unsupported organization type")
         }
@@ -1450,8 +1473,10 @@ class FirebaseOrganizationRepository @Inject constructor(
         change: com.fegc.gullycricket.data.local.OrganizationSyncOutboxEntity
     ): Boolean {
         val tournamentId = change.localId
-        val local = requireNotNull(database.tournamentDao().getTournamentWithTeams(tournamentId)) {
-            "Linked local tournament no longer exists"
+        val (local, localFixtures) = database.withTransaction {
+            requireNotNull(database.tournamentDao().getTournamentWithTeams(tournamentId)) {
+                "Linked local tournament no longer exists"
+            } to database.tournamentDao().getFixtures(tournamentId)
         }
         val syncDao = database.organizationSyncDao()
         val link = requireNotNull(syncDao.getLink(tournamentId, "TOURNAMENT")) {
@@ -1459,34 +1484,65 @@ class FirebaseOrganizationRepository @Inject constructor(
         }
         require(link.ownerUid == accountId) { "Cloud tournament belongs to another account" }
         val reference = firestore.collection(TOURNAMENTS).document(link.remoteId)
-        val claimed = claimRemoteVersion(reference, accountId, change, link, mapOf(
-            "name" to local.tournament.name
-        )) ?: return false
-
         val fixtureCollection = reference.collection(FIXTURES)
-        val existing = fixtureCollection.get().await().documents.associateBy { it.id }
-        val localFixtures = database.tournamentDao().getFixtures(tournamentId)
+        val existing = fixtureCollection.get(Source.SERVER).await().documents.associateBy { it.id }
         val localIds = localFixtures.map { it.id }.toSet()
-        localFixtures.chunked(MAX_FIXTURES_PER_BATCH).forEach { chunk ->
-            val batch = firestore.batch()
-            chunk.forEach { fixture ->
-                batch.set(fixtureCollection.document(fixture.id), mapOf(
-                    "id" to fixture.id, "tournamentId" to tournamentId,
-                    "round" to fixture.round, "matchNumber" to fixture.matchNumber,
-                    "homeTeamId" to fixture.homeTeamId, "homeTeamName" to fixture.homeTeamName,
-                    "awayTeamId" to fixture.awayTeamId, "awayTeamName" to fixture.awayTeamName,
-                    "status" to fixture.status, "scheduledAtMillis" to fixture.scheduledAtMillis,
-                    "venue" to fixture.venue, "overs" to fixture.overs, "matchId" to fixture.matchId
-                ))
+        val staleIds = existing.keys.filterNot { it in localIds }
+        val changedFixtures = localFixtures.map { fixture ->
+            fixture.id to mapOf<String, Any?>(
+                "id" to fixture.id, "tournamentId" to tournamentId,
+                "round" to fixture.round, "matchNumber" to fixture.matchNumber,
+                "homeTeamId" to fixture.homeTeamId, "homeTeamName" to fixture.homeTeamName,
+                "awayTeamId" to fixture.awayTeamId, "awayTeamName" to fixture.awayTeamName,
+                "status" to fixture.status, "scheduledAtMillis" to fixture.scheduledAtMillis,
+                "venue" to fixture.venue, "overs" to fixture.overs, "matchId" to fixture.matchId
+            )
+        }.filter { (id, fields) ->
+            val previous = existing[id] ?: return@filter true
+            fields.any { (key, value) ->
+                val old = previous.get(key)
+                if (old is Number && value is Number) old.toLong() != value.toLong() else old != value
             }
-            batch.commit().await()
         }
-        existing.keys.filterNot { it in localIds }.toList().chunked(MAX_FIXTURES_PER_BATCH).forEach { staleIds ->
-            val batch = firestore.batch()
-            staleIds.forEach { id -> batch.delete(fixtureCollection.document(id)) }
-            batch.commit().await()
+        val changesLinkedFixture = staleIds.any { existing[it]?.getString("matchId") != null } ||
+            localFixtures.any { fixture ->
+                existing[fixture.id]?.getString("matchId")?.let { it != fixture.matchId } == true
+            }
+        // The actual changed fixtures and their version become visible together.
+        // Re-uploading identical fixtures is unnecessary on large schedules.
+        require(changedFixtures.size + staleIds.size <= MAX_FIXTURES_PER_BATCH) {
+            "This league schedule exceeds the atomic backup limit of $MAX_FIXTURES_PER_BATCH fixture changes"
         }
-        check(syncDao.updateRemoteVersion(tournamentId, "TOURNAMENT", accountId, claimed) == 1)
+        val claim = firestore.runTransaction { transaction ->
+            val remote = transaction.get(reference)
+            require(remote.exists() && remote.getString("ownerId") == accountId) {
+                "Cloud tournament is missing or belongs to another account"
+            }
+            val version = remote.getLong("syncVersion") ?: 0L
+            if (remote.getString("lastSyncOperationId") == change.operationToken) {
+                VersionClaim(version)
+            } else if (version != link.remoteVersion || changesLinkedFixture) {
+                VersionClaim(version, version)
+            } else {
+                val nextVersion = version + 1L
+                changedFixtures.forEach { (id, fields) ->
+                    transaction.set(fixtureCollection.document(id), fields)
+                }
+                staleIds.forEach { transaction.delete(fixtureCollection.document(it)) }
+                transaction.update(reference, mapOf(
+                    "name" to local.tournament.name,
+                    "syncVersion" to nextVersion,
+                    "lastSyncOperationId" to change.operationToken,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ))
+                VersionClaim(nextVersion)
+            }
+        }.await()
+        if (claim.conflictRemoteVersion != null) {
+            syncDao.markConflict(tournamentId, "TOURNAMENT", accountId, claim.conflictRemoteVersion)
+            return false
+        }
+        check(syncDao.updateRemoteVersion(tournamentId, "TOURNAMENT", accountId, claim.version) == 1)
         return true
     }
 
@@ -1546,6 +1602,5 @@ class FirebaseOrganizationRepository @Inject constructor(
         const val TOURNAMENT_MATCH_LINKS = "tournamentMatchLinks"
         const val MAX_FIXTURES_PER_BATCH = 400
         const val MAX_PLAYERS_PER_TEAM = 450
-        const val MAX_TEAMS_PER_TOURNAMENT_BATCH = 8
     }
 }

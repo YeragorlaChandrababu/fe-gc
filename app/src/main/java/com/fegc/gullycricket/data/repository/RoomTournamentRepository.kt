@@ -35,7 +35,9 @@ class RoomTournamentRepository @Inject constructor(
         val distinctTeamIds = teamIds.distinct()
         val accountId = syncScheduler.currentAccountId()
         database.withTransaction {
-            require(name.isNotBlank()) { "Enter a tournament name" }
+            require(name.isNotBlank() && name.trim().length <= 60) {
+                "Enter a tournament name of 1 to 60 characters"
+            }
             require(dao.findTournamentByName(name.trim()) == null) {
                 "A tournament with that name already exists"
             }
@@ -111,7 +113,19 @@ class RoomTournamentRepository @Inject constructor(
 
     private suspend fun markLeaguePending(tournamentId: String) {
         val syncDao = database.organizationSyncDao()
-        val link = syncDao.getLink(tournamentId, "TOURNAMENT") ?: return
+        val link = syncDao.getLink(tournamentId, "TOURNAMENT")
+        if (link == null) {
+            val accountId = auth.currentUser?.uid ?: return
+            val tournament = requireNotNull(dao.getTournamentWithTeams(tournamentId))
+            val now = System.currentTimeMillis()
+            // Older guest leagues may not have a link yet. Queue their owned
+            // dependencies and current fixture snapshot together.
+            tournament.teams.forEach { team ->
+                syncDao.queueInitialBackup(team.id, "TEAM", accountId, now, UUID.randomUUID().toString())
+            }
+            syncDao.queueInitialBackup(tournamentId, "TOURNAMENT", accountId, now, UUID.randomUUID().toString())
+            return
+        }
         require(auth.currentUser?.uid == link.ownerUid) { "Sign in with the account that owns this league before editing it" }
         check(syncDao.markPendingIfLinked(tournamentId, "TOURNAMENT", link.ownerUid,
             System.currentTimeMillis(), UUID.randomUUID().toString()))

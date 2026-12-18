@@ -24,6 +24,17 @@ import kotlinx.coroutines.delay
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @javax.inject.Inject
+    lateinit var syncSchedulerProvider: javax.inject.Provider<com.fegc.gullycricket.data.sync.MatchSyncScheduler>
+
+    override fun onStart() {
+        super.onStart()
+        if (com.google.firebase.FirebaseApp.getApps(this).isNotEmpty()) {
+            syncSchedulerProvider.get().enqueueOrganizationsForCurrentAccount()
+            syncSchedulerProvider.get().enqueueForCurrentAccount()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val systemSplash = installSplashScreen()
         super.onCreate(savedInstanceState)

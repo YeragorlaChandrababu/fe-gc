@@ -261,6 +261,39 @@ class RoomMatchRepositoryTest {
         Unit
     }
 
+    @Test
+    fun remoteMatchRowUpdatePreservesPendingRevision() = runBlocking {
+        val matchId = createMatch()
+        repository.recordAction(matchId, InningsAction.Ball(Delivery(runsOffBat = 1)))
+        val outbox = database.syncOutboxDao()
+        val pending = outbox.getPendingSyncChanges("test-account").single()
+        val match = requireNotNull(database.matchDao().getMatch(matchId))
+        assertEquals(1, database.matchDao().updateMatch(match.copy(venue = "Updated ground")))
+        assertEquals(pending, outbox.getPendingSyncChanges("test-account").single())
+        assertEquals(true, repository.observeMatchBackupPending(matchId).first())
+        repository.recordAction(matchId, InningsAction.Ball(Delivery(runsOffBat = 1)))
+        assertEquals(0, outbox.acknowledgeSyncedRevision(matchId, pending.revision))
+        val latest = outbox.getPendingSyncChanges("test-account").single()
+        assertEquals(1, outbox.acknowledgeSyncedRevision(matchId, latest.revision))
+        assertEquals(false, repository.observeMatchBackupPending(matchId).first())
+    }
+
+    @Test
+    fun linkingFixtureStartsLiveStatusAndRetainsMatchId() = runBlocking {
+        val matchId = createMatch()
+        val dao = database.tournamentDao()
+        dao.insertTournament(com.fegc.gullycricket.data.local.TournamentEntity("league-id", "League", 1L))
+        dao.upsertFixtures(listOf(com.fegc.gullycricket.data.local.TournamentFixtureEntity(
+            "fixture-id", "league-id", 1, 1, "team-a", "Tigers", "team-b", "Hawks",
+            "SCHEDULED", null, "", 5, null
+        )))
+        assertEquals(1, dao.linkFixtureMatch("fixture-id", matchId))
+        val fixture = dao.getFixtures("league-id").single()
+        assertEquals(matchId, fixture.matchId)
+        assertEquals("LIVE", fixture.status)
+        assertEquals(0, dao.linkFixtureMatch("fixture-id", "different-match"))
+    }
+
     private suspend fun createMatch(overs: Int = 5): String =
         repository.createMatch(
             NewMatch(

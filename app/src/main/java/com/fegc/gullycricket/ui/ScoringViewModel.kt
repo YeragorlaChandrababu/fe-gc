@@ -45,6 +45,10 @@ class ScoringViewModel @Inject constructor(
         .flatMapLatest { id -> id?.let(repository::observeMatch) ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val selectedMatchBackupPending: StateFlow<Boolean?> = selectedMatchId
+        .flatMapLatest { id -> id?.let(repository::observeMatchBackupPending) ?: flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 

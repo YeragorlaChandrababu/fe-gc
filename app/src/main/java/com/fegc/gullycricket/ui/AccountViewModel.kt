@@ -56,12 +56,21 @@ class AccountViewModel @Inject constructor(
     private val database: com.fegc.gullycricket.data.local.CricketDatabase,
     observeUserProfile: ObserveUserProfileUseCase,
     private val ensureUserProfile: EnsureUserProfileUseCase,
-    private val updateDisplayName: UpdateDisplayNameUseCase
+    private val updateDisplayName: UpdateDisplayNameUseCase,
+    private val syncScheduler: com.fegc.gullycricket.data.sync.MatchSyncScheduler
 ) : ViewModel() {
     private val _state = MutableStateFlow(AccountUiState())
     val state: StateFlow<AccountUiState> = _state
 
     init {
+        syncScheduler.latestMatchSyncSummary.onEach { summary ->
+            _state.update { current ->
+                current.copy(syncSummary = summary?.let {
+                    if (it.conflicts > 0) "${it.conflicts} private match(es) need review. Conflicting scorebooks were preserved."
+                    else "Last match check: ${it.uploaded} uploaded, ${it.restored} restored."
+                })
+            }
+        }.launchIn(viewModelScope)
         _state.map { it.account?.id }.distinctUntilChanged().flatMapLatest { id ->
             if (id == null) flowOf(null)
             else combine(database.syncOutboxDao().observePendingCount(id), database.organizationSyncDao().observePendingCount(id)) { matches, organizations -> matches + organizations }
@@ -172,6 +181,14 @@ class AccountViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    fun syncNow() {
+        val accountId = _state.value.account?.id ?: return
+        if (syncScheduler.currentAccountId() != accountId) return
+        syncScheduler.enqueueOrganizationsForCurrentAccount()
+        syncScheduler.enqueueForCurrentAccount()
+        _state.update { it.copy(notice = "Sync requested. Local scoring remains available while backup runs.") }
     }
 
     fun showError(message: String) {

@@ -24,20 +24,60 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import com.fegc.gullycricket.domain.model.MatchSyncSummary
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
 
 interface MatchSyncScheduler {
     fun startObservingAuth()
     fun currentAccountId(): String?
     fun enqueueForCurrentAccount()
     fun enqueueOrganizationsForCurrentAccount() = Unit
+    val latestMatchSyncSummary: Flow<MatchSyncSummary?> get() = flowOf(null)
 }
 
 @Singleton
 class WorkManagerMatchSyncScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val firebaseAuth: FirebaseAuth
+    private val firebaseAuth: FirebaseAuth,
+    private val firestore: FirebaseFirestore
 ) : MatchSyncScheduler {
     private val workManager by lazy { WorkManager.getInstance(context) }
+
+    private val _latestMatchSyncSummary = MutableStateFlow<MatchSyncSummary?>(null)
+    override val latestMatchSyncSummary: Flow<MatchSyncSummary?> = _latestMatchSyncSummary
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private data class LiveSession(
+        val accountId: String,
+        val matches: Channel<Unit> = Channel(Channel.CONFLATED),
+        val organizations: Channel<Unit> = Channel(Channel.CONFLATED),
+        val jobs: MutableList<Job> = mutableListOf(),
+        val registrations: MutableList<ListenerRegistration> = mutableListOf()
+    ) {
+        fun close() {
+            registrations.forEach { it.remove() }
+            jobs.forEach { it.cancel() }
+            matches.close()
+            organizations.close()
+        }
+    }
+
+    @Volatile
+    private var liveSession: LiveSession? = null
 
     @Volatile
     private var observedAccountId: String? = null
@@ -49,13 +89,17 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
         val currentAccountId = auth.currentUser?.uid
         val previousAccountId = observedAccountId
         if (previousAccountId != currentAccountId) {
+            liveSession?.close()
+            liveSession = null
+            _latestMatchSyncSummary.value = null
             previousAccountId?.let(::cancelForAccount)
             observedAccountId = currentAccountId
         }
         if (currentAccountId == null) {
             workManager.cancelAllWorkByTag(SYNC_WORK_TAG)
             workManager.cancelAllWorkByTag(ORGANIZATION_SYNC_WORK_TAG)
-        } else {
+        } else if (liveSession?.accountId != currentAccountId) {
+            startLiveSync(currentAccountId)
             scheduleForAccount(currentAccountId)
         }
     }
@@ -70,14 +114,102 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
     override fun currentAccountId(): String? = firebaseAuth.currentUser?.uid
 
     override fun enqueueForCurrentAccount() {
-        currentAccountId()?.let(::enqueueOneTime)
+        currentAccountId()?.let { accountId ->
+            liveSession?.takeIf { it.accountId == accountId }?.matches?.trySend(Unit)
+            enqueueOneTime(accountId)
+        }
     }
 
     override fun enqueueOrganizationsForCurrentAccount() {
-        currentAccountId()?.let(::enqueueOrganizationOneTime)
+        currentAccountId()?.let { accountId ->
+            liveSession?.takeIf { it.accountId == accountId }?.organizations?.trySend(Unit)
+            enqueueOrganizationOneTime(accountId)
+        }
+    }
+
+    // The in-process lane is conflated: ten deliveries during one network request
+    // generate one follow-up pass, not ten delayed WorkManager jobs.
+    // WorkManager remains a durable fallback if the app is backgrounded or killed.
+    private fun startLiveSync(accountId: String) {
+        val session = LiveSession(accountId)
+        liveSession = session
+        fun isCurrent() = currentAccountId() == accountId && liveSession === session
+        val matchDependencies = EntryPointAccessors.fromApplication(
+            context.applicationContext, MatchSyncWorkerDependencies::class.java
+        )
+        val organizationDependencies = EntryPointAccessors.fromApplication(
+            context.applicationContext, OrganizationSyncWorkerDependencies::class.java
+        )
+        session.jobs += scope.launch {
+            for (ignored in session.matches) {
+                delay(COALESCE_MILLIS)
+                if (!isCurrent()) break
+                try {
+                    withTimeout(LIVE_TIMEOUT_MILLIS) {
+                        adoptGuestData(matchDependencies.cricketDatabase(), accountId, ::isCurrent)
+                        if (isCurrent()) {
+                            val summary = matchDependencies.syncMatchesUseCase()()
+                            if (isCurrent()) _latestMatchSyncSummary.value = summary
+                        }
+                    }
+                } catch (timeout: TimeoutCancellationException) {
+                    android.util.Log.w("MatchSync", "Live match sync timed out; durable backup will retry")
+                    if (isCurrent()) enqueueOneTime(accountId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    android.util.Log.w("MatchSync", "Live match sync deferred", failure)
+                    if (isCurrent()) enqueueOneTime(accountId)
+                }
+            }
+        }
+        session.jobs += scope.launch {
+            for (ignored in session.organizations) {
+                delay(COALESCE_MILLIS)
+                if (!isCurrent()) break
+                try {
+                    withTimeout(LIVE_TIMEOUT_MILLIS) {
+                        adoptGuestData(organizationDependencies.cricketDatabase(), accountId, ::isCurrent)
+                        if (isCurrent()) organizationDependencies.organizationRepository().syncLinkedOrganizations(accountId)
+                    }
+                    // A restored league/team may unlock foreign-key associations
+                    // that the match restore intentionally left unlinked.
+                    if (isCurrent()) session.matches.trySend(Unit)
+                } catch (timeout: TimeoutCancellationException) {
+                    android.util.Log.w("MatchSync", "Live league sync timed out; durable backup will retry")
+                    if (isCurrent()) enqueueOrganizationOneTime(accountId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    android.util.Log.w("MatchSync", "Live league sync deferred", failure)
+                    if (isCurrent()) enqueueOrganizationOneTime(accountId)
+                }
+            }
+        }
+        val privateMatches = firestore.collection("users").document(accountId).collection("matches")
+        val ownTournaments = firestore.collection("tournaments").whereEqualTo("ownerId", accountId)
+        session.registrations += privateMatches.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+            if (!isCurrent()) return@addSnapshotListener
+            if (error != null) android.util.Log.w("MatchSync", "Private match listener failed", error)
+            else if (snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
+                session.matches.trySend(Unit)
+            }
+        }
+        session.registrations += ownTournaments.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+            if (!isCurrent()) return@addSnapshotListener
+            if (error != null) android.util.Log.w("MatchSync", "Tournament listener failed", error)
+            else if (snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
+                session.organizations.trySend(Unit)
+            }
+        }
+        session.organizations.trySend(Unit)
+        session.matches.trySend(Unit)
     }
 
     private fun scheduleForAccount(accountId: String) {
+        // Retire old chains (one delayed job per delivery) on upgrade.
+        workManager.cancelUniqueWork("match-cloud-sync-once-$accountId")
+        workManager.cancelUniqueWork("organization-cloud-sync-once-$accountId")
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
@@ -120,13 +252,12 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
             .setConstraints(constraints)
             .setInputData(accountInput(accountId))
             .addTag(SYNC_WORK_TAG)
-            .setInitialDelay(INITIAL_DELAY_SECONDS, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
             .build()
 
         workManager.enqueueUniqueWork(
             oneTimeWorkName(accountId),
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            ExistingWorkPolicy.KEEP,
             request
         )
     }
@@ -135,9 +266,8 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
         val request = OneTimeWorkRequestBuilder<OrganizationSyncWorker>()
             .setConstraints(constraints).setInputData(accountInput(accountId))
             .addTag(ORGANIZATION_SYNC_WORK_TAG)
-            .setInitialDelay(INITIAL_DELAY_SECONDS, TimeUnit.SECONDS)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS).build()
-        workManager.enqueueUniqueWork(organizationOneTimeWorkName(accountId), ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        workManager.enqueueUniqueWork(organizationOneTimeWorkName(accountId), ExistingWorkPolicy.KEEP, request)
     }
 
     private fun cancelForAccount(accountId: String) {
@@ -151,16 +281,17 @@ class WorkManagerMatchSyncScheduler @Inject constructor(
         .putString(MatchSyncWorker.KEY_ACCOUNT_ID, accountId)
         .build()
 
-    private fun oneTimeWorkName(accountId: String) = "match-cloud-sync-once-$accountId"
+    private fun oneTimeWorkName(accountId: String) = "match-cloud-sync-once-v2-$accountId"
     private fun periodicWorkName(accountId: String) = "match-cloud-sync-periodic-$accountId"
-    private fun organizationOneTimeWorkName(accountId: String) = "organization-cloud-sync-once-$accountId"
+    private fun organizationOneTimeWorkName(accountId: String) = "organization-cloud-sync-once-v2-$accountId"
     private fun organizationPeriodicWorkName(accountId: String) = "organization-cloud-sync-periodic-$accountId"
 
     private companion object {
         const val SYNC_WORK_TAG = "match-cloud-sync"
         const val ORGANIZATION_SYNC_WORK_TAG = "organization-cloud-sync"
         const val SYNC_INTERVAL_MINUTES = 15L
-        const val INITIAL_DELAY_SECONDS = 15L
+        const val COALESCE_MILLIS = 300L
+        const val LIVE_TIMEOUT_MILLIS = 45_000L
         const val BACKOFF_SECONDS = 30L
     }
 }

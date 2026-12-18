@@ -83,6 +83,7 @@ fun LiveScoringScreen(
 ) {
     LaunchedEffect(matchId) { viewModel.selectMatch(matchId) }
     val match by viewModel.selectedMatch.collectAsStateWithLifecycle()
+    val backupPending by viewModel.selectedMatchBackupPending.collectAsStateWithLifecycle()
     val teams by teamViewModel.teams.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val emptyPublicContentState = remember {
@@ -143,6 +144,7 @@ fun LiveScoringScreen(
             val activeBowlers = if (current.currentInningsNumber == 1) chasingTeamId else firstBattingTeamId
             ScoringContent(
                 match = current,
+                backupPending = backupPending,
                 activeBatters = teams.firstOrNull { it.id == activeBatters }?.players.orEmpty(),
                 activeBowlers = teams.firstOrNull { it.id == activeBowlers }?.players.orEmpty(),
                 chaseBatters = teams.firstOrNull { it.id == chasingTeamId }?.players.orEmpty(),
@@ -187,6 +189,7 @@ fun LiveScoringScreen(
 @Composable
 private fun ScoringContent(
     match: MatchSession,
+    backupPending: Boolean?,
     activeBatters: List<PlayerProfile>,
     activeBowlers: List<PlayerProfile>,
     chaseBatters: List<PlayerProfile>,
@@ -238,6 +241,17 @@ private fun ScoringContent(
                 style = MaterialTheme.typography.titleLarge)
             MatchStatusPill(match.status)
         }
+        Text(
+            when {
+                match.ownerUid == null -> "Saved on this device"
+                backupPending == true -> "Saved locally · Cloud backup pending"
+                backupPending == false -> "No local backup changes queued"
+                else -> "Saved locally · Checking backup"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (backupPending == true) MaterialTheme.colorScheme.tertiary
+                else MaterialTheme.colorScheme.onSurfaceVariant
+        )
         if (match.status == MatchStatus.AWAITING_SECOND_INNINGS) {
             SecondInningsStartCard(
                 match = match,

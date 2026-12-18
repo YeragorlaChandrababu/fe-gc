@@ -10,6 +10,9 @@ interface MatchRepository {
 
     fun observeMatch(matchId: String): Flow<MatchSession?>
 
+    // Null means the implementation has not exposed a local backup queue.
+    fun observeMatchBackupPending(matchId: String): Flow<Boolean?> = kotlinx.coroutines.flow.flowOf(null)
+
     suspend fun createMatch(match: NewMatch): String
 
     suspend fun claimUnassignedMatch(matchId: String)

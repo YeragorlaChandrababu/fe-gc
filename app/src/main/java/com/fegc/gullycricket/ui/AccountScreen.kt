@@ -135,6 +135,10 @@ fun AccountScreen(viewModel: AccountViewModel, onBack: () -> Unit) {
                 Text("Matches, teams, players and leagues are saved locally first. Backup and restoration run automatically when connected.",
                     style = MaterialTheme.typography.bodySmall)
                 CricketFactRow("Pending changes", state.pendingChanges?.let { if (it == 0) "None queued" else "$it awaiting sync or review" } ?: "Checking…")
+                state.syncSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                OutlinedButton(onClick = viewModel::syncNow, enabled = !authBusy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Sync now")
+                }
                 Text("Keep the app installed until pending changes have synced.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 androidx.compose.material3.HorizontalDivider()
